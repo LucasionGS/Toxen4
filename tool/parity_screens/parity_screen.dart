@@ -9,7 +9,9 @@
 // `side_by_side.sh` joins each pair into `<id>.png`.
 //
 // Extension point: a screen is one entry in the JSON and one entry in the
-// owning parcel's `screens/<area>_screens.dart` map.
+// owning parcel's `screens/<area>_screens.dart` map. The JSON's `settings`
+// and `play` are applied by the runner before the setup runs, on both sides;
+// the setup does the rest (open a section, a modal, a mode).
 import "package:flutter/widgets.dart";
 import "package:toxen/components/shell/toxen_scope.dart";
 
@@ -45,17 +47,31 @@ final class ParityScreenSpec {
     required this.design,
     required this.size,
     this.mobile = false,
+    this.owner = "",
+    this.settings = const {},
+    this.play,
   });
 
   /// Reads one JSON entry.
   factory ParityScreenSpec.fromJson(Map<String, dynamic> json) {
     final size = json["size"] as List<dynamic>;
+    final play = json["play"] as Map<String, dynamic>?;
     return ParityScreenSpec(
       id: json["id"] as String,
       title: json["title"] as String,
       design: json["design"] as String,
       size: Size((size[0] as num).toDouble(), (size[1] as num).toDouble()),
       mobile: json["mobile"] as bool? ?? false,
+      owner: json["owner"] as String? ?? "",
+      settings: (json["settings"] as Map<String, dynamic>?) ?? const {},
+      play: play == null
+          ? null
+          : ParityPlay(
+              uid: play["uid"] as String,
+              position: Duration(
+                milliseconds: ((play["position"] as num) * 1000).round(),
+              ),
+            ),
     );
   }
 
@@ -71,4 +87,27 @@ final class ParityScreenSpec {
 
   /// Whether Toxen4 renders the mobile layout (Toxen3: web under 768 px).
   final bool mobile;
+
+  /// The parcel whose setup this screen waits for: `P5`.
+  final String owner;
+
+  /// Settings both apps start this screen with, by setting key. The runner
+  /// sets them before [play] and the screen's [ParitySetUp].
+  final Map<String, Object?> settings;
+
+  /// The fixture song playing in this screen, or `null` when nothing plays.
+  final ParityPlay? play;
+}
+
+/// The fixture song a screen plays, and where it is frozen.
+final class ParityPlay {
+  /// Creates a play entry.
+  const ParityPlay({required this.uid, required this.position});
+
+  /// Uid of a song in the fixture library
+  /// (`tool/toxen3_reference/fixture_library.ts`).
+  final String uid;
+
+  /// Where playback stands for the whole screen.
+  final Duration position;
 }

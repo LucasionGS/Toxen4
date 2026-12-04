@@ -56,3 +56,6 @@ app.*.map.json
 # Visualizer parity halves; only the joined side-by-side images are committed
 docs/parity-screens/phase4/visualizers/*-toxen3.png
 docs/parity-screens/phase4/visualizers/*-toxen4.png
+
+# Toxen4 halves of the screen pairs are regenerated; the Toxen3 references and joined pairs are committed
+docs/parity-screens/phase4/*-toxen4.png
