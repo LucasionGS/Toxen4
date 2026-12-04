@@ -71,7 +71,7 @@ Assets (create the folders so the pubspec entries resolve):
 
 **Registries and who edits them.** Each registry has one owner; others ask in their report. `visualizer_registry.dart` and `visualizer_cases.json`: P3 (P3 writes the cases of all 22 styles up front). `sidepanel_sections.dart`: P5. `settings_tabs.dart`: P15. `toxen_shortcuts.dart`: P6. `storyboard_components.dart`: P8. `parity_screens.json`: P4.
 
-**Nobody but the integrator edits:** `pubspec.yaml`, `lib/main.dart`, `lib/bootstrap.dart`, `lib/toxen_app.dart`, `STRUCTURE.md`, `analysis_options.yaml`, `lib/toxen/toxen_exception.dart`, `result.dart`, `change_signal.dart`, `json_x.dart`, `lib/components/shell/toxen_scope.dart` (the `ToxenServices` set), `lib/components/main_screen/*`. Still under review fixes when Phase 4 starts, so untouched until the integrator says they're merged: `lib/components/import_panel/toxen3_import_panel.dart`, `lib/toxen/song_library.dart`, `playlists.dart`, `playlist_settings_keys.dart`, `storage/local_song_storage.dart`, `statistics.dart`, `music_player_controller.dart`, `platform/process_media_tools.dart`, `lib/toxen/audio/*`. P13 (`SongLibrary.delete`, search helper) and P14 (`Playlists.rename`, background) need two of these; they start in wave 4, after the fixes.
+**Nobody but the integrator edits:** `pubspec.yaml`, `lib/main.dart`, `lib/bootstrap.dart`, `lib/toxen_app.dart`, `STRUCTURE.md`, `analysis_options.yaml`, `lib/toxen/toxen_exception.dart`, `result.dart`, `change_signal.dart`, `json_x.dart`, `lib/components/shell/toxen_scope.dart` (the `ToxenServices` set), `lib/components/main_screen/*`. The Phase 3 review fixes are merged (`3b292ca`), so `song_library.dart`, `playlists.dart`, `toxen3_import_panel.dart` and the audio files are ordinary owned files again; P13 (`SongLibrary.delete`, search helper) and P14 (`Playlists.rename`, background) may add to them as their rows need.
 
 ## Rules for every parcel
 
@@ -245,7 +245,7 @@ Verify: `flutter test test/helpers/markdown_lite_test.dart`; screens `d-import`,
 ## Integrator
 
 - **Step 0** as above. Between waves: merge in the order given, run pending screenshots, `flutter build apk --debug` once per wave.
-- **Wiring (files under review now; do it once those fixes are merged):**
+- **Wiring (after wave 2, once P5 and P6 are merged):**
   - `lib/main.dart`: `await platform.window.init()` before `runApp` on desktop (after P6).
   - `lib/bootstrap.dart`: a `Themes.load(platform.appData)` step after `Settings.load`; `SettingsResolver.configure` gets `storyboard: services.storyboard.overrides` in its context, `optionDefault: visualizerOptionDefault` and `defaultColor`: the active theme's accent, or `#ffffff` with no theme (`THM-07`).
   - `lib/toxen_app.dart`: build `ToxenServices.create(platform:, player:, importer:)` once and return `ToxenRoot(services: …)`; on exit also `services.dispose()` and save the window size.
@@ -253,9 +253,12 @@ Verify: `flutter test test/helpers/markdown_lite_test.dart`; screens `d-import`,
   - Apply the one-line `tool/visualizer_bench/` additions reported by P9-P11.
 - **Phase 4 exit** (PLAN §7): every id in `parity_screens.json` and every case in `visualizer_cases.json` has a joined PNG in `docs/parity-screens/phase4/`, listed in its README for Ion's approval; every Phase 4 row ticked on Linux, with Android rows either checked by Ion or listed as "needs Ion"; `flutter analyze`, `dart format`, `flutter test` clean; CI green. Then a `reviewer` pass on the integrated diff against `STRUCTURE.md`.
 
-## Open questions for Ion
+## Defaults taken (Ion can override)
 
-1. **Changes panel and What's New source.** Toxen3 fetches its own `changenotes.md` from the Toxen3 GitHub repository. Should Toxen4 show a new `changenotes.md` in the Toxen4 repository (proposed, with a bundled copy as the offline fallback), or Toxen3's?
-2. **Canonical button look** (design §8.1 #2). Proposed: the dim accent gradient for default buttons, as the screenshots show, and solid accent only where Toxen3 sets `variant="filled"`.
-3. **Strip icon colour** (design §8.1 #3). Proposed: white in every state, as the current Toxen3 build draws it, rather than the accent/dark look in the older screenshots.
-4. **Desktop-only reference screens.** Toxen3's web build can't show the mini-player, fullscreen or the window buttons. Is an emulated web render (Toxen3's own CSS at that viewport) plus its `docs/images/preview*.png` enough, or should the harness drive the Electron app (under the scratch home) for those three?
+1. **Changes panel and What's New:** a new Toxen4 `changenotes.md` in this repository, with a bundled copy as the offline fallback.
+2. **Button look** (design §8.1 #2): dim accent gradient by default; solid accent only where Toxen3 sets `variant="filled"`.
+3. **Strip icon colour** (design §8.1 #3): white in every state, as the current Toxen3 build draws it.
+4. **Desktop-only reference screens** (mini-player, fullscreen, window buttons): an emulated web render with Toxen3's own CSS at that viewport, plus `docs/images/preview*.png`. Driving Electron is left out.
+5. **Android emulator:** builders may use a headless emulator (`-no-window -no-audio`) when one is installed; on-device checks stay "needs Ion".
+6. **Naming:** the token classes are `ToxenColors` and `ToxenMetrics`; `docs/code-style.md` follows them.
+7. **Deferred:** the storyboard and subtitle editors (J, K), Hue (`KEY-03`/`04`) and global media keys (`KEY-17`) stay in Phases 7 and 5.

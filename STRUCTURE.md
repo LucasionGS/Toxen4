@@ -19,6 +19,7 @@ lib/
     song_settings.dart      SongSettings: per-song and per-playlist overrides
     song_sidecar.dart       SongSidecar: Toxen4-only song data in <song>/.toxen/toxen4.json
     song_library.dart       SongLibrary static manager: load, sort, import media; LibraryLoadReport
+    toxen3_import_gate.dart Toxen3ImportGate: library read-only until the Toxen3 import is applied or skipped
     library_index.dart      uid index + duplicate-uid policy (pure)
     playlist.dart           Playlist (playlists.json entry)
     playlists.dart          Playlists static manager: load/save, active playlist

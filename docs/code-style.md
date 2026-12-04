@@ -254,7 +254,7 @@ String describeState(SyncEngineSummary summary) {
 | `getServer()` | `Settings.server` getter, or a verb (`loadX`, `fetchX`, `resolveX`) | Effective Dart: no `get` prefix on methods. |
 | `ArrayX`, `JSONX` | `extension ListX<T> on List<T>`, `extension JsonX on Map<String, dynamic>` | `X` suffix kept. |
 | `toxenapi_desktop.ts`, `desktop/` | `desktop/` folder or a `_desktop.dart` / `_web.dart` / `_android.dart` suffix | |
-| `Toxen*` app types | `ToxenException`, `ToxenTheme`, `ToxenPlatform` | The `Toxen` prefix is only for app-wide types. |
+| `Toxen*` app types | `ToxenException`, `ToxenColors`, `ToxenPlatform` | The `Toxen` prefix is only for app-wide types. |
 
 Acronyms longer than two letters are capitalised like words (Effective Dart): `HueApi`, `SyncApi`, `BpmFinder`, `HttpClient`.
 
@@ -597,7 +597,7 @@ class SongElement extends StatelessWidget {
     final theme = context.toxenTheme;
     return Material(
       color: song.isPlaying ? theme.accentColorDim : theme.surfaceBg,
-      borderRadius: BorderRadius.circular(ToxenTheme.radius),
+      borderRadius: BorderRadius.circular(ToxenMetrics.radius),
       child: InkWell(
         onTap: onTap,
         child: Row(
@@ -617,9 +617,9 @@ class SongElement extends StatelessWidget {
 
 Toxen3's golden rule "never hardcode colours, use theme CSS variables" becomes **a `ThemeExtension`**:
 
-- `ToxenTheme extends ThemeExtension<ToxenTheme>` has one field per Toxen3 CSS variable (`--accent-color` → `accentColor`, `--accent-color-dim` → `accentColorDim`, `--surface-bg` → `surfaceBg`, `--text-muted` → `textMuted`, `--error-color` → `errorColor` ...). Widgets read them with `context.toxenTheme`. User themes fill the same fields.
-- The visual constants from the SCSS become static constants on `ToxenTheme`: `radius = 10.0`, `curve = Cubic(0.25, 0.8, 0.25, 1)` (his `cubic-bezier`), `transition = Duration(milliseconds: 300)`.
-- A new themeable value is a new `ToxenTheme` field, plus its Theme Editor entry. Never a loose `Color(0xFF...)` in a widget.
+- `ToxenColors extends ThemeExtension<ToxenColors>` has one field per Toxen3 CSS variable (`--accent-color` → `accentColor`, `--accent-color-dim` → `accentColorDim`, `--surface-bg` → `surfaceBg`, `--text-muted` → `textMuted`, `--error-color` → `errorColor` ...). Widgets read them with `context.toxenColors`. User themes fill the same fields.
+- The visual constants from the SCSS become static constants on `ToxenMetrics`: `radius = 10.0`, `curve = Cubic(0.25, 0.8, 0.25, 1)` (his `cubic-bezier`), `transition = Duration(milliseconds: 300)`.
+- A new themeable value is a new `ToxenColors` field, plus its Theme Editor entry. Never a loose `Color(0xFF...)` in a widget.
 - Per-widget layout values (paddings, sizes) are `static const` fields at the top of the widget's file.
 
 **Example** (fields shortened)
@@ -1057,6 +1057,6 @@ Ion: "Do use the languages own standards, just adapt my code style where makes s
 6. **Rust:** `rustfmt` and clippy defaults (4 spaces), standard naming, no `unwrap` in library code.
 7. **Rust errors:** a typed `thiserror` enum per crate, converted to a typed `ApiError` at the bridge and to a `ToxenException` in Dart.
 8. **JSON:** hand-written `toJson` / `fromJson`, no code generation.
-9. **`Toxen` prefix** only on app-wide types (`ToxenException`, `ToxenTheme`, `ToxenPlatform`).
+9. **`Toxen` prefix** only on app-wide types (`ToxenException`, `ToxenColors`, `ToxenPlatform`).
 10. **Tests:** minimal. `flutter test` / `cargo test` only for pure logic with clear answers; no widget or integration tests; scratch scripts in `tool/` are fine.
 11. **State management:** `ChangeNotifier` maps his `Controller` pattern. If the architecture plan picks a state package, it replaces `ChangeNotifier` and the same rules apply.
