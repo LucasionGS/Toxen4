@@ -4,10 +4,11 @@ import "../../theme/kit/toxen_icon_button.dart";
 import "../../theme/kit/toxen_select.dart";
 import "../../theme/kit/toxen_slider.dart";
 import "../../toxen/json_x.dart";
-import "../../toxen/media_formats.dart";
 import "../../toxen/song.dart";
 import "../../visualizers/visualizer_registry.dart";
 import "../../visualizers/visualizer_style_option.dart";
+import "../edit_song/background_file_selector.dart";
+import "../edit_song/background_file_source.dart";
 
 /// Called with the whole `visualizerStyleOptions` map, `{styleId:
 /// {optionKey: value}}`, after an option changed.
@@ -247,7 +248,8 @@ class _RangeControl extends StatelessWidget {
   }
 }
 
-/// A select over the image files in the song's folder.
+/// The image select of a [SongImageStyleOption]: the song's images with
+/// previews and Browse.
 class _SongImageControl extends StatelessWidget {
   const _SongImageControl({
     required this.label,
@@ -261,35 +263,13 @@ class _SongImageControl extends StatelessWidget {
   final String value;
   final ValueChanged<String> onChanged;
 
-  Future<List<String>> _images() async {
-    final entries = await song.storage?.list(song) ?? const [];
-    return [
-      for (final entry in entries)
-        if (imageExtensions.contains(extensionOf(entry.relPath))) entry.relPath,
-    ]..sort();
-  }
-
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<String>>(
-      key: ValueKey(song.uid),
-      future: _images(),
-      builder: (context, snapshot) {
-        final images = snapshot.data ?? const <String>[];
-        return ToxenSelect<String>(
-          label: label,
-          hint: snapshot.hasData ? null : "Loading…",
-          options: [
-            const ToxenSelectOption(value: "", label: "<None>"),
-            for (final image in images)
-              ToxenSelectOption(value: image, label: image),
-            if (value.isNotEmpty && !images.contains(value))
-              ToxenSelectOption(value: value, label: value),
-          ],
-          value: snapshot.hasData ? value : null,
-          onChanged: onChanged,
-        );
-      },
+    return BackgroundFileSelector(
+      source: SongImageSource(song),
+      label: label,
+      value: value.isEmpty ? null : value,
+      onChanged: (file) => onChanged(file ?? ""),
     );
   }
 }

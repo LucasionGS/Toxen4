@@ -1,6 +1,7 @@
 import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_button.dart";
+import "../../theme/kit/toxen_button_group.dart";
 import "../../theme/kit/toxen_text_input.dart";
 import "../../toxen/platform/toxen_platform.dart";
 import "../../toxen/settings.dart";
@@ -63,9 +64,7 @@ class FileSettingField extends StatelessWidget {
               onTap: canChoose ? () => _choose(platform) : null,
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            ToxenButtonGroup(
               children: [
                 ToxenButton(
                   icon: "folder",

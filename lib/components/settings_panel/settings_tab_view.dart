@@ -38,6 +38,7 @@ class SettingsTabView extends StatelessWidget {
             for (final tab in tabs) ToxenTab(label: tab.title, icon: tab.icon),
           ],
           selectedIndex: index,
+          wrap: true,
           onChanged: (chosen) => onSelected(tabs[chosen].id),
         ),
         KeyedSubtree(

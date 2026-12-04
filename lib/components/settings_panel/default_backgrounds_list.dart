@@ -3,6 +3,7 @@ import "package:path/path.dart" as p;
 
 import "../../theme/kit/toxen_badge.dart";
 import "../../theme/kit/toxen_button.dart";
+import "../../theme/kit/toxen_button_group.dart";
 import "../../theme/kit/toxen_checkbox.dart";
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_icon_button.dart";
@@ -94,9 +95,7 @@ class _DefaultBackgroundsListState extends State<DefaultBackgroundsList> {
                   "background.",
             ),
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            ToxenButtonGroup(
               children: [
                 ToxenButton(
                   icon: "folder-open",

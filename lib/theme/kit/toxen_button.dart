@@ -2,6 +2,7 @@ import "package:material_ui/material_ui.dart";
 
 import "../toxen_colors.dart";
 import "../toxen_metrics.dart";
+import "toxen_button_group.dart";
 import "toxen_icon.dart";
 import "toxen_interactive.dart";
 
@@ -98,6 +99,8 @@ class ToxenButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
+    final position = ToxenButtonGroupScope.of(context);
+    final isJoined = position != ToxenButtonGroupPosition.only;
     return ToxenInteractive(
       onTap: onPressed,
       enabled: onPressed != null,
@@ -106,14 +109,14 @@ class ToxenButton extends StatelessWidget {
       semanticsLabel: label,
       builder: (context, state) {
         final look = _ButtonLook.resolve(colors, variant, txStyle, state);
-        final dy = !state.enabled
+        final dy = !state.enabled || isJoined
             ? 0.0
             : state.pressed
             ? -1.0
             : state.hovered
             ? -2.0
             : 0.0;
-        final scale = !state.enabled
+        final scale = !state.enabled || isJoined
             ? 1.0
             : state.pressed
             ? 1.01
@@ -136,7 +139,10 @@ class ToxenButton extends StatelessWidget {
               end: Alignment.bottomRight,
               colors: [look.start, look.end],
             ),
-            borderRadius: BorderRadius.circular(_radius),
+            borderRadius: BorderRadius.horizontal(
+              left: Radius.circular(position.hasLeftNeighbour ? 0 : _radius),
+              right: Radius.circular(position.hasRightNeighbour ? 0 : _radius),
+            ),
             border: Border.all(color: look.border, width: look.borderWidth),
             boxShadow: [
               if (state.focused)

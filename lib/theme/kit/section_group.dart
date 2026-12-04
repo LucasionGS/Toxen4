@@ -12,7 +12,7 @@ class SectionGroup extends StatefulWidget {
   /// Creates a group titled [title] around [child].
   const SectionGroup({
     super.key,
-    required this.title,
+    this.title,
     required this.child,
     this.icon,
     this.collapsible = false,
@@ -21,8 +21,9 @@ class SectionGroup extends StatefulWidget {
     this.last = false,
   });
 
-  /// Heading, drawn in capitals.
-  final String title;
+  /// Heading, drawn in capitals; null = a group without a header (the theme
+  /// editor's groups hold an `Expandable` instead).
+  final String? title;
 
   /// Content of the group.
   final Widget child;
@@ -81,14 +82,15 @@ class _SectionGroupState extends State<SectionGroup> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            _GroupHeader(
-              title: widget.title,
-              icon: widget.icon,
-              trailing: widget.trailing,
-              collapsible: widget.collapsible,
-              expanded: open,
-              onToggle: () => setState(() => _expanded = !_expanded),
-            ),
+            if (widget.title != null)
+              _GroupHeader(
+                title: widget.title!,
+                icon: widget.icon,
+                trailing: widget.trailing,
+                collapsible: widget.collapsible,
+                expanded: open,
+                onToggle: () => setState(() => _expanded = !_expanded),
+              ),
             ClipRect(
               child: AnimatedAlign(
                 duration: ToxenMetrics.slow,
@@ -99,7 +101,9 @@ class _SectionGroupState extends State<SectionGroup> {
                   duration: ToxenMetrics.slow,
                   opacity: open ? 1 : 0,
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 20),
+                    padding: EdgeInsets.only(
+                      top: widget.title == null ? 0 : 20,
+                    ),
                     child: widget.child,
                   ),
                 ),

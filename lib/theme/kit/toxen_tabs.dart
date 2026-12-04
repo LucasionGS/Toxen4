@@ -28,6 +28,7 @@ class ToxenTabs extends StatelessWidget {
     required this.selectedIndex,
     required this.onChanged,
     this.bottomGap = 24,
+    this.wrap = false,
   });
 
   /// The tabs, left to right.
@@ -42,6 +43,19 @@ class ToxenTabs extends StatelessWidget {
   /// Space under the strip.
   final double bottomGap;
 
+  /// Whether the tabs wrap onto several lines, as Toxen3's tab lists do.
+  /// Otherwise the strip is one line that scrolls sideways.
+  final bool wrap;
+
+  List<Widget> _tabWidgets() => [
+    for (var i = 0; i < tabs.length; i++)
+      _Tab(
+        tab: tabs[i],
+        selected: i == selectedIndex,
+        onTap: () => onChanged(i),
+      ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
@@ -53,19 +67,15 @@ class ToxenTabs extends StatelessWidget {
             bottom: BorderSide(color: colors.accentColorDim, width: 2),
           ),
         ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (var i = 0; i < tabs.length; i++)
-                _Tab(
-                  tab: tabs[i],
-                  selected: i == selectedIndex,
-                  onTap: () => onChanged(i),
-                ),
-            ],
-          ),
-        ),
+        child: wrap
+            ? Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(children: _tabWidgets()),
+              )
+            : SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: _tabWidgets()),
+              ),
       ),
     );
   }

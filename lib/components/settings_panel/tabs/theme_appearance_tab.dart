@@ -1,6 +1,7 @@
 import "package:material_ui/material_ui.dart";
 
 import "../../../theme/kit/toxen_button.dart";
+import "../../../theme/kit/toxen_button_group.dart";
 import "../../../theme/kit/toxen_checkbox.dart";
 import "../../../theme/kit/toxen_select.dart";
 import "../../../toxen/interaction_mode.dart";
@@ -53,9 +54,7 @@ class ThemeAppearanceTab extends StatelessWidget {
                 "colors. This will be the default setting for all songs. "
                 "Individual songs can still override this setting.",
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          ToxenButtonGroup(
             children: [
               ToxenButton(
                 icon: "brush",

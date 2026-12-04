@@ -20,6 +20,7 @@ class Expandable extends StatefulWidget {
     this.expanded,
     this.onChanged,
     this.showBorder = false,
+    this.titleLeading,
   });
 
   /// Text of the title row.
@@ -39,6 +40,9 @@ class Expandable extends StatefulWidget {
 
   /// Whether the content has Toxen3's white left and bottom border.
   final bool showBorder;
+
+  /// Widget drawn before the title text (an icon or a count badge).
+  final Widget? titleLeading;
 
   @override
   State<Expandable> createState() => _ExpandableState();
@@ -97,6 +101,10 @@ class _ExpandableState extends State<Expandable> {
                   ),
                 ),
                 const SizedBox(width: 4),
+                if (widget.titleLeading != null) ...[
+                  widget.titleLeading!,
+                  const SizedBox(width: 8),
+                ],
                 Expanded(
                   child: Text(
                     widget.title,
