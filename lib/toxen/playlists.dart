@@ -4,6 +4,7 @@ import "dart:convert";
 import "package:flutter/foundation.dart";
 
 import "change_signal.dart";
+import "platform/folder_access.dart";
 import "playlist.dart";
 import "playlist_settings_keys.dart";
 import "song.dart";
@@ -171,12 +172,111 @@ abstract final class Playlists {
     await save();
   }
 
+  /// Folder of the playlist backgrounds, relative to the library folder.
+  static const backgroundFolder = ".playlistBackgrounds";
+
+  /// Whether the library is open read-only, so no playlist can be changed.
+  static bool get isReadOnly => _storage?.isReadOnly ?? false;
+
+  /// Whether a playlist other than [except] is named [name] (compared after
+  /// trimming). With [ignoreCase], `Chill` and `chill` are the same name.
+  static bool isNameTaken(
+    String name, {
+    Playlist? except,
+    bool ignoreCase = false,
+  }) {
+    final wanted = _fold(name.trim(), ignoreCase);
+    for (final playlist in _all) {
+      if (identical(playlist, except)) continue;
+      if (_fold(playlist.name, ignoreCase) == wanted) return true;
+    }
+    return false;
+  }
+
+  /// The reason [name] can't name a playlist, or `null` when it can (`PL-03`).
+  /// [except] is the playlist being renamed.
+  static String? nameError(String name, {Playlist? except}) {
+    if (name.trim().isEmpty) return "Playlist name cannot be empty";
+    if (isNameTaken(name, except: except)) return "This name already exists";
+    return null;
+  }
+
+  static String _fold(String name, bool ignoreCase) =>
+      ignoreCase ? name.toLowerCase() : name;
+
+  /// Renames [playlist] to the trimmed [name], keeps [all] sorted and saves
+  /// (`PL-04`). Throws a [ToxenException] when [name] is empty or another
+  /// playlist has it, and a [SongStorageException] when the library is
+  /// read-only or the file can't be written.
+  static Future<void> rename(Playlist playlist, String name) async {
+    final error = nameError(name, except: playlist);
+    if (error != null) throw ToxenException("$error.");
+    _checkWritable();
+    playlist.name = name.trim();
+    _sortByName(_all);
+    _touch(playlist);
+    await save();
+  }
+
+  /// Copies [bytes] into `.playlistBackgrounds/` of [library] under a new
+  /// random name ending in [extension] (with its dot), makes it the
+  /// background of [playlist] and saves (`PL-06`). The file the playlist used
+  /// before stays on disk, because [FolderAccess] can't delete. Throws a
+  /// [SongStorageException] when the library is read-only or a write fails.
+  static Future<void> setBackgroundImage(
+    Playlist playlist, {
+    required FolderAccess library,
+    required Uint8List bytes,
+    required String extension,
+  }) async {
+    _checkWritable();
+    String fileName;
+    do {
+      fileName = "${Playlist.generateId()}${extension.toLowerCase()}";
+    } while (await library.exists("$backgroundFolder/$fileName"));
+    await library.writeBytes("$backgroundFolder/$fileName", bytes);
+    playlist.background = fileName;
+    _touch(playlist);
+    await save();
+  }
+
+  /// Removes the background of [playlist] and saves. The image file stays in
+  /// `.playlistBackgrounds/`.
+  static Future<void> clearBackground(Playlist playlist) async {
+    if (playlist.background == null) return;
+    _checkWritable();
+    playlist.background = null;
+    _touch(playlist);
+    await save();
+  }
+
+  /// Sets whether the background of [playlist] shows for its songs and saves.
+  static Future<void> setApplyBackground(Playlist playlist, bool apply) async {
+    if (playlist.applyBackground == apply) return;
+    _checkWritable();
+    playlist.applyBackground = apply;
+    _touch(playlist);
+    await save();
+  }
+
   /// Adds [song] to [playlist] if it isn't in it, re-sorts the playlist by
   /// artist as Toxen3 does (`Playlist.tsx:276-282`), and saves.
-  static Future<void> addSong(Playlist playlist, Song song) async {
-    if (playlist.contains(song.uid)) return;
+  static Future<void> addSong(Playlist playlist, Song song) =>
+      addSongs(playlist, [song]);
+
+  /// Adds the [songs] that aren't in [playlist] yet, re-sorts it by artist
+  /// and saves once. Does nothing when every song is already in it.
+  static Future<void> addSongs(Playlist playlist, Iterable<Song> songs) async {
+    final added = [
+      for (final song in songs)
+        if (!playlist.contains(song.uid)) song,
+    ];
+    if (added.isEmpty) return;
     _checkWritable();
-    playlist.songList.add(song.uid);
+    final seen = <String>{};
+    for (final song in added) {
+      if (seen.add(song.uid)) playlist.songList.add(song.uid);
+    }
     final loaded = <Song>[];
     final unloaded = <String>[];
     for (final uid in playlist.songList) {
@@ -200,10 +300,21 @@ abstract final class Playlists {
   }
 
   /// Removes [song] from [playlist] and saves.
-  static Future<void> removeSong(Playlist playlist, Song song) async {
-    if (!playlist.contains(song.uid)) return;
+  static Future<void> removeSong(Playlist playlist, Song song) =>
+      removeSongs(playlist, [song]);
+
+  /// Removes the [songs] that are in [playlist] and saves once.
+  static Future<void> removeSongs(
+    Playlist playlist,
+    Iterable<Song> songs,
+  ) async {
+    final uids = {
+      for (final song in songs)
+        if (playlist.contains(song.uid)) song.uid,
+    };
+    if (uids.isEmpty) return;
     _checkWritable();
-    playlist.songList.remove(song.uid);
+    playlist.songList.removeWhere(uids.contains);
     _touch(playlist);
     await save();
   }

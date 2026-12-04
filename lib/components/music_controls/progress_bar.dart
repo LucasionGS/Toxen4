@@ -1,0 +1,477 @@
+import "dart:math";
+
+import "package:flutter/foundation.dart";
+import "package:flutter/gestures.dart";
+import "package:flutter/scheduler.dart";
+import "package:material_ui/material_ui.dart";
+
+import "../../theme/toxen_colors.dart";
+import "../../theme/toxen_metrics.dart";
+import "progress_fill.dart";
+import "time_format.dart";
+
+/// The seek bar (Toxen3 `ProgressBar.tsx`, design §4.20; `PB-09`-`PB-11`).
+///
+/// Pressing seeks to the pointer and dragging keeps seeking; a hover grows
+/// the bar, shows the knob and a tooltip with the time under the pointer. The
+/// fill follows [fill] (the visualizer colour, or the rainbow). While
+/// [isHidden] it slides down with the idle controls. The bar's rectangle in
+/// window coordinates goes to [rect] after every frame it moves in, for the
+/// Progress Bar visualizer style.
+///
+/// Rebuilds on [position] only; seeking goes through [onSeek], one call at a
+/// time, with the last target sent when the pointer is released.
+class ProgressBar extends StatefulWidget {
+  /// Creates a seek bar.
+  const ProgressBar({
+    super.key,
+    required this.position,
+    required this.duration,
+    required this.onSeek,
+    this.fill,
+    this.bufferedStart = 0,
+    this.bufferedEnd = 0,
+    this.showMs = false,
+    this.isTouch = false,
+    this.isHidden = false,
+    this.rect,
+  });
+
+  /// Where the song is. Listened to by the bar alone.
+  final ValueListenable<Duration> position;
+
+  /// Length of the song; the bar is empty and can't seek when it is zero.
+  final Duration duration;
+
+  /// Moves the song to the given time.
+  final Future<void> Function(Duration target) onSeek;
+
+  /// The fill colour, or null for white (Toxen3's default colour).
+  final ValueListenable<ProgressFill>? fill;
+
+  /// Start of the buffered range as a fraction of the song (`PB-10`).
+  final double bufferedStart;
+
+  /// End of the buffered range as a fraction of the song; equal to
+  /// [bufferedStart] for none.
+  final double bufferedEnd;
+
+  /// Whether the tooltip shows milliseconds (`progressBarShowMs`).
+  final bool showMs;
+
+  /// Whether the bar is always grown with the knob visible, as on a touch
+  /// screen (design §4.20, mobile).
+  final bool isTouch;
+
+  /// Whether the bar slides down and out of the way (idle, `NAV-11`).
+  final bool isHidden;
+
+  /// Receives the bar's rectangle in window coordinates (`progressBarRect`),
+  /// and null when the bar is removed.
+  final ValueNotifier<Rect?>? rect;
+
+  /// Width of the bar as a fraction of the space it is given.
+  static const widthFactor = 0.9;
+
+  /// Width of the bar in the touch layout.
+  static const touchWidthFactor = 0.95;
+
+  /// Height at rest, `0.85em` of 18 px.
+  static const restHeight = 15.3;
+
+  /// Height under the pointer, `1.4em` of 18 px.
+  static const hoverHeight = 25.2;
+
+  /// Diameter of the knob, `0.95em` of 18 px.
+  static const knobSize = 17.1;
+
+  @override
+  State<ProgressBar> createState() => _ProgressBarState();
+}
+
+class _ProgressBarState extends State<ProgressBar>
+    with SingleTickerProviderStateMixin {
+  static const _slide = Duration(milliseconds: 300);
+  static const _grow = Duration(milliseconds: 180);
+  // The slide distance is `5vh`
+  static const _slideFactor = 0.05;
+  static const _defaultFill = ProgressFill(color: Color(0xFFFFFFFF));
+
+  final _trackKey = GlobalKey();
+  late final AnimationController _slideController = AnimationController(
+    vsync: this,
+    duration: _slide,
+    value: widget.isHidden ? 1 : 0,
+  );
+  late final Animation<double> _slideCurve = CurvedAnimation(
+    parent: _slideController,
+    curve: Curves.easeInOut,
+  );
+
+  bool _isHovering = false;
+  bool _isDragging = false;
+  double _pointerX = 0;
+  // Where the drag stands while the pointer is down, as a fraction
+  double? _dragFraction;
+
+  bool _isSeeking = false;
+  Duration? _queuedSeek;
+  Rect? _lastRect;
+  bool _isReportScheduled = false;
+
+  @override
+  void didUpdateWidget(ProgressBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isHidden != oldWidget.isHidden) {
+      widget.isHidden ? _slideController.forward() : _slideController.reverse();
+    }
+    if (!identical(widget.rect, oldWidget.rect)) {
+      oldWidget.rect?.value = null;
+      _lastRect = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _slideController.dispose();
+    widget.rect?.value = null;
+    super.dispose();
+  }
+
+  bool get _canSeek => widget.duration > Duration.zero;
+
+  double _fractionAt(double x, double width) =>
+      width <= 0 ? 0 : (x / width).clamp(0.0, 1.0);
+
+  Duration _timeAt(double fraction) => Duration(
+    microseconds: (widget.duration.inMicroseconds * fraction).round(),
+  );
+
+  void _seek(double x, double width) {
+    if (!_canSeek) return;
+    final fraction = _fractionAt(x, width);
+    setState(() {
+      _dragFraction = fraction;
+      _pointerX = x;
+    });
+    _sendSeek(_timeAt(fraction));
+  }
+
+  // One seek at a time: while one runs only the newest target is kept
+  Future<void> _sendSeek(Duration target) async {
+    if (_isSeeking) {
+      _queuedSeek = target;
+      return;
+    }
+    _isSeeking = true;
+    try {
+      await widget.onSeek(target);
+      while (_queuedSeek != null) {
+        final next = _queuedSeek!;
+        _queuedSeek = null;
+        await widget.onSeek(next);
+      }
+    } finally {
+      _isSeeking = false;
+    }
+  }
+
+  void _onDown(PointerDownEvent event, double width) {
+    if (event.buttons != kPrimaryButton) return;
+    _isDragging = true;
+    _seek(event.localPosition.dx, width);
+  }
+
+  void _onMove(PointerMoveEvent event, double width) {
+    if (!_isDragging) return;
+    _seek(event.localPosition.dx, width);
+  }
+
+  void _onUp() {
+    if (!_isDragging) return;
+    setState(() {
+      _isDragging = false;
+      _dragFraction = null;
+    });
+  }
+
+  void _reportRect() {
+    final notifier = widget.rect;
+    if (notifier == null || _isReportScheduled) return;
+    _isReportScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _isReportScheduled = false;
+      if (!mounted) return;
+      final box = _trackKey.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) return;
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+      if (rect == _lastRect) return;
+      _lastRect = rect;
+      notifier.value = rect;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.toxenColors;
+    final slideDistance = MediaQuery.sizeOf(context).height * _slideFactor;
+    return AnimatedBuilder(
+      animation: _slideCurve,
+      builder: (context, child) {
+        _reportRect();
+        return Transform.translate(
+          offset: Offset(0, slideDistance * _slideCurve.value),
+          child: child,
+        );
+      },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final factor = widget.isTouch
+              ? ProgressBar.touchWidthFactor
+              : ProgressBar.widthFactor;
+          final width = constraints.maxWidth * factor;
+          return Center(
+            child: SizedBox(
+              key: _trackKey,
+              width: width,
+              height: ProgressBar.restHeight,
+              child: _buildBar(colors, width),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildBar(ToxenColors colors, double width) {
+    final isExpanded = widget.isTouch || _isHovering || _isDragging;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _isHovering = true),
+      onExit: (_) => setState(() => _isHovering = false),
+      onHover: (event) => setState(() => _pointerX = event.localPosition.dx),
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (event) => _onDown(event, width),
+        onPointerMove: (event) => _onMove(event, width),
+        onPointerUp: (_) => _onUp(),
+        onPointerCancel: (_) => _onUp(),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: OverflowBox(
+                maxHeight: ProgressBar.hoverHeight,
+                child: ValueListenableBuilder<Duration>(
+                  valueListenable: widget.position,
+                  builder: (context, position, _) {
+                    final total = widget.duration.inMicroseconds;
+                    final played = total == 0
+                        ? 0.0
+                        : (position.inMicroseconds / total).clamp(0.0, 1.0);
+                    return _buildTrack(
+                      isExpanded: isExpanded,
+                      fraction: _dragFraction ?? played,
+                      width: width,
+                    );
+                  },
+                ),
+              ),
+            ),
+            if (_isHovering && _canSeek)
+              Positioned(
+                left: _pointerX.clamp(0.0, width),
+                bottom: ProgressBar.restHeight + 12,
+                child: FractionalTranslation(
+                  translation: const Offset(-0.5, 0),
+                  child: IgnorePointer(
+                    child: _TimeTooltip(
+                      text: formatTimestamp(
+                        _timeAt(_fractionAt(_pointerX, width)),
+                        showMs: widget.showMs,
+                      ),
+                      color: colors.primaryBg,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTrack({
+    required bool isExpanded,
+    required double fraction,
+    required double width,
+  }) {
+    final fill = widget.fill;
+    final knob = ProgressBar.knobSize;
+    Widget track(ProgressFill look) {
+      final glow = look.color;
+      // Inside the 1 px border
+      final inner = max(0.0, width - 2);
+      final fillWidth = inner * fraction;
+      final bufferedStart = widget.bufferedStart.clamp(0.0, 1.0);
+      final bufferedEnd = widget.bufferedEnd.clamp(bufferedStart, 1.0);
+      return AnimatedContainer(
+        duration: _grow,
+        curve: ToxenMetrics.progressCurve,
+        height: isExpanded ? ProgressBar.hoverHeight : ProgressBar.restHeight,
+        decoration: BoxDecoration(
+          color: Color(isExpanded ? 0x29FFFFFF : 0x1FFFFFFF),
+          borderRadius: BorderRadius.circular(ToxenMetrics.radiusXs),
+          border: Border.all(
+            color: widget.isTouch || !isExpanded
+                ? const Color(0xFFFFFFFF)
+                : glow,
+          ),
+          boxShadow: [
+            const BoxShadow(
+              color: Color(0xFF000000),
+              offset: Offset(1, 1),
+              blurRadius: 1,
+            ),
+            if (isExpanded)
+              BoxShadow(color: glow, blurRadius: 12, spreadRadius: -2),
+          ],
+        ),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            if (bufferedEnd > bufferedStart)
+              Positioned(
+                left: inner * bufferedStart,
+                top: 0,
+                bottom: 0,
+                width: inner * (bufferedEnd - bufferedStart),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: glow.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(ToxenMetrics.radiusXs),
+                  ),
+                ),
+              ),
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: fillWidth,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: look.isRainbow ? null : look.color,
+                  gradient: look.gradient,
+                  borderRadius: BorderRadius.circular(ToxenMetrics.radiusXs),
+                  boxShadow: [
+                    BoxShadow(color: glow, blurRadius: 10, spreadRadius: -2),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(
+              left: fillWidth - knob / 2,
+              top: 0,
+              bottom: 0,
+              width: knob,
+              child: Center(
+                child: AnimatedScale(
+                  duration: _grow,
+                  curve: ToxenMetrics.progressCurve,
+                  scale: !isExpanded ? 0 : (_isDragging ? 0.88 : 1),
+                  child: AnimatedOpacity(
+                    duration: _grow,
+                    opacity: isExpanded ? 1 : 0,
+                    child: Container(
+                      width: knob,
+                      height: knob,
+                      decoration: BoxDecoration(
+                        color: glow,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(color: glow, blurRadius: 8),
+                          const BoxShadow(
+                            color: Color(0x99000000),
+                            offset: Offset(0, 1),
+                            blurRadius: 3,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (fill == null) return track(_defaultFill);
+    return ValueListenableBuilder<ProgressFill>(
+      valueListenable: fill,
+      builder: (context, look, _) => track(look),
+    );
+  }
+}
+
+/// The time bubble over the bar (`Tooltip.scss`): a dark box with rounded
+/// top corners and a tail pointing at the bar.
+class _TimeTooltip extends StatelessWidget {
+  const _TimeTooltip({required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  static const _tailSize = Size(50, 20);
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Text(
+              text,
+              style: const TextStyle(
+                color: Color(0xFFFFFFFF),
+                fontSize: 14,
+                height: 1.3,
+                decoration: TextDecoration.none,
+              ),
+            ),
+          ),
+        ),
+        CustomPaint(size: _tailSize, painter: _TailPainter(color)),
+      ],
+    );
+  }
+}
+
+class _TailPainter extends CustomPainter {
+  const _TailPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // A trapezoid narrowing from the full width to 10 px, as the CSS border
+    // triangle does
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width / 2 + 5, size.height)
+      ..lineTo(size.width / 2 - 5, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_TailPainter oldDelegate) => oldDelegate.color != color;
+}

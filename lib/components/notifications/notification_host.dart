@@ -1,15 +1,19 @@
+import "dart:math";
+
 import "package:material_ui/material_ui.dart";
 
+import "../../theme/kit/toxen_button.dart";
+import "../../theme/kit/toxen_icon_button.dart";
+import "../../theme/kit/toxen_surfaces.dart";
 import "../../theme/toxen_colors.dart";
+import "../../theme/toxen_metrics.dart";
 import "notify.dart";
 
-const _margin = 12.0;
-const _maxWidth = 420.0;
-const _errorColor = Color(0xFFEF4444);
-const _warningColor = Color(0xFFFBBF24);
-
-/// Draws the messages of [Notify] over [child]. Placed once, above every
-/// screen.
+/// Draws the toasts of [Notify] over [child], bottom right, newest at the
+/// bottom (design §4.18, `NTF-01`). Placed once, above every screen.
+///
+/// The stack sits above `Notify.bottomInset` (the mobile tab bar and
+/// mini-player, `MOB-06`) and the system's bottom padding.
 class NotificationHost extends StatelessWidget {
   /// Creates a host around [child].
   const NotificationHost({super.key, required this.child});
@@ -17,64 +21,240 @@ class NotificationHost extends StatelessWidget {
   /// The app content.
   final Widget child;
 
+  // `ToxenApp.tsx:970`: fixed bottom right with 16 px padding
+  static const _padding = 16.0;
+  // Mantine notifications are 440 px wide at most; the container asks for 15vw
+  static const _maxWidth = 440.0;
+  static const _minWidthFactor = 0.15;
+  static const _gap = 8.0;
+
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned.fill(child: child),
-        Positioned(
-          right: _margin,
-          bottom: _margin,
-          width: _maxWidth,
-          child: ValueListenableBuilder<List<ToxenNotification>>(
-            valueListenable: Notify.notifications,
-            builder: (context, notifications, _) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final notification in notifications)
-                    _NotificationTile(
-                      key: ValueKey(notification.id),
-                      notification: notification,
+    final screen = MediaQuery.sizeOf(context);
+    final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
+    // The host sits above the navigator, outside any `Material`, so the toast
+    // text would have no default style without this
+    return Material(
+      type: MaterialType.transparency,
+      child: Stack(
+        children: [
+          Positioned.fill(child: child),
+          Positioned(
+            right: _padding,
+            bottom: _padding + safeBottom,
+            child: ValueListenableBuilder<double>(
+              valueListenable: Notify.bottomInset,
+              builder: (context, inset, stack) => Padding(
+                padding: EdgeInsets.only(bottom: inset),
+                child: stack,
+              ),
+              child: ValueListenableBuilder<List<ToxenNotification>>(
+                valueListenable: Notify.notifications,
+                builder: (context, notifications, _) {
+                  if (notifications.isEmpty) return const SizedBox.shrink();
+                  return ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: screen.width * _minWidthFactor,
+                      maxWidth: min(_maxWidth, screen.width - 2 * _padding),
                     ),
-                ],
-              );
-            },
+                    child: IntrinsicWidth(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var i = 0; i < notifications.length; i++) ...[
+                            if (i > 0) const SizedBox(height: _gap),
+                            _ToastCard(
+                              key: ValueKey(notifications[i].id),
+                              notification: notifications[i],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-class _NotificationTile extends StatelessWidget {
-  const _NotificationTile({super.key, required this.notification});
+class _ToastCard extends StatelessWidget {
+  const _ToastCard({super.key, required this.notification});
 
   final ToxenNotification notification;
 
-  Color get _accent => switch (notification.kind) {
-    ToxenNotificationKind.log => ToxenColors.accent,
-    ToxenNotificationKind.warning => _warningColor,
-    ToxenNotificationKind.error => _errorColor,
+  static const _enter = Duration(milliseconds: 250);
+  static const _barWidth = 6.0;
+  static const _barInset = 8.0;
+  static const _padding = EdgeInsets.fromLTRB(20, 12, 8, 12);
+
+  Color _kindColor(ToxenColors colors) => switch (notification.kind) {
+    ToxenNotificationKind.log => colors.successColor,
+    ToxenNotificationKind.warning => colors.warningColor,
+    ToxenNotificationKind.error => colors.errorColor,
   };
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Material(
-        color: ToxenColors.background,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(6),
-          side: BorderSide(color: _accent),
+    final colors = context.toxenColors;
+    final kind = _kindColor(colors);
+    final title = notification.title;
+    final content = notification.content;
+    final progress = notification.progress;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: _enter,
+      curve: ToxenMetrics.spring,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(40 * (1 - t), 0),
+          child: child,
         ),
-        child: InkWell(
-          onTap: () => Notify.dismiss(notification),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Text(notification.message),
-          ),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: ToxenSurfaces.modalGradient,
+          borderRadius: BorderRadius.circular(ToxenMetrics.radiusMd),
+          border: Border.all(color: colors.accentColorDim),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x66000000),
+              blurRadius: 32,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              left: _barInset - 4,
+              top: _barInset,
+              bottom: _barInset,
+              width: _barWidth,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: kind,
+                  borderRadius: BorderRadius.circular(ToxenMetrics.radiusXs),
+                ),
+              ),
+            ),
+            Padding(
+              padding: _padding,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (title != null)
+                          Text(
+                            title,
+                            style: TextStyle(
+                              color: colors.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4,
+                            ),
+                          ),
+                        if (notification.message.isNotEmpty)
+                          Text(
+                            notification.message,
+                            style: TextStyle(
+                              color: colors.textSecondary,
+                              fontSize: 14,
+                              height: 1.4,
+                            ),
+                          ),
+                        ?content,
+                        if (progress != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8, right: 12),
+                            child: _ProgressTrack(value: progress, color: kind),
+                          ),
+                        if (notification.actions.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8, right: 12),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final action in notification.actions)
+                                  ToxenButton(
+                                    label: action.label,
+                                    variant: action.variant,
+                                    compact: true,
+                                    onPressed: () {
+                                      action.onPressed();
+                                      if (action.closesToast) {
+                                        Notify.dismiss(notification);
+                                      }
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (notification.canClose)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: ToxenIconButton(
+                        icon: "x",
+                        tooltip: "Close",
+                        size: 24,
+                        iconSize: 14,
+                        subtle: true,
+                        onPressed: () => Notify.dismiss(notification),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProgressTrack extends StatelessWidget {
+  const _ProgressTrack({required this.value, required this.color});
+
+  final double value;
+  final Color color;
+
+  static const _height = 6.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(_height),
+      child: SizedBox(
+        height: _height,
+        child: Stack(
+          children: [
+            const Positioned.fill(child: ColoredBox(color: Color(0x1AFFFFFF))),
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: AnimatedFractionallySizedBox(
+                  duration: ToxenMetrics.fast,
+                  widthFactor: value.clamp(0.0, 1.0),
+                  heightFactor: 1,
+                  child: ColoredBox(color: color),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
