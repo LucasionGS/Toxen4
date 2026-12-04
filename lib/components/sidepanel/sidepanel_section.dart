@@ -7,8 +7,21 @@ import "../../toxen/platform/toxen_platform.dart";
 /// Extension point: a new section is a [SidepanelSection] in
 /// `sidepanelSections` (`sidepanel_sections.dart`); its widget reads
 /// services from `ToxenScope.of(context)`.
+///
+/// The panel gives the section its full content area and a
+/// `PrimaryScrollController` that remembers the scroll offset per section
+/// and drives drag-to-scroll. The section builds one vertical scroll view
+/// without its own controller (a `CustomScrollView` with a
+/// `SliverSectionHeader` and its content padded by [contentPadding]), so
+/// the sticky header spans the panel width as in Toxen3.
 @immutable
 final class SidepanelSection {
+  /// Padding around a section's content on desktop (`Sidepanel.scss:682`).
+  static const contentPadding = EdgeInsets.all(24);
+
+  /// Padding around a section's content in the mobile layout (§1.6).
+  static const mobileContentPadding = EdgeInsets.all(16);
+
   /// Creates a section.
   const SidepanelSection({
     required this.id,
