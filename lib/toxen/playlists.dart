@@ -1,10 +1,15 @@
+import "dart:collection";
+import "dart:convert";
+
 import "package:flutter/foundation.dart";
 
 import "change_signal.dart";
 import "playlist.dart";
 import "playlist_settings_keys.dart";
 import "song.dart";
+import "song_library.dart";
 import "storage/song_storage.dart";
+import "toxen_exception.dart";
 
 /// The playlists of the library and the active one (Toxen3 `Playlist`
 /// statics).
@@ -21,89 +26,192 @@ abstract final class Playlists {
   static Listenable get listenable => _signal;
   static final _signal = ChangeSignal();
 
+  static List<Playlist> _all = [];
+  static Playlist? _active;
+  static SongStorage? _storage;
+
+  // Whether the last load failed, which blocks saving so a file Toxen
+  // couldn't read isn't replaced by an empty one.
+  static String? _loadFailure;
+
   /// Every playlist, sorted by name as Toxen3 does on load.
-  static List<Playlist> get all {
-    // TODO(builder): unmodifiable view.
-    throw UnimplementedError();
-  }
+  static List<Playlist> get all => UnmodifiableListView(_all);
 
   /// The playlist the song list and playback are restricted to (`PL-05`),
   /// or `null` for the whole library. Not persisted across restarts, but
   /// kept across library reloads by id.
-  static Playlist? get active {
-    // TODO(builder): backing field.
-    throw UnimplementedError();
-  }
+  static Playlist? get active => _active;
 
   /// Sets [active] and notifies.
   static void setActive(Playlist? playlist) {
-    // TODO(builder): set and notify.
-    throw UnimplementedError();
+    if (identical(_active, playlist)) return;
+    _active = playlist;
+    _signal.notify();
   }
 
   /// Ids and names of [all], for key migration and `info.json` mirrors.
-  static List<PlaylistKey> get keys {
-    // TODO(builder): map all to (id:, name:).
-    throw UnimplementedError();
-  }
+  static List<PlaylistKey> get keys => [
+    for (final playlist in _all) (id: playlist.id, name: playlist.name),
+  ];
 
   /// The playlist with [id], or `null`.
   static Playlist? byId(String id) {
-    // TODO(builder): lookup.
-    throw UnimplementedError();
+    for (final playlist in _all) {
+      if (playlist.id == id) return playlist;
+    }
+    return null;
   }
 
   /// Loads `playlists.json` from [storage], replacing [all].
   ///
   /// Uids not in [knownUids] are dropped unless [keepMissingSongs] (`PL-08`).
-  /// A missing file means no playlists. Throws a [SongStorageException] when
-  /// the file exists but isn't a JSON array.
+  /// A missing file means no playlists. When loading filled in missing data
+  /// and [persist] is true, the file is saved. Throws a
+  /// [SongStorageException] when the file exists but isn't a JSON array of
+  /// playlists; saving then throws too, until the next successful load.
   static Future<void> load(
     SongStorage storage, {
     required Set<String> knownUids,
     required bool keepMissingSongs,
-  }) {
-    // TODO(builder): parse, sort by name, save when any needsSave.
-    throw UnimplementedError();
+    bool persist = true,
+  }) async {
+    _storage = storage;
+    final text = await storage.readLibraryText(fileName);
+    final playlists = <Playlist>[];
+    try {
+      if (text != null && text.trim().isNotEmpty) {
+        final decoded = jsonDecode(text);
+        if (decoded is! List<Object?>) {
+          throw const FormatException("The file isn't a JSON array.");
+        }
+        for (final entry in decoded) {
+          if (entry is! Map<String, Object?>) {
+            throw const FormatException("An entry isn't a JSON object.");
+          }
+          playlists.add(Playlist.fromJson(entry));
+        }
+      }
+    } on FormatException catch (error) {
+      _failLoad(error.message);
+    } on ToxenException catch (error) {
+      _failLoad(error.message);
+    }
+    _loadFailure = null;
+
+    if (!keepMissingSongs) {
+      for (final playlist in playlists) {
+        playlist.songList.removeWhere((uid) => !knownUids.contains(uid));
+      }
+    }
+    _sortByName(playlists);
+    _all = playlists;
+    final activeId = _active?.id;
+    _active = activeId == null ? null : byId(activeId);
+    _signal.notify();
+
+    if (persist && playlists.any((playlist) => playlist.needsSave)) {
+      await save();
+    }
+  }
+
+  static Never _failLoad(String reason) {
+    final message =
+        "Couldn't read $fileName ($reason). Fix or remove the file in the "
+        "library folder; Toxen won't overwrite it until it loads.";
+    _loadFailure = message;
+    throw SongStorageException(message);
   }
 
   /// Writes [all] to `playlists.json` (2-space JSON array, atomic).
-  static Future<void> save() {
-    // TODO(builder): storage.writeLibraryText.
-    throw UnimplementedError();
+  ///
+  /// Throws a [SongStorageException] when the last load failed or the file
+  /// can't be written.
+  static Future<void> save() async {
+    final storage = _storage;
+    if (storage == null) {
+      throw const SongStorageException(
+        "The playlists can't be saved before the library has loaded.",
+      );
+    }
+    final failure = _loadFailure;
+    if (failure != null) throw SongStorageException(failure);
+    final json = const JsonEncoder.withIndent("  ")
+        .convert([for (final playlist in _all) playlist.toJson()]);
+    await storage.writeLibraryText(fileName, json);
+    for (final playlist in _all) {
+      playlist.needsSave = false;
+    }
   }
 
   /// Creates, adds and saves a playlist named [name].
-  static Future<Playlist> create(String name) {
-    // TODO(builder): Playlist.generateId, insert sorted, save.
-    throw UnimplementedError();
+  static Future<Playlist> create(String name) async {
+    final playlist = Playlist(id: Playlist.generateId(), name: name);
+    _all = [..._all, playlist];
+    _sortByName(_all);
+    _signal.notify();
+    await save();
+    return playlist;
   }
 
   /// Removes [playlist] and saves. Clears [active] if it was active.
-  static Future<void> delete(Playlist playlist) {
-    // TODO(builder): remove, save, notify.
-    throw UnimplementedError();
+  static Future<void> delete(Playlist playlist) async {
+    _all = [
+      for (final other in _all)
+        if (!identical(other, playlist)) other,
+    ];
+    if (identical(_active, playlist)) _active = null;
+    _signal.notify();
+    await save();
   }
 
   /// Adds [song] to [playlist] if it isn't in it, re-sorts the playlist by
   /// artist as Toxen3 does (`Playlist.tsx:276-282`), and saves.
-  static Future<void> addSong(Playlist playlist, Song song) {
-    // TODO(builder): add, sort loaded uids by Song.compare(artist), save.
-    throw UnimplementedError();
+  static Future<void> addSong(Playlist playlist, Song song) async {
+    if (playlist.contains(song.uid)) return;
+    playlist.songList.add(song.uid);
+    final loaded = <Song>[];
+    final unloaded = <String>[];
+    for (final uid in playlist.songList) {
+      final known = SongLibrary.getSong(uid);
+      if (known == null) {
+        unloaded.add(uid);
+      } else {
+        loaded.add(known);
+      }
+    }
+    final order = {for (var i = 0; i < loaded.length; i++) loaded[i]: i};
+    loaded.sort((a, b) {
+      final byArtist = Song.compare(a, b, SongSort.artist);
+      return byArtist != 0 ? byArtist : order[a]!.compareTo(order[b]!);
+    });
+    playlist.songList
+      ..clear()
+      ..addAll([for (final known in loaded) known.uid, ...unloaded]);
+    _touch(playlist);
+    await save();
   }
 
   /// Removes [song] from [playlist] and saves.
-  static Future<void> removeSong(Playlist playlist, Song song) {
-    // TODO(builder): remove, save.
-    throw UnimplementedError();
+  static Future<void> removeSong(Playlist playlist, Song song) async {
+    if (!playlist.songList.remove(song.uid)) return;
+    _touch(playlist);
+    await save();
   }
 
   /// Adds [newUid] next to [oldUid] in every playlist that has [oldUid]
   /// (duplicate-uid policy). Returns whether anything changed; the caller
   /// saves.
   static bool addAlias(String oldUid, String newUid) {
-    // TODO(builder): insert after oldUid.
-    throw UnimplementedError();
+    var changed = false;
+    for (final playlist in _all) {
+      final index = playlist.songList.indexOf(oldUid);
+      if (index < 0 || playlist.contains(newUid)) continue;
+      playlist.songList.insert(index + 1, newUid);
+      playlist.needsSave = true;
+      changed = true;
+    }
+    if (changed) _signal.notify();
+    return changed;
   }
 
   /// The loaded songs of [playlist] in its order (`PL-10`), resolved with
@@ -112,7 +220,21 @@ abstract final class Playlists {
     Playlist playlist,
     Song? Function(String uid) lookup,
   ) {
-    // TODO(builder): map + whereType.
-    throw UnimplementedError();
+    return [for (final uid in playlist.songList) ?lookup(uid)];
+  }
+
+  static void _touch(Playlist playlist) {
+    playlist.lastModified = DateTime.now();
+    _signal.notify();
+  }
+
+  /// Sorts by name, case-insensitively and keeping the file order of equal
+  /// names.
+  static void _sortByName(List<Playlist> playlists) {
+    final order = {for (var i = 0; i < playlists.length; i++) playlists[i]: i};
+    playlists.sort((a, b) {
+      final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return byName != 0 ? byName : order[a]!.compareTo(order[b]!);
+    });
   }
 }

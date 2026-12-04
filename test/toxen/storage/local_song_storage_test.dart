@@ -1,0 +1,305 @@
+import "dart:convert";
+import "dart:io";
+
+import "package:flutter_test/flutter_test.dart";
+import "package:path/path.dart" as p;
+import "package:toxen/toxen/platform/io_folder_access.dart";
+import "package:toxen/toxen/song.dart";
+import "package:toxen/toxen/storage/local_song_storage.dart";
+import "package:toxen/toxen/storage/song_info_repair.dart";
+import "package:toxen/toxen/storage/song_storage.dart";
+import "package:toxen/toxen/toxen_exception.dart";
+
+void main() {
+  late Directory temp;
+  late String library;
+  var uidCounter = 0;
+
+  void writeFile(String relPath, String text) {
+    final file = File(p.join(library, relPath))
+      ..parent.createSync(recursive: true);
+    file.writeAsStringSync(text);
+  }
+
+  LocalSongStorage open({bool readOnly = false}) => LocalSongStorage(
+    library,
+    isReadOnly: readOnly,
+    newUid: () => "gen${uidCounter++}",
+  );
+
+  Song songIn(String folder) => Song(
+    uid: "u",
+    paths: SongPaths(dirname: folder),
+  );
+
+  setUp(() {
+    temp = Directory.systemTemp.createTempSync("toxen_storage_test");
+    library = p.join(temp.path, "library");
+    Directory(library).createSync();
+    uidCounter = 0;
+  });
+
+  tearDown(() => temp.deleteSync(recursive: true));
+
+  group("listSongs", () {
+    test("lists song folders, repairs in memory and writes nothing", () async {
+      writeFile(
+        "Good/info.json",
+        jsonEncode({
+          "uid": "good",
+          "paths": {"dirname": "Good", "media": "a.mp3"},
+        }),
+      );
+      writeFile("Good/a.mp3", "x");
+      writeFile("Broken/info.json", "{not json");
+      writeFile("Broken/Some Artist - Some Title.mp3", "x");
+      writeFile("Broken/cover.png", "x");
+      writeFile(
+        "Bom/info.json",
+        "﻿${jsonEncode({
+          "uid": "bom",
+          "paths": {"dirname": "Bom"},
+        })}",
+      );
+      writeFile("Bom/deep/track.flac", "x");
+      writeFile("Bom/.toxen/hidden.mp3", "x");
+      writeFile(".hidden/info.json", "{}");
+      writeFile("loose.txt", "x");
+      Link(p.join(library, "Linked"))
+          .createSync(p.join(temp.path, "elsewhere"));
+
+      final listing = await open().listSongs();
+
+      expect(listing.skipped, isEmpty);
+      final byFolder = {for (final s in listing.songs) s.folderName: s};
+      expect(byFolder.keys.toSet(), {"Good", "Broken", "Bom"});
+      expect(byFolder["Good"]!.repairs, isEmpty);
+
+      final broken = byFolder["Broken"]!;
+      expect(broken.repairs, [SongInfoRepair.rebuilt]);
+      expect(broken.info["artist"], "Some Artist");
+      expect((broken.info["paths"] as Map)["background"], "cover.png");
+
+      final bom = byFolder["Bom"]!;
+      expect(bom.info["uid"], "bom");
+      expect(bom.repairs, [SongInfoRepair.mediaPicked]);
+      expect((bom.info["paths"] as Map)["media"], "deep/track.flac");
+      expect(bom.fileNames, ["deep/track.flac"]);
+
+      expect(
+        File(p.join(library, "Broken", "info.json")).readAsStringSync(),
+        "{not json",
+      );
+    });
+
+    test("reports progress", () async {
+      writeFile("A/info.json", "{}");
+      writeFile("B/info.json", "{}");
+      final calls = <(int, int)>[];
+      await open().listSongs(
+        onProgress: (done, total) => calls.add((done, total)),
+      );
+      expect(calls, [(1, 2), (2, 2)]);
+    });
+
+    test("throws when the library folder is missing", () {
+      library = p.join(temp.path, "nope");
+      expect(open().listSongs(), throwsA(isA<SongStorageException>()));
+    });
+  });
+
+  group("files", () {
+    test("list skips info.json and .toxen folders", () async {
+      writeFile("S/info.json", "{}");
+      writeFile("S/a.mp3", "abc");
+      writeFile("S/sub/b.srt", "x");
+      writeFile("S/.toxen/toxen4.json", "{}");
+      final entries = await open().list(songIn("S"));
+      expect(entries.map((e) => e.relPath).toSet(), {"a.mp3", "sub/b.srt"});
+      expect(entries.firstWhere((e) => e.relPath == "a.mp3").sizeBytes, 3);
+    });
+
+    test(
+      "writeFile replaces a symlink instead of writing through it",
+      () async {
+        final real = File(p.join(temp.path, "real.mp3"))
+          ..writeAsStringSync("original");
+        Directory(p.join(library, "S")).createSync();
+        Link(p.join(library, "S", "a.mp3")).createSync(real.path);
+
+        final storage = open();
+        await storage.writeFile(
+          songIn("S"),
+          "a.mp3",
+          const SongWriteData.text("replaced"),
+        );
+
+        expect(real.readAsStringSync(), "original");
+        expect(
+          FileSystemEntity.isLinkSync(p.join(library, "S", "a.mp3")),
+          isFalse,
+        );
+        expect(
+          File(p.join(library, "S", "a.mp3")).readAsStringSync(),
+          "replaced",
+        );
+      },
+    );
+
+    test("writeFile leaves no temp files and emits a change", () async {
+      Directory(p.join(library, "S")).createSync();
+      final storage = open();
+      final changes = <SongStorageChange>[];
+      storage.changes.listen(changes.add);
+      await storage.writeFile(
+        songIn("S"),
+        "n/x.txt",
+        const SongWriteData.text("hi"),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        Directory(p.join(library, "S", "n"))
+            .listSync()
+            .map((e) => p.basename(e.path)),
+        ["x.txt"],
+      );
+      expect(changes.single.action, SongStorageAction.write);
+      expect(changes.single.relPath, "n/x.txt");
+    });
+
+    test("readText removes a BOM and reports a missing file as null", () async {
+      writeFile("S/lyrics.srt", "﻿hello");
+      final storage = open();
+      expect(await storage.readText(songIn("S"), "lyrics.srt"), "hello");
+      expect(await storage.readText(songIn("S"), "missing.srt"), isNull);
+    });
+
+    test("paths that leave the song folder are rejected", () async {
+      Directory(p.join(library, "S")).createSync();
+      final storage = open();
+      expect(
+        storage.readText(songIn("S"), "../other/info.json"),
+        throwsA(isA<SongStorageException>()),
+      );
+      expect(storage.fileLocation(songIn("S"), "../x"), isNull);
+      expect(storage.fileLocation(songIn(".."), "x"), isNull);
+      expect(
+        storage.fileLocation(songIn("S"), "a.mp3"),
+        p.join(library, "S", "a.mp3"),
+      );
+    });
+
+    test("deleteFile ignores a missing file", () async {
+      Directory(p.join(library, "S")).createSync();
+      await open().deleteFile(songIn("S"), "gone.txt");
+    });
+  });
+
+  group("folders", () {
+    test("createSongFolder adds a number on a clash", () async {
+      final storage = open();
+      expect(await storage.createSongFolder("Name"), "Name");
+      expect(await storage.createSongFolder("Name"), "Name (1)");
+      expect(await storage.createSongFolder("Name"), "Name (2)");
+      expect(await storage.createSongFolder("a/b"), "a_b");
+    });
+
+    test("deleteSong removes the folder but never a symlink target", () async {
+      final real = File(p.join(temp.path, "real.mp3"))
+        ..writeAsStringSync("keep");
+      Directory(p.join(library, "S")).createSync();
+      Link(p.join(library, "S", "a.mp3")).createSync(real.path);
+      await open().deleteSong(songIn("S"));
+      expect(Directory(p.join(library, "S")).existsSync(), isFalse);
+      expect(real.readAsStringSync(), "keep");
+    });
+
+    test("deleteSong refuses the library folder itself", () {
+      expect(
+        open().deleteSong(songIn(".")),
+        throwsA(isA<SongStorageException>()),
+      );
+    });
+  });
+
+  group("library files", () {
+    test("write then read", () async {
+      final storage = open();
+      expect(await storage.readLibraryText("playlists.json"), isNull);
+      await storage.writeLibraryText("playlists.json", "[]");
+      expect(await storage.readLibraryText("playlists.json"), "[]");
+    });
+
+    test("a read-only library throws on every write", () async {
+      Directory(p.join(library, "S")).createSync();
+      final storage = open(readOnly: true);
+      expect(
+        storage.writeLibraryText("playlists.json", "[]"),
+        throwsA(isA<SongStorageException>()),
+      );
+      expect(
+        storage.writeFile(songIn("S"), "a.txt", const SongWriteData.text("x")),
+        throwsA(isA<SongStorageException>()),
+      );
+      expect(
+        storage.createSongFolder("New"),
+        throwsA(isA<SongStorageException>()),
+      );
+      expect(
+        storage.deleteSong(songIn("S")),
+        throwsA(isA<SongStorageException>()),
+      );
+      expect(File(p.join(library, "playlists.json")).existsSync(), isFalse);
+    });
+  });
+
+  group("IoFolderAccess", () {
+    test("reads, writes atomically and lists", () async {
+      final access = IoFolderAccess(p.join(temp.path, "data"));
+      expect(await access.readText("settings.json"), isNull);
+      await access.writeText("a/settings.json", "{}");
+      await access.writeText("a/settings.json", "{\"x\":1}");
+      expect(await access.readText("a/settings.json"), "{\"x\":1}");
+      await access.copy("a/settings.json", "a/settings.json.corrupt");
+      final names = (await access.list("a")).map((e) => e.name).toSet();
+      expect(names, {"settings.json", "settings.json.corrupt"});
+      expect(await access.exists("a/settings.json"), isTrue);
+    });
+
+    test("serialises writes to one path in call order", () async {
+      final access = IoFolderAccess(p.join(temp.path, "data"));
+      await Future.wait([
+        for (var i = 0; i < 20; i++) access.writeText("f.txt", "$i"),
+      ]);
+      expect(await access.readText("f.txt"), "19");
+    });
+
+    test("rejects paths outside the folder", () {
+      final access = IoFolderAccess(p.join(temp.path, "data"));
+      expect(access.readText("../x"), throwsA(isA<SongStorageException>()));
+      expect(
+        access.readText("/etc/passwd"),
+        throwsA(isA<SongStorageException>()),
+      );
+    });
+
+    test(
+      "read-only folders throw on writes and report symlinked folders as files",
+      () async {
+        final data = Directory(p.join(temp.path, "data"))..createSync();
+        Link(p.join(data.path, "linked")).createSync(temp.path);
+        Directory(p.join(data.path, "real")).createSync();
+        final access = IoFolderAccess(data.path, isReadOnly: true);
+        expect(
+          access.writeText("x", "y"),
+          throwsA(isA<SongStorageException>()),
+        );
+        expect(access.copy("a", "b"), throwsA(isA<SongStorageException>()));
+        final entries = {
+          for (final e in await access.list("")) e.name: e.isDirectory,
+        };
+        expect(entries, {"linked": false, "real": true});
+      },
+    );
+  });
+}

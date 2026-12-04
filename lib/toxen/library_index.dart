@@ -3,6 +3,7 @@
 /// the Toxen3 import dry run, and tested directly.
 library;
 
+import "storage/song_info_repair.dart";
 import "storage/song_storage.dart";
 
 /// The uid index of a library listing.
@@ -48,6 +49,40 @@ LibraryIndex buildLibraryIndex(
   List<ListedSong> songs, {
   required String Function(Set<String> taken) newUid,
 }) {
-  // TODO(builder): implement the policy above.
-  throw UnimplementedError();
+  final ordered = [...songs]
+    ..sort((a, b) => a.folderName.compareTo(b.folderName));
+  final byUid = <String, ListedSong>{};
+  final reassigned = <UidReassignment>[];
+  for (final listed in ordered) {
+    final stored = listed.info["uid"];
+    final uid = stored is String && stored.isNotEmpty ? stored : null;
+    if (uid != null && !byUid.containsKey(uid)) {
+      byUid[uid] = listed;
+      continue;
+    }
+    final fresh = newUid(byUid.keys.toSet());
+    listed.info["uid"] = fresh;
+    byUid[fresh] = ListedSong(
+      folderName: listed.folderName,
+      info: listed.info,
+      repairs: [
+        ...listed.repairs,
+        if (uid != null)
+          SongInfoRepair.uidReassigned
+        else
+          SongInfoRepair.uidAdded,
+      ],
+      fileNames: listed.fileNames,
+    );
+    if (uid != null) {
+      reassigned.add(
+        UidReassignment(
+          folderName: listed.folderName,
+          oldUid: uid,
+          newUid: fresh,
+        ),
+      );
+    }
+  }
+  return LibraryIndex(byUid: byUid, reassigned: reassigned);
 }

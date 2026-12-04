@@ -1,12 +1,19 @@
 import "dart:async";
+import "dart:collection";
 
 import "package:flutter/foundation.dart";
+import "package:path/path.dart" as p;
 
 import "change_signal.dart";
 import "library_index.dart";
+import "media_formats.dart";
+import "playlist_settings_keys.dart";
+import "playlists.dart";
 import "result.dart";
 import "song.dart";
+import "storage/song_info_builder.dart";
 import "storage/song_storage.dart";
+import "toxen_exception.dart";
 
 /// The loaded songs of the library (Toxen3 `SongLibrary`).
 ///
@@ -23,47 +30,39 @@ abstract final class SongLibrary {
   /// Typed events. Subscribe with `SongLibrary.events.loaded.listen(...)`.
   static final events = SongLibraryEvents._();
 
+  /// How many repaired infos [load] saves at the same time.
+  static const saveConcurrency = 24;
+
   /// Notifies when [songs] changes: load, import, delete, sort.
   static Listenable get listenable => _signal;
   static final _signal = ChangeSignal();
 
+  static List<Song> _songs = [];
+  static Map<String, Song> _byUid = {};
+  static SongStorage? _storage;
+  static bool _isLoaded = false;
+  static bool _isComplete = true;
+  static SongSort _sortOrder = SongSort.artist;
+
   /// Every loaded song, in [sortOrder]. Includes songs flagged
   /// [Song.isMissingMedia].
-  static List<Song> get songs {
-    // TODO(builder): unmodifiable view of the sorted list.
-    throw UnimplementedError();
-  }
+  static List<Song> get songs => UnmodifiableListView(_songs);
 
   /// The storage the songs were loaded from, or `null` before [load].
-  static SongStorage? get storage {
-    // TODO(builder): set by load.
-    throw UnimplementedError();
-  }
+  static SongStorage? get storage => _storage;
 
   /// Whether [load] completed at least once.
-  static bool get isLoaded {
-    // TODO(builder): set by load.
-    throw UnimplementedError();
-  }
+  static bool get isLoaded => _isLoaded;
 
   /// Whether the last [load] read every folder. When `false`, playlists keep
   /// uids that weren't found (`PL-08`).
-  static bool get isComplete {
-    // TODO(builder): no skipped folders in the last load.
-    throw UnimplementedError();
-  }
+  static bool get isComplete => _isComplete;
 
   /// The order of [songs]. Artist by default (`LIB-10`).
-  static SongSort get sortOrder {
-    // TODO(builder): backing field, default SongSort.artist.
-    throw UnimplementedError();
-  }
+  static SongSort get sortOrder => _sortOrder;
 
   /// The song with [uid], or `null`.
-  static Song? getSong(String uid) {
-    // TODO(builder): map lookup.
-    throw UnimplementedError();
-  }
+  static Song? getSong(String uid) => _byUid[uid];
 
   /// Loads the library from [storage], replacing the loaded songs.
   ///
@@ -75,32 +74,240 @@ abstract final class SongLibrary {
     SongStorage storage, {
     void Function(int done, int total)? onProgress,
     bool persistRepairs = true,
-  }) {
-    // TODO(builder): listSongs → buildLibraryIndex → Song.fromJson →
-    // Playlists.load → split playlist settings keys → save repaired songs.
-    throw UnimplementedError();
+  }) async {
+    final listing = await storage.listSongs(onProgress: onProgress);
+    final index = buildLibraryIndex(
+      listing.songs,
+      newUid: (taken) => Song.generateUid(taken: taken),
+    );
+
+    final skipped = [...listing.skipped];
+    final songs = <Song>[];
+    final listedOf = <Song, ListedSong>{};
+    for (final listed in index.byUid.values) {
+      try {
+        final song = Song.fromJson(listed.info);
+        song.storage = storage;
+        songs.add(song);
+        listedOf[song] = listed;
+      } on ToxenException catch (error) {
+        skipped.add(SkippedSongFolder(listed.folderName, error.message));
+      }
+    }
+
+    final playlistsProblem = await _loadPlaylists(
+      storage,
+      knownUids: {for (final song in songs) song.uid},
+      keepMissingSongs: skipped.isNotEmpty,
+      persist: persistRepairs,
+    );
+    var playlistsChanged = false;
+    for (final change in index.reassigned) {
+      if (Playlists.addAlias(change.oldUid, change.newUid)) {
+        playlistsChanged = true;
+      }
+    }
+
+    final repaired = <Song>[];
+    final playlistKeys = Playlists.keys;
+    for (final song in songs) {
+      var changed = listedOf[song]!.repairs.isNotEmpty;
+      if (song.unmatchedPlaylistSettings.isNotEmpty) {
+        final split = splitPlaylistSettings(
+          song.unmatchedPlaylistSettings,
+          playlistKeys,
+        );
+        for (final entry in split.byId.entries) {
+          song.playlistSettings[entry.key] = SongSettings.fromJson(
+            entry.value,
+            isPlaylistLevel: true,
+          );
+        }
+        song.unmatchedPlaylistSettings
+          ..clear()
+          ..addAll(split.unmatched);
+        if (split.changed) changed = true;
+      }
+      if (changed) repaired.add(song);
+    }
+
+    final saveFailures = <SkippedSongFolder>[];
+    if (persistRepairs) {
+      await _mapLimit(repaired, saveConcurrency, (song) async {
+        try {
+          await storage.saveInfo(song);
+        } on SongStorageException catch (error) {
+          saveFailures.add(
+            SkippedSongFolder(song.paths.dirname ?? song.uid, error.message),
+          );
+        }
+      });
+      if (playlistsChanged && playlistsProblem == null) {
+        try {
+          await Playlists.save();
+        } on SongStorageException catch (error) {
+          saveFailures.add(
+            SkippedSongFolder(Playlists.fileName, error.message),
+          );
+        }
+      }
+    }
+
+    _storage = storage;
+    _songs = _sorted(songs, _sortOrder);
+    _byUid = {for (final song in songs) song.uid: song};
+    _isLoaded = true;
+    _isComplete = skipped.isEmpty;
+    _signal.notify();
+
+    final report = LibraryLoadReport(
+      songCount: songs.length,
+      skipped: skipped,
+      missingMedia: [
+        for (final song in _songs)
+          if (song.isMissingMedia) song,
+      ],
+      reassigned: index.reassigned,
+      repairedCount: repaired.length,
+      saveFailures: saveFailures,
+      playlistsProblem: playlistsProblem,
+    );
+    events._loaded.add(report);
+    return report;
+  }
+
+  /// Loads the playlists and returns the problem message when the file
+  /// couldn't be read.
+  static Future<String?> _loadPlaylists(
+    SongStorage storage, {
+    required Set<String> knownUids,
+    required bool keepMissingSongs,
+    required bool persist,
+  }) async {
+    try {
+      await Playlists.load(
+        storage,
+        knownUids: knownUids,
+        keepMissingSongs: keepMissingSongs,
+        persist: persist,
+      );
+      return null;
+    } on SongStorageException catch (error) {
+      return error.message;
+    }
   }
 
   /// Re-sorts [songs] by [sort] and notifies.
   static void sort(SongSort sort) {
-    // TODO(builder): Song.compare.
-    throw UnimplementedError();
+    _sortOrder = sort;
+    _songs = _sorted(_songs, sort);
+    _signal.notify();
   }
 
   /// Imports media files at [paths] as new songs (`LIB-08`, `IMP-02`): one
   /// new folder per file, the file copied in, the info built from its name
   /// (`LIB-07`). Unsupported files fail on their own.
-  static Future<List<Result<Song>>> importMedia(List<String> paths) {
-    // TODO(builder): createSongFolder, writeFile(diskFile), buildSongInfo,
-    // saveInfo, insert in sort order.
-    throw UnimplementedError();
+  static Future<List<Result<Song>>> importMedia(List<String> paths) async {
+    final results = <Result<Song>>[];
+    for (final path in paths) {
+      results.add(await _importFile(path));
+    }
+    if (results.any((result) => result.isSuccess)) _signal.notify();
+    return results;
+  }
+
+  static Future<Result<Song>> _importFile(String path) async {
+    final fileName = p.basename(path);
+    if (!MediaKind.of(fileName).isMedia) {
+      return Failure("$fileName isn't a supported audio or video file.");
+    }
+    final storage = _storage;
+    if (storage == null) {
+      return const Failure(
+        "The library hasn't loaded yet, so nothing can be imported.",
+      );
+    }
+
+    final ext = extensionOf(fileName);
+    final String folderName;
+    try {
+      folderName = await storage.createSongFolder(
+        fileName.substring(0, fileName.length - ext.length),
+      );
+    } on ToxenException catch (error) {
+      return Failure(error.message);
+    }
+
+    final uid = Song.generateUid(taken: _byUid.keys.toSet());
+    final draft = Song(
+      uid: uid,
+      paths: SongPaths(dirname: folderName),
+    );
+    try {
+      final storedName = sanitizeFileName(fileName);
+      await storage.writeFile(draft, storedName, SongWriteData.diskFile(path));
+      final files = await storage.list(draft);
+      final info = buildSongInfo(
+        uid: uid,
+        folderName: folderName,
+        fileNames: [
+          for (final file in files)
+            if (!file.relPath.contains("/")) file.relPath,
+        ],
+      );
+      final song = Song.fromJson(info)..storage = storage;
+      await storage.saveInfo(song);
+      _songs = _sorted([..._songs, song], _sortOrder);
+      _byUid = {..._byUid, song.uid: song};
+      return Success(song);
+    } on ToxenException catch (error) {
+      await storage.deleteSong(draft).catchError((Object _) {});
+      return Failure("Couldn't import $fileName: ${error.message}");
+    } on Exception catch (error) {
+      await storage.deleteSong(draft).catchError((Object _) {});
+      return Failure("Couldn't import $fileName ($error).");
+    }
   }
 
   /// Saves [song]'s info through its storage. Throws a
   /// [SongStorageException] when it can't be written.
-  static Future<void> saveSong(Song song) {
-    // TODO(builder): song.storage!.saveInfo(song).
-    throw UnimplementedError();
+  static Future<void> saveSong(Song song) async {
+    final storage = song.storage;
+    if (storage == null) {
+      throw SongStorageException(
+        "The song \"${song.uid}\" isn't part of a library, so it can't be "
+        "saved.",
+      );
+    }
+    await storage.saveInfo(song);
+    events._saved.add(song);
+  }
+
+  /// [songs] ordered by [sort], keeping the given order of equal songs.
+  static List<Song> _sorted(List<Song> songs, SongSort sort) {
+    final order = {for (var i = 0; i < songs.length; i++) songs[i]: i};
+    return [...songs]..sort((a, b) {
+      final compared = Song.compare(a, b, sort);
+      return compared != 0 ? compared : order[a]!.compareTo(order[b]!);
+    });
+  }
+
+  /// Runs [action] on every item with at most [limit] running at once.
+  static Future<void> _mapLimit<T>(
+    List<T> items,
+    int limit,
+    Future<void> Function(T item) action,
+  ) async {
+    var next = 0;
+    Future<void> worker() async {
+      while (next < items.length) {
+        await action(items[next++]);
+      }
+    }
+
+    await Future.wait([
+      for (var i = 0; i < limit && i < items.length; i++) worker(),
+    ]);
   }
 }
 
@@ -113,6 +320,8 @@ final class LibraryLoadReport {
     required this.missingMedia,
     required this.reassigned,
     required this.repairedCount,
+    this.saveFailures = const [],
+    this.playlistsProblem,
   });
 
   /// Number of songs loaded, including ones without media.
@@ -130,6 +339,14 @@ final class LibraryLoadReport {
   /// Number of songs whose `info.json` was repaired (and saved, unless the
   /// load didn't persist).
   final int repairedCount;
+
+  /// Repairs that couldn't be saved, by folder name (or `playlists.json`),
+  /// with the reason. Empty when everything was saved.
+  final List<SkippedSongFolder> saveFailures;
+
+  /// Why `playlists.json` couldn't be read, or `null` when it loaded. The
+  /// playlists stay empty and aren't overwritten until the file is fixed.
+  final String? playlistsProblem;
 }
 
 /// Typed events of [SongLibrary].

@@ -1,9 +1,20 @@
 import "dart:async";
+import "dart:convert";
+import "dart:io";
 import "dart:typed_data";
 
+import "package:path/path.dart" as p;
+
 import "../audio/audio_engine.dart";
+import "../media_formats.dart";
+import "../playlists.dart";
 import "../song.dart";
+import "../toxen_exception.dart";
+import "atomic_file_writer.dart";
+import "song_info_builder.dart";
+import "song_info_repair.dart";
 import "song_storage.dart";
+import "utf8_text.dart";
 
 /// [SongStorage] over a library folder on disk (Toxen3 `LocalSongStorage`).
 ///
@@ -14,11 +25,20 @@ import "song_storage.dart";
 /// or move song folders (`docs/PLAN.md` §6.3).
 final class LocalSongStorage implements SongStorage {
   /// Opens the library at [libraryPath]. With [isReadOnly], every write
-  /// throws a [SongStorageException].
-  LocalSongStorage(this.libraryPath, {this.isReadOnly = false});
+  /// throws a [SongStorageException]. [newUid] makes the uid of an info that
+  /// has none; it defaults to [Song.generateUid].
+  LocalSongStorage(
+    this.libraryPath, {
+    this.isReadOnly = false,
+    String Function()? newUid,
+  }) : _root = p.normalize(p.absolute(libraryPath)),
+       _newUid = newUid ?? (() => Song.generateUid());
 
   /// How many song folders [listSongs] reads at the same time.
   static const listConcurrency = 24;
+
+  /// Folder inside a song or library folder that Toxen3 and sync ignore.
+  static const _toxenFolder = ".toxen";
 
   @override
   final String libraryPath;
@@ -26,6 +46,8 @@ final class LocalSongStorage implements SongStorage {
   @override
   final bool isReadOnly;
 
+  final String _root;
+  final String Function() _newUid;
   final _changes = StreamController<SongStorageChange>.broadcast();
 
   @override
@@ -34,84 +56,401 @@ final class LocalSongStorage implements SongStorage {
   @override
   Stream<SongStorageChange> get changes => _changes.stream;
 
+  //#region Paths
+
+  /// Absolute path of the song folder named [dirname]. Throws when it isn't
+  /// strictly inside the library.
+  String _folderPath(String dirname, String uid) {
+    final dir = p.normalize(p.join(_root, dirname));
+    if (dir == _root || !p.isWithin(_root, dir)) {
+      throw SongStorageException(
+        "The folder \"$dirname\" of the song \"$uid\" is not inside the "
+        "library folder. Its \"paths.dirname\" must be the name of a folder in "
+        "the library.",
+      );
+    }
+    return dir;
+  }
+
+  String _songDir(Song song) {
+    final dirname = song.paths.dirname;
+    if (dirname == null || dirname.isEmpty) {
+      throw SongStorageException(
+        "The song \"${song.uid}\" has no folder. Set \"paths.dirname\" before "
+        "reading or writing its files.",
+      );
+    }
+    return _folderPath(dirname, song.uid);
+  }
+
+  String _filePath(Song song, String relPath) {
+    final dir = _songDir(song);
+    final full = p.normalize(p.join(dir, relPath));
+    if (!p.isWithin(dir, full)) {
+      throw SongStorageException(
+        "\"$relPath\" is not a file inside the folder of \"${song.uid}\". Use "
+        "a path relative to the song folder.",
+      );
+    }
+    return full;
+  }
+
+  String _libraryFilePath(String relPath) {
+    final full = p.normalize(p.join(_root, relPath));
+    if (!p.isWithin(_root, full)) {
+      throw SongStorageException(
+        "\"$relPath\" is not inside the library folder. Use a path relative "
+        "to the library.",
+      );
+    }
+    return full;
+  }
+
+  void _checkWritable(String what) {
+    if (!isReadOnly) return;
+    throw SongStorageException(
+      "The library is opened read-only, so Toxen didn't write $what.",
+    );
+  }
+
+  //#endregion
+
+  //#region Per song
+
+  /// The location of [relPath] of [song], or `null` when the song has no
+  /// folder or the path would leave it.
   @override
   String? fileLocation(Song song, [String? relPath]) {
-    // TODO(builder): join and check containment (LocalSongStorage.ts:58-80).
-    throw UnimplementedError();
+    final dirname = song.paths.dirname;
+    if (dirname == null || dirname.isEmpty) return null;
+    try {
+      final dir = _folderPath(dirname, song.uid);
+      if (relPath == null || relPath.isEmpty) return dir;
+      return _filePath(song, relPath);
+    } on SongStorageException {
+      return null;
+    }
   }
 
   @override
-  Future<AudioSource?> audioSource(Song song, String relPath) {
-    // TODO(builder): AudioSource.file when the file exists.
-    throw UnimplementedError();
+  Future<AudioSource?> audioSource(Song song, String relPath) async {
+    final path = _filePath(song, relPath);
+    return await File(path).exists() ? AudioSource.file(path) : null;
   }
 
   @override
-  Future<String?> readText(Song song, String relPath) {
-    // TODO(builder): UTF-8, BOM removed, null when missing.
-    throw UnimplementedError();
+  Future<String?> readText(Song song, String relPath) async {
+    final bytes = await _readOrNull(_filePath(song, relPath));
+    return bytes == null ? null : decodeUtf8WithoutBom(bytes);
   }
 
   @override
-  Future<Uint8List?> readBytes(Song song, String relPath) {
-    // TODO(builder): null when missing.
-    throw UnimplementedError();
+  Future<Uint8List?> readBytes(Song song, String relPath) =>
+      _readOrNull(_filePath(song, relPath));
+
+  @override
+  Future<void> writeFile(Song song, String relPath, SongWriteData data) async {
+    final target = _filePath(song, relPath);
+    _checkWritable("\"$relPath\"");
+    switch (data) {
+      case SongWriteText(:final text):
+        await AtomicFileWriter.write(target, utf8.encode(text));
+      case SongWriteBytes(:final bytes):
+        await AtomicFileWriter.write(target, bytes);
+      case SongWriteDiskFile(:final path):
+        if (p.equals(p.absolute(path), target)) break;
+        await AtomicFileWriter.copy(path, target);
+    }
+    _changes.add(
+      SongStorageChange(song.uid, SongStorageAction.write, relPath: relPath),
+    );
   }
 
   @override
-  Future<void> writeFile(Song song, String relPath, SongWriteData data) {
-    // TODO(builder): atomic write or copy, then emit SongStorageAction.write.
-    throw UnimplementedError();
+  Future<void> deleteFile(Song song, String relPath) async {
+    final target = _filePath(song, relPath);
+    _checkWritable("\"$relPath\"");
+    try {
+      await File(target).delete();
+    } on PathNotFoundException {
+      // A missing file counts as deleted
+    } on FileSystemException catch (error) {
+      throw SongStorageException(
+        "Couldn't delete \"$target\" "
+        "(${error.osError?.message ?? error.message}).",
+        cause: error,
+      );
+    }
+    _changes.add(
+      SongStorageChange(song.uid, SongStorageAction.delete, relPath: relPath),
+    );
   }
 
   @override
-  Future<void> deleteFile(Song song, String relPath) {
-    // TODO(builder): delete if present, then emit SongStorageAction.delete.
-    throw UnimplementedError();
+  Future<List<SongFileEntry>> list(Song song) async {
+    final dir = _songDir(song);
+    final files = await _walk(dir, withStats: true);
+    return [
+      for (final file in files)
+        if (file.relPath != SongStorage.infoFile)
+          SongFileEntry(
+            relPath: file.relPath,
+            sizeBytes: file.sizeBytes,
+            modified: file.modified,
+          ),
+    ];
   }
 
   @override
-  Future<List<SongFileEntry>> list(Song song) {
-    // TODO(builder): recursive, skip `.toxen` folders and symlinked folders.
-    throw UnimplementedError();
+  Future<void> saveInfo(Song song) async {
+    final target = p.join(_songDir(song), SongStorage.infoFile);
+    _checkWritable("the info of \"${song.uid}\"");
+    song.hash = Song.randomHash();
+    final json = song.toJson(playlists: Playlists.keys);
+    await AtomicFileWriter.write(target, utf8.encode(jsonEncode(json)));
+    _changes.add(SongStorageChange(song.uid, SongStorageAction.info));
   }
 
   @override
-  Future<void> saveInfo(Song song) {
-    // TODO(builder): new hash, song.toJson(playlists: Playlists.keys),
-    // compact JSON, atomic write, emit SongStorageAction.info.
-    throw UnimplementedError();
+  Future<String> createSongFolder(String preferredName) async {
+    _checkWritable("a new song folder");
+    final name = sanitizeFileName(preferredName);
+    try {
+      await Directory(_root).create(recursive: true);
+      var increment = 0;
+      while (true) {
+        final candidate = increment == 0 ? name : "$name ($increment)";
+        final path = p.join(_root, candidate);
+        if (await FileSystemEntity.type(path, followLinks: false) ==
+            FileSystemEntityType.notFound) {
+          await Directory(path).create();
+          return candidate;
+        }
+        increment++;
+      }
+    } on FileSystemException catch (error) {
+      throw SongStorageException(
+        "Couldn't create a folder for \"$preferredName\" in the library "
+        "(${error.osError?.message ?? error.message}). Check that Toxen can "
+        "write to the library folder.",
+        cause: error,
+      );
+    }
   }
 
   @override
-  Future<String> createSongFolder(String preferredName) {
-    // TODO(builder): sanitise the name, add " (n)" on a clash.
-    throw UnimplementedError();
+  Future<void> deleteSong(Song song) async {
+    final dir = _songDir(song);
+    _checkWritable("the deletion of \"${song.uid}\"");
+    try {
+      await _deleteTree(dir);
+    } on FileSystemException {
+      try {
+        await _deleteTree(dir);
+      } on FileSystemException catch (error) {
+        throw SongStorageException(
+          "Couldn't delete the folder \"$dir\" "
+          "(${error.osError?.message ?? error.message}). Close any program "
+          "using its files and try again.",
+          cause: error,
+        );
+      }
+    }
+    _changes.add(SongStorageChange(song.uid, SongStorageAction.songDeleted));
   }
 
-  @override
-  Future<void> deleteSong(Song song) {
-    // TODO(builder): recursive delete inside the library only.
-    throw UnimplementedError();
+  Future<void> _deleteTree(String dir) async {
+    final directory = Directory(dir);
+    if (await directory.exists()) await directory.delete(recursive: true);
   }
+
+  //#endregion
+
+  //#region Library
 
   @override
   Future<SongListing> listSongs({
     void Function(int done, int total)? onProgress,
-  }) {
-    // TODO(builder): non-dot subfolders, 24 at a time, repairSongInfo.
-    throw UnimplementedError();
+  }) async {
+    final folders = <String>[];
+    try {
+      await for (final entity in Directory(_root).list(followLinks: false)) {
+        final name = p.basename(entity.path);
+        if (entity is Directory && !name.startsWith(".")) folders.add(name);
+      }
+    } on FileSystemException catch (error) {
+      throw SongStorageException(
+        "Couldn't read the library folder \"$_root\" "
+        "(${error.osError?.message ?? error.message}). Check that it exists "
+        "and Toxen can read it, or choose another library folder.",
+        cause: error,
+      );
+    }
+
+    var done = 0;
+    final listed = <ListedSong>[];
+    final skipped = <SkippedSongFolder>[];
+    await _mapLimit(folders, listConcurrency, (folder) async {
+      try {
+        listed.add(await _loadFolder(folder));
+      } on SongStorageException catch (error) {
+        skipped.add(SkippedSongFolder(folder, error.message));
+      } on FileSystemException catch (error) {
+        skipped.add(
+          SkippedSongFolder(
+            folder,
+            "Couldn't read the folder (${error.osError?.message ?? error.message}).",
+          ),
+        );
+      }
+      onProgress?.call(++done, folders.length);
+    });
+    return SongListing(songs: listed, skipped: skipped);
+  }
+
+  /// Reads and repairs the info of one song folder, in memory.
+  Future<ListedSong> _loadFolder(String folder) async {
+    final dir = p.join(_root, folder);
+    final info = await _readInfo(p.join(dir, SongStorage.infoFile));
+    final files = [
+      for (final file in await _walk(dir, withStats: false))
+        if (file.relPath != SongStorage.infoFile) file.relPath,
+    ];
+    final repaired = repairSongInfo(
+      info,
+      folderName: folder,
+      fileNames: [
+        for (final name in files)
+          if (!name.contains("/")) name,
+      ],
+      audioFiles: [
+        for (final name in files)
+          if (MediaKind.of(name) == MediaKind.audio) name,
+      ],
+      newUid: _newUid,
+    );
+    return ListedSong(
+      folderName: folder,
+      info: repaired.info,
+      repairs: repaired.repairs,
+      fileNames: files,
+    );
+  }
+
+  /// The parsed `info.json` at [path], or `null` when it is missing or isn't
+  /// a JSON object. A file that exists but can't be read throws, so an
+  /// unreadable info is never replaced by a rebuilt one.
+  Future<Map<String, Object?>?> _readInfo(String path) async {
+    final bytes = await _readOrNull(path);
+    if (bytes == null) return null;
+    try {
+      final parsed = jsonDecode(decodeUtf8WithoutBom(bytes));
+      return parsed is Map<String, Object?> ? parsed : null;
+    } on FormatException {
+      return null;
+    }
   }
 
   @override
-  Future<String?> readLibraryText(String relPath) {
-    // TODO(builder): null when missing.
-    throw UnimplementedError();
+  Future<String?> readLibraryText(String relPath) async {
+    final bytes = await _readOrNull(_libraryFilePath(relPath));
+    return bytes == null ? null : decodeUtf8WithoutBom(bytes);
   }
 
   @override
-  Future<void> writeLibraryText(String relPath, String text) {
-    // TODO(builder): atomic, serialised per path.
-    throw UnimplementedError();
+  Future<void> writeLibraryText(String relPath, String text) async {
+    final target = _libraryFilePath(relPath);
+    _checkWritable("\"$relPath\"");
+    await AtomicFileWriter.write(target, utf8.encode(text));
   }
+
+  //#endregion
+
+  //#region Helpers
+
+  /// The bytes of the file at [path], or `null` when it doesn't exist.
+  Future<Uint8List?> _readOrNull(String path) async {
+    try {
+      return await File(path).readAsBytes();
+    } on PathNotFoundException {
+      return null;
+    } on FileSystemException catch (error) {
+      throw SongStorageException(
+        "Couldn't read \"$path\" (${error.osError?.message ?? error.message}). "
+        "Check that Toxen can read it.",
+        cause: error,
+      );
+    }
+  }
+
+  /// Every file under [dir], in directory order, skipping `.toxen` folders at
+  /// any depth and symlinked folders. Symlinks to files are followed.
+  /// Returns nothing when [dir] doesn't exist.
+  Future<List<_FoundFile>> _walk(String dir, {required bool withStats}) async {
+    final found = <_FoundFile>[];
+    Future<void> visit(String current) async {
+      await for (final entity in Directory(current).list(followLinks: false)) {
+        if (entity is Directory) {
+          if (p.basename(entity.path) != _toxenFolder) await visit(entity.path);
+          continue;
+        }
+        FileStat? stat;
+        if (entity is Link) {
+          stat = await FileStat.stat(entity.path);
+          if (stat.type != FileSystemEntityType.file) continue;
+        } else if (withStats) {
+          stat = await entity.stat();
+        }
+        found.add(
+          _FoundFile(
+            relPath: p.posix.joinAll(
+              p.split(p.relative(entity.path, from: dir)),
+            ),
+            sizeBytes: stat?.size ?? 0,
+            modified: stat?.modified ?? DateTime.fromMillisecondsSinceEpoch(0),
+          ),
+        );
+      }
+    }
+
+    try {
+      await visit(dir);
+    } on PathNotFoundException {
+      if (!await Directory(dir).exists()) return const [];
+      rethrow;
+    }
+    return found;
+  }
+
+  /// Runs [action] on every item with at most [limit] running at once.
+  static Future<void> _mapLimit<T>(
+    List<T> items,
+    int limit,
+    Future<void> Function(T item) action,
+  ) async {
+    var next = 0;
+    Future<void> worker() async {
+      while (next < items.length) {
+        await action(items[next++]);
+      }
+    }
+
+    await Future.wait([
+      for (var i = 0; i < limit && i < items.length; i++) worker(),
+    ]);
+  }
+
+  //#endregion
+}
+
+class _FoundFile {
+  const _FoundFile({
+    required this.relPath,
+    required this.sizeBytes,
+    required this.modified,
+  });
+
+  final String relPath;
+  final int sizeBytes;
+  final DateTime modified;
 }

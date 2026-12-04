@@ -4,6 +4,9 @@
 /// storage.
 library;
 
+import "../media_formats.dart";
+import "song_info_builder.dart";
+
 /// One change [repairSongInfo] made.
 enum SongInfoRepair {
   /// `info.json` was missing or unreadable and was rebuilt from the folder's
@@ -21,6 +24,10 @@ enum SongInfoRepair {
 
   /// `paths.media` was empty and the first audio file was picked.
   mediaPicked,
+
+  /// Another folder had the same uid, so this song got a new one
+  /// (`buildLibraryIndex`).
+  uidReassigned,
 }
 
 /// Repairs the parsed `info.json` of the folder [folderName] in place and
@@ -38,6 +45,47 @@ enum SongInfoRepair {
   required List<String> audioFiles,
   required String Function() newUid,
 }) {
-  // TODO(builder): port _loadFolder steps 1-4 plus the B-11 uid fix.
-  throw UnimplementedError();
+  final repairs = <SongInfoRepair>[];
+  final Map<String, Object?> repaired;
+  if (info == null) {
+    repaired = buildSongInfo(
+      uid: newUid(),
+      folderName: folderName,
+      fileNames: fileNames,
+    );
+    repairs.add(SongInfoRepair.rebuilt);
+  } else {
+    repaired = info;
+    final uid = repaired["uid"];
+    if (uid is! String || uid.isEmpty) {
+      repaired["uid"] = newUid();
+      repairs.add(SongInfoRepair.uidAdded);
+    }
+  }
+
+  var paths = repaired["paths"];
+  if (paths is! Map<String, Object?>) {
+    paths = <String, Object?>{};
+    repaired["paths"] = paths;
+    repairs.add(SongInfoRepair.pathsAdded);
+  }
+  if (paths["dirname"] != folderName) {
+    paths["dirname"] = folderName;
+    if (!repairs.contains(SongInfoRepair.rebuilt)) {
+      repairs.add(SongInfoRepair.dirnameCorrected);
+    }
+  }
+
+  final media = paths["media"];
+  final provider = repaired["provider"];
+  final hasProvider = provider is Map && provider["id"] != null;
+  if ((media is! String || media.isEmpty) && !hasProvider) {
+    for (final file in audioFiles) {
+      if (MediaKind.of(file) != MediaKind.audio) continue;
+      paths["media"] = file;
+      repairs.add(SongInfoRepair.mediaPicked);
+      break;
+    }
+  }
+  return (info: repaired, repairs: repairs);
 }

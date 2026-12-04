@@ -2,6 +2,8 @@
 /// Toxen3 `DesktopController.buildSongInfo`). Pure: no I/O.
 library;
 
+import "../media_formats.dart";
+
 /// A new `info.json` object for the folder [folderName] with [uid].
 ///
 /// Walks [fileNames] (top-level files, directory order) by lower-cased
@@ -14,8 +16,33 @@ Map<String, Object?> buildSongInfo({
   required String folderName,
   required List<String> fileNames,
 }) {
-  // TODO(builder): port buildSongInfo with MediaKind.of.
-  throw UnimplementedError();
+  final info = <String, Object?>{"uid": uid};
+  final paths = <String, Object?>{"dirname": folderName};
+  info["paths"] = paths;
+  for (final name in fileNames) {
+    switch (MediaKind.of(name)) {
+      case MediaKind.audio:
+      case MediaKind.video:
+        paths["media"] = name;
+        if (info["title"] == null && info["artist"] == null) {
+          final ext = extensionOf(name);
+          final parsed = parseArtistTitle(
+            name.substring(0, name.length - ext.length),
+          );
+          if (parsed.artist != null) info["artist"] = parsed.artist;
+          info["title"] = parsed.title;
+        }
+      case MediaKind.image:
+        paths["background"] ??= name;
+      case MediaKind.subtitles:
+        paths["subtitles"] ??= name;
+      case MediaKind.storyboard:
+        paths["storyboard"] ??= name;
+      case MediaKind.other:
+        break;
+    }
+  }
+  return info;
 }
 
 /// Splits a file's base name into artist and title.
@@ -25,6 +52,23 @@ Map<String, Object?> buildSongInfo({
 /// become one space. Without a separator, the whole name is the title and
 /// artist is `null`.
 ({String? artist, String title}) parseArtistTitle(String baseName) {
-  // TODO(builder): port the Toxen3 rule exactly.
-  throw UnimplementedError();
+  const separator = " - ";
+  final index = baseName.indexOf(separator);
+  if (index < 0) return (artist: null, title: baseName);
+  final artist = _prettify(baseName.substring(0, index));
+  final title = _prettify(baseName.substring(index + separator.length));
+  if (title.isEmpty) return (artist: null, title: baseName);
+  return (artist: artist.isEmpty ? null : artist, title: title);
+}
+
+String _prettify(String text) => text.replaceAll(RegExp(r"[_ ]+"), " ").trim();
+
+/// [name] made safe as a file or folder name: characters Windows and Unix
+/// reject become `_`, and leading and trailing dots and spaces are removed.
+/// Falls back to `Untitled` when nothing is left.
+String sanitizeFileName(String name) {
+  final cleaned = name
+      .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), "_")
+      .replaceAll(RegExp(r"^[.\s]+|[.\s]+$"), "");
+  return cleaned.isEmpty ? "Untitled" : cleaned;
 }
