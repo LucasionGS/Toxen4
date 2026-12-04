@@ -1,17 +1,19 @@
 import "package:material_ui/material_ui.dart";
 
 import "bootstrap.dart";
+import "components/player/player_screen.dart";
+import "theme/toxen_colors.dart";
 
 /// Root widget of Toxen.
 class ToxenApp extends StatelessWidget {
   /// Creates the app from what [bootstrap] set up.
-  const ToxenApp({super.key, required this.startup});
+  const ToxenApp({super.key, required this.startup, this.initialFile});
 
   /// Outcome of the startup steps.
   final StartupResult startup;
 
-  static const _background = Color(0xFF202124);
-  static const _accent = Color(0xFFB6FFBA);
+  /// Audio file to play on start, from the command line, or `null`.
+  final String? initialFile;
 
   @override
   Widget build(BuildContext context) {
@@ -20,48 +22,18 @@ class ToxenApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: _background,
+        scaffoldBackgroundColor: ToxenColors.background,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: _accent,
+          seedColor: ToxenColors.accent,
           brightness: Brightness.dark,
         ),
       ),
-      home: _StartupScreen(steps: startup.steps),
-    );
-  }
-}
-
-class _StartupScreen extends StatelessWidget {
-  const _StartupScreen({required this.steps});
-
-  final List<StartupStep> steps;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              "Toxen",
-              style: textTheme.displayMedium?.copyWith(color: ToxenApp._accent),
-            ),
-            const SizedBox(height: 24),
-            for (final step in steps)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Text(
-                  "${step.name}: ${step.detail ?? step.error}",
-                  key: ValueKey("startup-${step.name}"),
-                  style: textTheme.bodyLarge?.copyWith(
-                    color: step.isSuccess ? null : Colors.redAccent,
-                  ),
-                ),
-              ),
-          ],
-        ),
+      home: PlayerScreen(
+        engine: startup.audioEngine,
+        autoplayPath: initialFile,
+        diagnostics: startup.steps
+            .map((step) => "${step.name}: ${step.detail ?? step.error}")
+            .join("  |  "),
       ),
     );
   }

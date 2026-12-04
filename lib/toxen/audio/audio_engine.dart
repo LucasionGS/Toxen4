@@ -53,8 +53,9 @@ abstract interface class AudioEngine {
   /// Playback position of the current track, or [Duration.zero] when stopped.
   Duration get position;
 
-  /// Output volume from 0 to 1. Doesn't change what [readSpectrum] returns,
-  /// as in Toxen3 where the analyser sits before the volume.
+  /// Output volume from 0 to 1. [readSpectrum] follows it, as in Toxen3 where
+  /// the analyser sits after `media.volume`: at volume `v` every bin is
+  /// `20 * log10(v)` dB lower.
   double get volume;
   set volume(double value);
 
