@@ -1,0 +1,14 @@
+[workspace]
+resolver = "3"
+members = ["toxen_native"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT"
+
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
