@@ -27,7 +27,7 @@ export function repoPath(...parts: string[]): string {
  * Returns the path of the Toxen3 checkout, from `TOXEN3` or the default location next to this repository.
  */
 export function toxen3Path(): string {
-  return Deno.env.get("TOXEN3") ?? "/home/ion/development/Toxen3";
+  return Deno.env.get("TOXEN3") ?? new URL("../../../Toxen3", import.meta.url).pathname.replace(/\/$/, "");
 }
 
 /**

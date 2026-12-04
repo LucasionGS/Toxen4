@@ -35,7 +35,7 @@ Draws Toxen3's `bottom`, `circle` and `waveform` styles on a 1920x1080 canvas ov
 
 With `--volume V` it renders `power = 1 / V` instead and compares the result with the plain render pixel by pixel. Toxen3 computes bar heights as `x ^ power ^ power`, where `^` is XOR rather than a power, so the picture must not change. The script exits with an error if any pixel differs.
 
-The harness (`harness/harness.ts`) imports `layer.ts` from the Toxen3 checkout (`TOXEN3`, default `/home/ion/development/Toxen3`) through an esbuild alias and bundles the lot into one script, so Toxen3 is only read. The files bundled are the ones `layer.ts` imports: `frame.ts`, `registry.ts`, `types.ts`, `scratch.ts`, `logo.ts`, the style files and `particles/`. The harness is not type-checked on its own, since `toxen3-layer` only exists inside that bundle.
+The harness (`harness/harness.ts`) imports `layer.ts` from the Toxen3 checkout (`TOXEN3`, default `../Toxen3` next to this repository) through an esbuild alias and bundles the lot into one script, so Toxen3 is only read. The files bundled are the ones `layer.ts` imports: `frame.ts`, `registry.ts`, `types.ts`, `scratch.ts`, `logo.ts`, the style files and `particles/`. The harness is not type-checked on its own, since `toxen3-layer` only exists inside that bundle.
 
 ## Why not the full app
 

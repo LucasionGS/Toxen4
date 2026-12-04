@@ -10,7 +10,7 @@
  * The bar height is `x ^ power ^ power`, where `^` is XOR rather than a power, so it should be identical to plain.
  *
  * Usage: `deno run -A tool/toxen3_reference/render_styles.ts [--out docs/parity-screens/phase2] [--volume 0.5]`
- * Set `TOXEN3` to the Toxen3 checkout (default `/home/ion/development/Toxen3`) and `CHROME` to the browser binary.
+ * Set `TOXEN3` to the Toxen3 checkout (default `../Toxen3`, next to this repository) and `CHROME` to the browser binary.
  */
 import { parseArgs } from "@std/cli/parse-args";
 import * as esbuild from "esbuild";

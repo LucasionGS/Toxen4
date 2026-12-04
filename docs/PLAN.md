@@ -87,7 +87,7 @@ Toxen4/
     toxen_native/            the single FRB bridge crate: thin api/ modules only
     crates/
       toxen_dsp/             spectrum analysis (Phase 2 fallback, §2.5)
-      toxen_decode/          symphonia decoder → PCM (Phase 3, only if needed, §2.5)
+      toxen_decode/          not added: ffmpeg covers every failing format (§2.5)
       toxen_tags/            lofty tag reading (P-08, if approved)
       toxen_discord/         Discord IPC (desktop)
       toxen_hue/             Hue entertainment DTLS streaming (desktop + Android)
@@ -214,14 +214,23 @@ Why:
 |---|---|
 | mp3, flac, ogg (Vorbis, Opus), wav | soloud's built-in decoders, every platform |
 | aac, m4a, mp4 audio | soloud's platform decoders. Linux uses the system FFmpeg libraries at runtime (**decided**): the AUR, IPM, `.deb` and `.rpm` packages depend on `ffmpeg`, and the tarball build shows a clear notice when they're missing |
-| webm, mka (Opus/Vorbis in Matroska), aiff | `toxen_decode` (symphonia) → `setBufferStream`, only if soloud can't load them. Verify in Phase 3 |
-| wma, ape, wv, tta, ac3, dts, mpc, amr, gsm, ra, au | Desktop: transcode with ffmpeg like Toxen3 (`PB-15`). Mobile and web: not supported, shown as "unsupported format" (same as Toxen3 web) |
+| webm, mka (Opus/Vorbis in Matroska) | Desktop: ffmpeg copies the audio into Ogg without re-encoding (50–60 ms). Mobile and web: unsupported for now; a small Matroska→Ogg remux would cover them if needed |
+| aiff, wma, wv, tta, dts, amr, gsm, ra, au, ac3, ape, mpc; video containers (mkv, avi, wmv, flv, ts, m2ts, mts, vob, mov) | Desktop: transcode to WAV with ffmpeg like Toxen3 (`PB-15`), 47–100 ms for a 20 s file. ac3 and mov load natively on Linux but stay on the transcode route for other desktops. Mobile and web: shown as "unsupported format" (same as Toxen3 web) |
 
-The Phase 3 rule: start with soloud alone and add `toxen_decode` only for formats that fail. Every crate has to earn its place.
+**Decided in Phase 3 (`tool/format_check/`).** Every format soloud can't load plays through the ffmpeg route on desktop, so `toxen_decode` is not added. ape and mpc are untested because ffmpeg can't encode them. Results on Linux with 20 s tones (OK means the right length and the tone's peak in the spectrum):
 
-**Effects** (`AFX-01`–`AFX-06`) map to soloud filters: bass boost → parametric EQ low shelf, echo → echo filter, reverb → freeverb, 3D audio → soloud 3D source position orbiting the listener. They won't be bit-identical to Web Audio; Phase 3 tunes them by ear against Toxen3. Raw audio mode (`SET-72`) exists only because Web Audio broke background playback on mobile. Toxen4 keeps the setting for import, but it only turns off effects.
+| Format | soloud | ffmpeg route | Route |
+|---|---|---|---|
+| mp3, flac, ogg (Vorbis, Opus), wav, opus | OK | OK | native |
+| aac, m4a (AAC, ALAC), mp4 | OK (system FFmpeg libraries, 12–34 ms) | OK | native |
+| webm (Opus, Vorbis), mka | fails | OK | transcode (copy into Ogg) |
+| aiff, wma, wv, tta, dts, amr, gsm, ra, au, video containers | fails | OK | transcode (WAV) |
+| ac3, mov | OK on Linux | OK | transcode |
+| ape, mpc | untested | untested | transcode |
 
-**Loading (measured in Phase 2).** Tracks load with soloud's `LoadMode.disk`, which streams and decodes on the fly: a 5-minute MP3 loads in 1–2 ms with about 10 MB more memory, against 117 ms and +101 MB fully decoded (`LoadMode.memory`, which loading from bytes also does). The cost is MP3 seeking, which decodes forward from the start and blocks the calling isolate for about 0.35 ms per second of target (86 ms to reach 250 s, about 1.2 s into a one-hour mix). Phase 3 revisits this with real libraries: seeking off the UI isolate, or memory mode for short files.
+**Effects** (`AFX-01`–`AFX-06`) map to soloud filters: bass boost → parametric EQ low shelf, echo → echo filter, reverb → freeverb, 3D audio → soloud 3D source position orbiting the listener. They aren't bit-identical to Web Audio. Phase 3 matched them by measurement: the bass boost is a 200 Hz shelf from five EQ bands within 1 dB of the Web Audio lowshelf, the echo is 300 ms with Toxen3's echo energy, the reverb's wet level matches Toxen3's, and 3D audio uses Toxen3's equal-power panner as per-voice volumes. Two deliberate differences: the bass boost shelves the signal itself (Toxen3 added a shelved copy, which also made everything 6 dB louder), and 3D audio doesn't raise the overall level. Raw audio mode (`SET-72`) exists only because Web Audio broke background playback on mobile. Toxen4 keeps the setting for import, but it only turns off effects.
+
+**Loading (measured in Phase 2).** Tracks load with soloud's `LoadMode.disk`, which streams and decodes on the fly: a 5-minute MP3 loads in 1–2 ms with about 10 MB more memory, against 117 ms and +101 MB fully decoded (`LoadMode.memory`, which loading from bytes also does). The cost is MP3 seeking, which decodes forward from the start and blocks the calling isolate for about 0.35 ms per second of target (86 ms to reach 250 s, about 1.2 s into a one-hour mix). **Phase 3:** MP3, Ogg and Opus seeks run on a separate isolate. Seeking 25 minutes into a 30-minute file takes 622 ms for MP3 and about 1.5 s for Opus, but the UI isolate stalls for at most 2 ms (618 ms before). The sound still pauses for the length of the seek, because soloud holds its audio lock. M4A and FLAC seek in 0 ms.
 
 **Crossfade** (`PB-14`): two soloud voices with `fadeVolume`. Gapless isn't a Toxen3 feature.
 
@@ -241,7 +250,7 @@ Rules (from the brief), applied to every crate:
 |---|---|---|---|
 | `toxen_native` | FRB bridge, thin wrappers | Phase 1 (with a `ping()` to prove the toolchain on all six targets) | WASM (only the pure crates) |
 | `toxen_dsp` | AnalyserNode-equivalent spectrum from PCM (`realfft`) | Phase 2, only if soloud's FFT doesn't match | WASM |
-| `toxen_decode` | symphonia decode to PCM for soloud streams | Phase 3, only for failing formats | WASM (symphonia is pure Rust) |
+| `toxen_decode` | symphonia decode to PCM for soloud streams | Not needed (Phase 3, §2.5); revisit only for WebM on mobile | WASM (symphonia is pure Rust) |
 | `toxen_tags` | lofty tag reading (P-08) | Phase 7 | WASM where lofty builds, else `NoTagReader` |
 | `toxen_discord` | Discord IPC (`discord-rich-presence`) | Phase 7 | No-op (`NoDiscordPresence`) |
 | `toxen_hue` | DTLS-PSK `TLS_PSK_WITH_AES_128_GCM_SHA256` stream to the bridge (Toxen3 `HUE-04` used `node-dtls-client`) | Phase 7 | No-op: browsers can't open UDP sockets. Same as Toxen3 web |

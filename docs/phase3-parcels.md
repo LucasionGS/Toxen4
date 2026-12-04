@@ -34,7 +34,7 @@ Nobody but the integrator edits: `pubspec.yaml`, `lib/main.dart`, `lib/bootstrap
 
 ## Rules for every parcel
 
-- Read `docs/code-style.md` §2 and §4 and `STRUCTURE.md` first. Port from the Toxen3 file named in each doc comment; Toxen3 lives at `/home/ion/development/Toxen3` and is **read-only**.
+- Read `docs/code-style.md` §2 and §4 and `STRUCTURE.md` first. Port from the Toxen3 file named in each doc comment; Toxen3 is the checkout next to this repository (`../Toxen3`) and is **read-only**.
 - Keep the public signatures. Adding private members, named parameters with defaults, or companion types is fine; renaming or removing a public member needs the integrator.
 - Done means: no `TODO(builder)` left in owned files (`grep -rn "TODO(builder)" <owned paths>` is empty), `dart format lib test tool` changes nothing, `flutter analyze` reports no issues, owned tests pass with `flutter test test/toxen/...`.
 - Tests only for pure logic with clear right answers (`docs/code-style.md` §5.4). No widget or integration tests. End-to-end checks are `tool/` scripts.
