@@ -7,7 +7,8 @@ import "toxen_exception.dart";
 /// `docs/toxen3-data.md` §3.3).
 ///
 /// Songs play in [songList] order (`PL-10`). Uids of songs that aren't loaded
-/// are kept when the library loaded incompletely (`PL-08`).
+/// (missing folders, cloud-only songs) are always kept and written back
+/// (`PL-08`).
 class Playlist {
   /// Creates a playlist named [name] with [id].
   Playlist({
