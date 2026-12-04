@@ -5,6 +5,7 @@ import "../../theme/kit/toxen_interactive.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../toxen/settings.dart";
+import "../app_bar/toxen_app_bar.dart";
 import "../background/visualizer_background.dart";
 import "../loading_screen/loading_screen.dart";
 import "../mobile/mobile_shell.dart";
@@ -58,9 +59,10 @@ enum ShellLayout {
   mobile,
 }
 
-/// The desktop layer stack (design §1.2): the body under the app bar holds
-/// the background, music controls, Menu toggle, sidepanel and loading
-/// screen, back to front.
+/// The desktop layer stack (design §1.2): [ToxenAppBar] on top, and the body
+/// under it holds the background, music controls, Menu toggle, sidepanel
+/// and loading screen, back to front. The bar takes no space in fullscreen
+/// and the mini-player, so the body grows to the whole window there.
 class _DesktopShell extends StatelessWidget {
   const _DesktopShell();
 
@@ -68,45 +70,48 @@ class _DesktopShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final services = ToxenScope.of(context);
     final shell = services.shell;
-    return Padding(
-      // The app bar's row; the app bar itself is drawn over it
-      padding: const EdgeInsets.only(top: ToxenMetrics.appBarHeight),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final body = constraints.biggest;
-          final window = MediaQuery.sizeOf(context);
-          final controlsWidth =
-              body.width * _controlsWidthFactor - _controlsWidthInset;
-          return Stack(
-            children: [
-              Positioned.fill(
-                child: VisualizerBackground(player: services.player),
-              ),
-              Positioned(
-                left: (body.width - controlsWidth) / 2,
-                width: controlsWidth,
-                bottom: window.height * _controlsBottomFactor,
-                child: MusicControls(player: services.player),
-              ),
-              Positioned.fill(
-                child: ListenableBuilder(
-                  listenable: Listenable.merge([shell, Settings.listenable]),
-                  builder: (context, _) => Stack(
-                    children: [
-                      if (!Settings.get(SettingKeys.exposePanelIcons))
-                        const Positioned(top: 0, left: 0, child: _MenuToggle()),
-                      if (!shell.isPanelHidden)
-                        const Positioned.fill(child: Sidepanel()),
-                    ],
-                  ),
+    final body = LayoutBuilder(
+      builder: (context, constraints) {
+        final body = constraints.biggest;
+        final window = MediaQuery.sizeOf(context);
+        final controlsWidth =
+            body.width * _controlsWidthFactor - _controlsWidthInset;
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: VisualizerBackground(player: services.player),
+            ),
+            Positioned(
+              left: (body.width - controlsWidth) / 2,
+              width: controlsWidth,
+              bottom: window.height * _controlsBottomFactor,
+              child: MusicControls(player: services.player),
+            ),
+            Positioned.fill(
+              child: ListenableBuilder(
+                listenable: Listenable.merge([shell, Settings.listenable]),
+                builder: (context, _) => Stack(
+                  children: [
+                    if (!Settings.get(SettingKeys.exposePanelIcons))
+                      const Positioned(top: 0, left: 0, child: _MenuToggle()),
+                    if (!shell.isPanelHidden)
+                      const Positioned.fill(child: Sidepanel()),
+                  ],
                 ),
               ),
-              // Above the panel too (`z-index: 1` over the panel's `auto`)
-              const Positioned.fill(child: LoadingScreen()),
-            ],
-          );
-        },
-      ),
+            ),
+            // Above the panel too (`z-index: 1` over the panel's `auto`)
+            const Positioned.fill(child: LoadingScreen()),
+          ],
+        );
+      },
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const ToxenAppBar(),
+        Expanded(child: body),
+      ],
     );
   }
 

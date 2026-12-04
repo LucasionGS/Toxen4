@@ -3,14 +3,15 @@ import "dart:ui";
 import "package:material_ui/material_ui.dart";
 
 import "bootstrap.dart";
-import "components/main_screen/main_screen.dart";
-import "components/notifications/notification_host.dart";
-import "theme/toxen_colors.dart";
+import "components/shell/shell_events_host.dart";
+import "components/shell/toxen_root.dart";
+import "components/shell/toxen_scope.dart";
 import "toxen/settings.dart";
 import "toxen/statistics.dart";
 import "toxen/toxen_exception.dart";
 
-/// Root widget of Toxen.
+/// Root widget of Toxen: creates the instance services from what [bootstrap]
+/// set up and shows [ToxenRoot] with them.
 class ToxenApp extends StatefulWidget {
   /// Creates the app from what [bootstrap] set up.
   const ToxenApp({super.key, required this.startup});
@@ -24,10 +25,21 @@ class ToxenApp extends StatefulWidget {
 
 class _ToxenAppState extends State<ToxenApp> {
   late final AppLifecycleListener _lifecycle;
+  late final ToxenServices _services;
 
   @override
   void initState() {
     super.initState();
+    final startup = widget.startup;
+    _services = ToxenServices.create(
+      platform: startup.platform,
+      player: startup.player,
+      importer: startup.importer,
+    );
+    configureSettingsResolver(
+      player: startup.player,
+      storyboard: _services.storyboard.overrides,
+    );
     _lifecycle = AppLifecycleListener(onExitRequested: _onExitRequested);
   }
 
@@ -37,16 +49,19 @@ class _ToxenAppState extends State<ToxenApp> {
     super.dispose();
   }
 
-  /// Saves the statistics and settings, then frees the engine. A failed
-  /// save is logged and doesn't keep the app from closing.
+  /// Saves the window size, the statistics and the settings, then frees the
+  /// services and the engine. A failed save is logged and doesn't keep the
+  /// app from closing.
   Future<AppExitResponse> _onExitRequested() async {
     final player = widget.startup.player;
     try {
+      await widget.startup.platform.window.saveSize();
       await Statistics.stop();
       await Settings.save();
     } on ToxenException catch (error) {
       debugPrint(error.message);
     }
+    _services.dispose();
     player.dispose();
     await player.engine.dispose();
     return AppExitResponse.exit;
@@ -54,26 +69,9 @@ class _ToxenAppState extends State<ToxenApp> {
 
   @override
   Widget build(BuildContext context) {
-    final startup = widget.startup;
-    return MaterialApp(
-      title: "Toxen",
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: ToxenColors.background,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: ToxenColors.accent,
-          brightness: Brightness.dark,
-        ),
-      ),
-      home: NotificationHost(
-        child: MainScreen(
-          player: startup.player,
-          platform: startup.platform,
-          importer: startup.importer,
-          autoplay: startup.autoplay,
-        ),
-      ),
+    return ToxenRoot(
+      services: _services,
+      startup: ShellStartup(autoplay: widget.startup.autoplay),
     );
   }
 }

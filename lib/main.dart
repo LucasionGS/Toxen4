@@ -27,6 +27,8 @@ Future<void> main() async {
     );
     return;
   }
+  // Frameless chrome and the restored size before the first frame shows
+  if (startup.platform.isDesktop) await startup.platform.window.init();
   runApp(ToxenApp(startup: startup));
 }
 

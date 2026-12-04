@@ -1,0 +1,166 @@
+import "dart:async";
+
+import "package:material_ui/material_ui.dart";
+
+import "../../toxen/settings.dart";
+import "../../toxen/song_library.dart";
+import "../../toxen/toxen3_import_gate.dart";
+import "../import_panel/toxen3_import_modal.dart";
+import "../notifications/notify.dart";
+import "toxen_scope.dart";
+
+/// What the real app's startup hands the shell (`StartupResult`). The
+/// parity and shell checks pass none, so nothing starts on its own there.
+@immutable
+final class ShellStartup {
+  /// Creates the startup duties. With [autoplay], a random song starts after
+  /// the first frame.
+  const ShellStartup({required this.autoplay});
+
+  /// Whether to start a random song once the shell shows: on desktop, when
+  /// songs loaded and the library isn't held for the Toxen3 import.
+  final bool autoplay;
+}
+
+/// Connects the services' events to the UI around [child] (the shell):
+/// player, subtitle, storyboard and settings errors become toasts, library
+/// loads show their problems (`NTF-07`) and their progress on the loading
+/// screen (`NAV-16`).
+///
+/// With [startup], it also runs the first-frame duties: the notices of the
+/// load that ran before the UI, then the Toxen3 import while the library is
+/// held for it, or else the autoplay. They run after the first frame, not in
+/// `bootstrap`, so their errors reach [Notify] and the import modal has a
+/// navigator.
+///
+/// Sits under the navigator (as the home route's root), so it can open
+/// modals.
+class ShellEventsHost extends StatefulWidget {
+  /// Creates the host for [child].
+  const ShellEventsHost({super.key, this.startup, required this.child});
+
+  /// The startup duties, or `null` to run none.
+  final ShellStartup? startup;
+
+  /// The shell.
+  final Widget child;
+
+  @override
+  State<ShellEventsHost> createState() => _ShellEventsHostState();
+}
+
+class _ShellEventsHostState extends State<ShellEventsHost> {
+  static const _noticeSongsShown = 3;
+
+  final _subscriptions = <StreamSubscription<Object?>>[];
+  final _serviceSubscriptions = <StreamSubscription<Object?>>[];
+  ToxenServices? _services;
+  LibraryLoadReport? _shownReport;
+  bool _isShowingLibraryProgress = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscriptions
+      ..add(Settings.events.saveFailed.listen(Notify.error))
+      ..add(SongLibrary.events.loaded.listen(_onLibraryLoaded));
+    SongLibrary.loadProgress.addListener(_onLoadProgress);
+    if (widget.startup != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onFirstFrame());
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final services = ToxenScope.of(context);
+    if (identical(services, _services)) return;
+    _services = services;
+    _cancelServiceSubscriptions();
+    _serviceSubscriptions.addAll([
+      services.player.events.error.listen(Notify.error),
+      services.subtitles.events.error.listen(Notify.error),
+      services.storyboard.errors.listen(Notify.error),
+    ]);
+  }
+
+  void _cancelServiceSubscriptions() {
+    for (final subscription in _serviceSubscriptions) {
+      unawaited(subscription.cancel());
+    }
+    _serviceSubscriptions.clear();
+  }
+
+  @override
+  void dispose() {
+    SongLibrary.loadProgress.removeListener(_onLoadProgress);
+    _cancelServiceSubscriptions();
+    for (final subscription in _subscriptions) {
+      unawaited(subscription.cancel());
+    }
+    super.dispose();
+  }
+
+  /// Shows what the startup load reported before the UI listened, then the
+  /// Toxen3 import while the library is held for it, or else the autoplay.
+  void _onFirstFrame() {
+    if (!mounted) return;
+    final report = SongLibrary.lastReport;
+    if (report != null && !identical(report, _shownReport)) {
+      _onLibraryLoaded(report);
+    }
+    if (Toxen3ImportGate.isHeld) {
+      unawaited(showToxen3ImportModal(context));
+    } else if (widget.startup?.autoplay ?? false) {
+      unawaited(ToxenScope.of(context).player.playRandom());
+    }
+  }
+
+  /// Mirrors a running library load on the loading screen, and hides it
+  /// when the load ends, unless something else took the screen meanwhile.
+  void _onLoadProgress() {
+    final shell = _services?.shell;
+    if (shell == null) return;
+    final progress = SongLibrary.loadProgress.value;
+    if (progress != null) {
+      _isShowingLibraryProgress = true;
+      shell.showLibraryProgress(progress.done, progress.total);
+    } else if (_isShowingLibraryProgress) {
+      _isShowingLibraryProgress = false;
+      shell.hideLoading();
+    }
+  }
+
+  /// Tells the user what a library load couldn't read or save (`NTF-07`).
+  void _onLibraryLoaded(LibraryLoadReport report) {
+    _shownReport = report;
+    final skipped = report.skipped;
+    if (skipped.isNotEmpty) {
+      final names = skipped
+          .take(_noticeSongsShown)
+          .map((folder) => folder.folderName)
+          .join(", ");
+      Notify.warn(
+        "${skipped.length} song folders couldn't be read ($names"
+        "${skipped.length > _noticeSongsShown ? ", ..." : ""}).",
+      );
+    }
+    if (report.missingMedia.isNotEmpty) {
+      Notify.warn(
+        "${report.missingMedia.length} songs have no audio file. They are "
+        "listed but can't play.",
+      );
+    }
+    if (report.saveFailures.isNotEmpty) {
+      Notify.error(
+        "${report.saveFailures.length} repaired songs couldn't be saved: "
+        "${report.saveFailures.first.reason}",
+      );
+    }
+    final playlistsProblem = report.playlistsProblem;
+    if (playlistsProblem != null) Notify.error(playlistsProblem);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

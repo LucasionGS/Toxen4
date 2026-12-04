@@ -41,6 +41,14 @@ abstract final class SongLibrary {
   static Listenable get listenable => _signal;
   static final _signal = ChangeSignal();
 
+  /// Progress of the running [load] as song folders read and the total, or
+  /// `null` while no load runs or before the first folder is read. Every
+  /// load reports here, whoever started it, so the shell's loading screen
+  /// follows reloads after an import or a library folder change.
+  static ValueListenable<LibraryLoadProgress?> get loadProgress =>
+      _loadProgress;
+  static final _loadProgress = ValueNotifier<LibraryLoadProgress?>(null);
+
   static List<Song> _songs = [];
   static Map<String, Song> _byUid = {};
   static SongStorage? _storage;
@@ -101,10 +109,14 @@ abstract final class SongLibrary {
     try {
       return await _load(
         storage,
-        onProgress: onProgress,
+        onProgress: (read, total) {
+          _loadProgress.value = (done: read, total: total);
+          onProgress?.call(read, total);
+        },
         persist: persistRepairs && !storage.isReadOnly,
       );
     } finally {
+      _loadProgress.value = null;
       _running = null;
       done.complete();
     }
@@ -383,6 +395,9 @@ final class LibraryLoadReport {
   /// playlists stay empty and aren't overwritten until the file is fixed.
   final String? playlistsProblem;
 }
+
+/// Song folders read by a running [SongLibrary.load], and how many there are.
+typedef LibraryLoadProgress = ({int done, int total});
 
 /// Typed events of [SongLibrary].
 final class SongLibraryEvents {

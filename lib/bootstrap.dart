@@ -2,7 +2,6 @@ import "package:flutter/foundation.dart";
 
 import "src/rust/api/ping.dart" as native;
 import "src/rust/frb_generated.dart";
-import "theme/toxen_colors.dart";
 import "toxen/audio/soloud_audio_engine.dart";
 import "toxen/import/toxen3_importer.dart";
 import "toxen/music_player_controller.dart";
@@ -12,7 +11,9 @@ import "toxen/settings.dart";
 import "toxen/settings_resolver.dart";
 import "toxen/song_library.dart";
 import "toxen/statistics.dart";
+import "toxen/theme/themes.dart";
 import "toxen/toxen3_import_gate.dart";
+import "visualizers/visualizer_registry.dart";
 
 /// Result of one startup step, shown on the loading screen and in diagnostics.
 class StartupStep {
@@ -78,6 +79,15 @@ Future<StartupResult> bootstrap() async {
   );
   await Statistics.load(platform.appData);
 
+  // Only reads the themes folder; a broken theme is skipped and reported
+  steps.add(
+    await _runStep("Themes", () async {
+      await Themes.load(platform.appData);
+      return "${Themes.all.length} themes, active: "
+          "${Themes.active?.name ?? "default"}";
+    }),
+  );
+
   steps.add(
     await _runStep("Rust", () async {
       await RustLib.init();
@@ -103,17 +113,6 @@ Future<StartupResult> bootstrap() async {
       Statistics.start(isPlaying: () => player.isPlaying);
       return "ready";
     }),
-  );
-
-  SettingsResolver.configure(
-    SettingsResolverEnvironment(
-      context: () => SettingsResolverContext(
-        song: player.current,
-        playlist: Playlists.active,
-      ),
-      global: Settings.valueOrDefault,
-      defaultColor: () => _accentHex,
-    ),
   );
 
   steps.add(
@@ -153,10 +152,30 @@ Future<StartupResult> bootstrap() async {
   );
 }
 
-/// The accent colour as the hex string the resolver expects.
-String get _accentHex {
-  final value = ToxenColors.accent.toARGB32() & 0xFFFFFF;
-  return "#${value.toRadixString(16).padLeft(6, "0")}";
+/// Points [SettingsResolver] at the app state it resolves against: the
+/// playing song, the active playlist, the running storyboard's [storyboard]
+/// overrides, the global settings, the visualizer option defaults and the
+/// active theme's visualizer colour (`THM-07`).
+///
+/// Called once by `ToxenApp` after it created the services, because the
+/// storyboard runtime lives there; nothing resolves settings before the UI
+/// shows.
+void configureSettingsResolver({
+  required MusicPlayerController player,
+  required Map<String, Object?> storyboard,
+}) {
+  SettingsResolver.configure(
+    SettingsResolverEnvironment(
+      context: () => SettingsResolverContext(
+        song: player.current,
+        playlist: Playlists.active,
+        storyboard: storyboard,
+      ),
+      global: Settings.valueOrDefault,
+      optionDefault: visualizerOptionDefault,
+      defaultColor: () => Themes.defaultVisualizerColor,
+    ),
+  );
 }
 
 Future<StartupStep> _runStep(

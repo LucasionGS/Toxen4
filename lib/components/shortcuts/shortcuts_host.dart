@@ -76,17 +76,14 @@ class _ShortcutsHostState extends State<ShortcutsHost> {
         platformActivator(activator, isMac: _isMac): _ShortcutIntent(shortcut),
   };
 
-  /// Takes focus back when it fell to the scope around the host (a field
-  /// was unfocused), so the shortcuts still reach this subtree.
+  /// Takes focus back when it fell above the host, so the shortcuts still
+  /// reach this subtree. Key events start at the focused node and only go up,
+  /// so focus on the view's scope (left there when a focused section or
+  /// field is removed) would skip the shortcuts entirely.
   void _reclaimFocus() {
     if (!mounted || _focusNode.hasFocus) return;
     final primary = FocusManager.instance.primaryFocus;
-    final scope = Focus.maybeOf(
-      context,
-      scopeOk: true,
-      createDependency: false,
-    );
-    if (primary == null || !identical(primary, scope)) return;
+    if (primary != null && !_focusNode.ancestors.contains(primary)) return;
     _focusNode.requestFocus();
   }
 

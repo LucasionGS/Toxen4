@@ -34,6 +34,8 @@ import "package:toxen/toxen/settings_resolver.dart";
 import "package:toxen/toxen/song_library.dart";
 import "package:toxen/toxen/statistics.dart";
 import "package:toxen/toxen/storage/local_song_storage.dart";
+import "package:toxen/toxen/theme/themes.dart";
+import "package:toxen/visualizers/visualizer_registry.dart";
 
 import "parity_root.dart";
 import "parity_screen.dart";
@@ -138,9 +140,12 @@ Future<int> _run(ParityBinding binding, _Options options) async {
       context: () => SettingsResolverContext(
         song: runner.active?.player.current,
         playlist: Playlists.active,
+        storyboard: runner.active?.storyboard.overrides,
       ),
       global: Settings.valueOrDefault,
-      defaultColor: () => "#ffffff",
+      optionDefault: visualizerOptionDefault,
+      // No themes are loaded in the fresh app data, so this is `#ffffff`
+      defaultColor: () => Themes.defaultVisualizerColor,
     ),
   );
   runApp(_ParityHost(runner: runner));
@@ -346,6 +351,7 @@ final class _Runner implements ParityContext {
     Settings.replaceAll(baseline);
     spec.settings.forEach(Settings.setRaw);
     Playlists.setActive(null);
+    await leaveWindowModes(platform);
 
     final previous = active;
     current.value = (spec, await _createServices());
