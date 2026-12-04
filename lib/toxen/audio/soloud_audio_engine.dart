@@ -1,9 +1,11 @@
 import "dart:async";
+import "dart:isolate";
 import "dart:math" as math;
-import "dart:typed_data";
 
+import "package:flutter/foundation.dart";
 import "package:flutter_soloud/flutter_soloud.dart" as sl;
 
+import "../media_formats.dart";
 import "analyser_spectrum.dart";
 import "audio_engine.dart";
 import "soloud_audio_effects.dart";
@@ -27,9 +29,15 @@ import "w3c_analyser.dart";
 /// front. Decoding a five minute MP3 up front took 117 ms and 101 MB (114 MB
 /// from bytes), which adds up to gigabytes for long mixes and doubles while
 /// one track replaces another. Streaming took 1 ms and about 10 MB. The cost
-/// is that seeking an MP3 scans from the start of the file on the calling
-/// isolate: about 0.35 ms per second of the seek target (86 ms at 250 s of a
-/// 128 kbit/s file). Other formats seek instantly.
+/// is that seeking an MP3 or Opus file decodes from the start of the file:
+/// about 0.4 ms (MP3) and 1 ms (Opus) per second of the seek target. Those
+/// seeks run on a short-lived isolate so the UI keeps drawing; the sound
+/// still pauses for that long, because soloud holds its audio lock while
+/// seeking. Other formats seek instantly on the calling isolate.
+///
+/// A crossfade plays the incoming track on a second voice and fades both
+/// with soloud's faders, which run on the audio clock: pausing pauses the
+/// fade, and the outgoing voice is stopped by soloud when the fade ends.
 ///
 /// Every operation runs after the ones started before it, so overlapping
 /// calls can't interleave.
@@ -54,6 +62,15 @@ class SoloudAudioEngine implements AudioEngine {
   /// Largest window soloud's analyser supports.
   static const _maxSoloudWindow = 8192;
 
+  /// Formats whose streamed seek decodes from the start of the file, so the
+  /// seek runs off the calling isolate. Measured to 25 minutes of a 30 minute
+  /// file: MP3 650 ms, Opus 1.5 s. `.ogg` may hold Opus, and the isolate costs
+  /// a few milliseconds, so it is always treated as slow.
+  static const _slowSeekExtensions = {".mp3", ".ogg", ".opus"};
+
+  /// Formats soloud decodes on Linux through the system FFmpeg libraries.
+  static const _systemDecoderExtensions = {".aac", ".m4a", ".mp4"};
+
   final _events = StreamController<PlaybackEvent>.broadcast();
   final _spectrum = AnalyserSpectrum();
 
@@ -63,6 +80,16 @@ class SoloudAudioEngine implements AudioEngine {
   sl.SoundHandle? _handle;
   bool _isPaused = false;
   double _volume = 1;
+  double _playbackRate = 1;
+
+  // Outgoing voice of a crossfade
+  _SoloudTrack? _fading;
+  sl.SoundHandle? _fadingHandle;
+
+  /// Target of a seek running on another isolate. While set, nothing calls
+  /// into soloud from this isolate: the seek holds soloud's audio lock, and
+  /// any call would block until it finishes.
+  Duration? _seekTarget;
 
   int _windowSize = 0;
   sl.VisualizationKind? _kind;
@@ -99,6 +126,7 @@ class SoloudAudioEngine implements AudioEngine {
       _packetSubscription = _soloud.audioVisualizationEvents.listen(_onPacket);
       _isInitialized = true;
       _configureVisualization(1024);
+      effects.attach();
     } on sl.SoLoudException catch (error) {
       throw AudioEngineException(
         "Could not open the audio output (${error.message ?? error.description}). "
@@ -109,6 +137,7 @@ class SoloudAudioEngine implements AudioEngine {
 
   @override
   Future<void> dispose() => _serial(() async {
+    effects.detach();
     await _packetSubscription?.cancel();
     _packetSubscription = null;
     for (final track in _tracks) {
@@ -118,6 +147,8 @@ class SoloudAudioEngine implements AudioEngine {
     _tracks.clear();
     _handle = null;
     _current = null;
+    _fading = null;
+    _fadingHandle = null;
     _isPaused = false;
     _isInitialized = false;
     _fft = null;
@@ -151,18 +182,30 @@ class SoloudAudioEngine implements AudioEngine {
       _tracks.add(track);
       return track;
     } on sl.SoLoudException catch (error) {
-      throw AudioEngineException(
-        "Could not load ${source.label} (${error.message ?? error.description}). "
-        "Check that the file exists and is a supported audio format.",
-      );
+      throw AudioEngineException(_loadFailedMessage(source, error));
     }
   });
+
+  String _loadFailedMessage(AudioSource source, sl.SoLoudException error) {
+    final reason = error.message ?? error.description;
+    final ext = extensionOf(source.label);
+    if (defaultTargetPlatform == TargetPlatform.linux &&
+        _systemDecoderExtensions.contains(ext)) {
+      return "Could not load ${source.label} ($reason). Toxen plays "
+          "${ext.substring(1).toUpperCase()} files with the system's FFmpeg "
+          "libraries: install ffmpeg with your package manager (`sudo pacman "
+          "-S ffmpeg` or `sudo apt install ffmpeg`) and restart Toxen.";
+    }
+    return "Could not load ${source.label} ($reason). "
+        "Check that the file exists and is a supported audio format.";
+  }
 
   @override
   Future<void> unload(AudioTrack track) => _serial(() async {
     final loaded = _checkTrack(track);
     if (loaded.isUnloaded) return;
     if (identical(_current, loaded)) await _stop();
+    if (identical(_fading, loaded)) await _stopFading();
     loaded.isUnloaded = true;
     _tracks.remove(loaded);
     await loaded.endedSubscription?.cancel();
@@ -178,39 +221,97 @@ class SoloudAudioEngine implements AudioEngine {
   });
 
   @override
-  Future<void> play(
-    AudioTrack track, {
+  Future<void> play(AudioTrack track, {Duration from = Duration.zero}) =>
+      _serial(() async {
+        _requireReady();
+        final loaded = _checkPlayable(track);
+        await _stop();
+        await _start(loaded, from, volume: 1);
+        _events.add(PlaybackEvent(PlaybackEventType.playing, loaded));
+      });
+
+  @override
+  Future<void> crossfade(
+    AudioTrack next,
+    Duration duration, {
     Duration from = Duration.zero,
   }) => _serial(() async {
     _requireReady();
-    final loaded = _checkTrack(track);
-    if (loaded.isUnloaded) {
-      throw AudioEngineException(
-        "${loaded.source.label} was unloaded. Load it again before playing.",
-      );
+    final loaded = _checkPlayable(next);
+    final outgoing = _current;
+    final outgoingHandle = _handle;
+    if (outgoing == null ||
+        outgoingHandle == null ||
+        _isPaused ||
+        duration <= Duration.zero) {
+      await _stop();
+      await _start(loaded, from, volume: 1);
+      _events.add(PlaybackEvent(PlaybackEventType.playing, loaded));
+      return;
     }
-    await _stop();
+    await _stopFading();
+    final sl.SoundHandle handle;
     try {
-      final handle = _soloud.play(loaded.audio, paused: from > Duration.zero);
+      handle = await _start(loaded, from, volume: 0, fadeIn: duration);
+    } on AudioEngineException {
+      // The outgoing track keeps playing as the current one.
+      _handle = outgoingHandle;
+      _current = outgoing;
+      rethrow;
+    }
+    _fading = outgoing;
+    _fadingHandle = outgoingHandle;
+    try {
+      _soloud.fadeVolume(outgoingHandle, 0, duration);
+      _soloud.scheduleStop(outgoingHandle, duration);
+    } on sl.SoLoudException {
+      // The outgoing voice ended between the checks; its sound event reports
+      // it as faded out.
+    }
+    _handle = handle;
+    _events.add(PlaybackEvent(PlaybackEventType.playing, loaded));
+  });
+
+  /// Starts a voice for [track] at [from] and makes it current. With
+  /// [fadeIn] the voice starts at [volume] and fades to 1.
+  Future<sl.SoundHandle> _start(
+    _SoloudTrack track,
+    Duration from, {
+    required double volume,
+    Duration? fadeIn,
+  }) async {
+    sl.SoundHandle? handle;
+    try {
+      handle = _soloud.play(track.audio, paused: true, volume: volume);
       _handle = handle;
-      _current = loaded;
+      _current = track;
       _isPaused = false;
-      if (from > Duration.zero) {
-        _soloud.seek(handle, _clamp(from, loaded.duration));
-        _soloud.setPause(handle, false);
+      if (from > Duration.zero) await _seekHandle(handle, track, from);
+      if (_playbackRate != 1) {
+        _soloud.setRelativePlaySpeed(handle, _playbackRate);
       }
-    } on sl.SoLoudException catch (error) {
+      if (fadeIn != null) _soloud.fadeVolume(handle, 1, fadeIn);
+      _soloud.setPause(handle, false);
+      effects.attach();
+      return handle;
+    } on Exception catch (error) {
       _handle = null;
       _current = null;
-      final message =
-          "Could not play ${loaded.source.label} (${error.message ?? error.description}).";
+      if (handle != null && _soloud.getIsValidVoiceHandle(handle)) {
+        await _soloud.stop(handle);
+      }
+      final reason = switch (error) {
+        sl.SoLoudException() => error.message ?? error.description,
+        AudioEngineException() => error.message,
+        _ => "$error",
+      };
+      final message = "Could not play ${track.source.label} ($reason).";
       _events.add(
-        PlaybackEvent(PlaybackEventType.error, loaded, message: message),
+        PlaybackEvent(PlaybackEventType.error, track, message: message),
       );
       throw AudioEngineException(message);
     }
-    _events.add(PlaybackEvent(PlaybackEventType.playing, loaded));
-  });
+  }
 
   @override
   Future<void> pause() => _serial(() async {
@@ -218,6 +319,7 @@ class SoloudAudioEngine implements AudioEngine {
     final track = _current;
     if (handle == null || track == null || _isPaused) return;
     _soloud.setPause(handle, true);
+    _setFadingPaused(true);
     _isPaused = true;
     _fft = null;
     _wave = null;
@@ -230,54 +332,117 @@ class SoloudAudioEngine implements AudioEngine {
     final track = _current;
     if (handle == null || track == null || !_isPaused) return;
     _soloud.setPause(handle, false);
+    _setFadingPaused(false);
     _isPaused = false;
     _events.add(PlaybackEvent(PlaybackEventType.playing, track));
   });
+
+  void _setFadingPaused(bool paused) {
+    final handle = _fadingHandle;
+    if (handle == null || !_soloud.getIsValidVoiceHandle(handle)) return;
+    _soloud.setPause(handle, paused);
+  }
 
   @override
   Future<void> seek(Duration position) => _serial(() async {
     final handle = _handle;
     final track = _current;
     if (handle == null || track == null) return;
+    await _seekHandle(handle, track, position);
+  });
+
+  /// Seeks [handle] of [track] to [position], on another isolate for the
+  /// formats in [_slowSeekExtensions].
+  Future<void> _seekHandle(
+    sl.SoundHandle handle,
+    _SoloudTrack track,
+    Duration position,
+  ) async {
+    final target = _clamp(position, track.duration);
     try {
-      _soloud.seek(handle, _clamp(position, track.duration));
+      if (!_slowSeekExtensions.contains(extensionOf(track.source.label))) {
+        _soloud.seek(handle, target);
+        return;
+      }
+      _seekTarget = target;
+      try {
+        final error = await _seekOffIsolate(handle, target);
+        if (error != 0) {
+          throw AudioEngineException(
+            "Could not seek in ${track.source.label} (soloud error $error).",
+          );
+        }
+      } finally {
+        _seekTarget = null;
+        _applyDeferred();
+      }
     } on sl.SoLoudException catch (error) {
       throw AudioEngineException(
         "Could not seek in ${track.source.label} (${error.message ?? error.description}).",
       );
     }
-  });
+  }
+
+  /// Runs soloud's seek on a new isolate through the isolate-safe bindings.
+  /// Returns soloud's error code, 0 when it worked. Static, so the closure
+  /// sent to the isolate captures nothing but its arguments.
+  static Future<int> _seekOffIsolate(sl.SoundHandle handle, Duration target) {
+    return Isolate.run(() {
+      // The bindings are the only way to reach soloud from another isolate;
+      // the seek is covered by tool/playback_check.
+      // ignore: experimental_member_use
+      final bindings = sl.SoLoudIsolate.instance.bindings;
+      return bindings.seek(handle, target);
+    });
+  }
 
   @override
   Future<void> stop() => _serial(_stop);
 
   @override
-  Future<void> crossfade(
-    AudioTrack next,
-    Duration duration, {
-    Duration from = Duration.zero,
-  }) {
-    // TODO(builder): second voice at volume 0, fadeVolume both over
-    // [duration], stop the old voice after the fade and emit fadedOut.
-    throw UnimplementedError();
-  }
-
-  @override
-  double get playbackRate {
-    // TODO(builder): backing field, 1 by default.
-    throw UnimplementedError();
-  }
+  double get playbackRate => _playbackRate;
 
   @override
   set playbackRate(double value) {
-    // TODO(builder): setRelativePlaySpeed on the playing voices.
-    throw UnimplementedError();
+    if (!value.isFinite || value <= 0) {
+      throw ArgumentError.value(value, "value", "Must be a positive number");
+    }
+    _playbackRate = value;
+    if (_seekTarget == null) _applyPlaybackRate();
+  }
+
+  void _applyPlaybackRate() {
+    if (!_soloud.isInitialized) return;
+    for (final handle in _activeVoices()) {
+      _soloud.setRelativePlaySpeed(handle, _playbackRate);
+    }
+  }
+
+  /// Applies the volume and playback rate set while a seek held soloud.
+  void _applyDeferred() {
+    if (!_soloud.isInitialized) return;
+    _soloud.setGlobalVolume(_volume);
+    _applyPlaybackRate();
   }
 
   @override
-  final SoloudAudioEffects effects = SoloudAudioEffects();
+  late final SoloudAudioEffects effects = SoloudAudioEffects(
+    voices: _activeVoices,
+  );
+
+  /// The valid voices: the current one and a fading one. Empty while a seek
+  /// holds soloud.
+  Iterable<sl.SoundHandle> _activeVoices() sync* {
+    if (_seekTarget != null || !_soloud.isInitialized) return;
+    for (final handle in [_handle, _fadingHandle]) {
+      if (handle != null && _soloud.getIsValidVoiceHandle(handle)) {
+        yield handle;
+      }
+    }
+  }
 
   Future<void> _stop() async {
+    await _stopFading();
     final handle = _handle;
     _handle = null;
     _current = null;
@@ -285,6 +450,18 @@ class SoloudAudioEngine implements AudioEngine {
     _fft = null;
     _wave = null;
     if (handle != null && _soloud.isInitialized) await _soloud.stop(handle);
+  }
+
+  /// Stops the outgoing voice of a crossfade at once and reports it as faded
+  /// out, so its owner can unload it.
+  Future<void> _stopFading() async {
+    final track = _fading;
+    final handle = _fadingHandle;
+    _fading = null;
+    _fadingHandle = null;
+    if (track == null || handle == null) return;
+    if (_soloud.isInitialized) await _soloud.stop(handle);
+    _events.add(PlaybackEvent(PlaybackEventType.fadedOut, track));
   }
 
   /// Runs [operation] after every operation started before it has finished,
@@ -306,6 +483,8 @@ class SoloudAudioEngine implements AudioEngine {
     final handle = _handle;
     final track = _current;
     if (handle == null || track == null) return Duration.zero;
+    final seekTarget = _seekTarget;
+    if (seekTarget != null) return seekTarget;
     return _clamp(_soloud.getPosition(handle), track.duration);
   }
 
@@ -315,7 +494,9 @@ class SoloudAudioEngine implements AudioEngine {
   @override
   set volume(double value) {
     _volume = value.clamp(0.0, 1.0);
-    if (_soloud.isInitialized) _soloud.setGlobalVolume(_volume);
+    if (_soloud.isInitialized && _seekTarget == null) {
+      _soloud.setGlobalVolume(_volume);
+    }
   }
 
   @override
@@ -429,6 +610,12 @@ class SoloudAudioEngine implements AudioEngine {
 
   void _onSoundEvent(_SoloudTrack track, sl.StreamSoundEvent event) {
     if (event.event != sl.SoundEventType.handleIsNoMoreValid) return;
+    if (event.handle == _fadingHandle && identical(_fading, track)) {
+      _fading = null;
+      _fadingHandle = null;
+      _events.add(PlaybackEvent(PlaybackEventType.fadedOut, track));
+      return;
+    }
     if (event.handle != _handle || !identical(_current, track)) return;
     _handle = null;
     _current = null;
@@ -443,6 +630,16 @@ class SoloudAudioEngine implements AudioEngine {
       "track",
       "Was not loaded by this audio engine",
     );
+  }
+
+  _SoloudTrack _checkPlayable(AudioTrack track) {
+    final loaded = _checkTrack(track);
+    if (loaded.isUnloaded) {
+      throw AudioEngineException(
+        "${loaded.source.label} was unloaded. Load it again before playing.",
+      );
+    }
+    return loaded;
   }
 
   void _requireReady() {

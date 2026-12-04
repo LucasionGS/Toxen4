@@ -13,8 +13,9 @@ abstract interface class MediaTools {
   /// is remembered and updates [canTranscode].
   Future<String?> findFfmpeg();
 
-  /// Converts [inputPath] to a WAV file the audio engine can play
-  /// (`PB-15`, `YTD-08`). Streams to a temp file instead of memory.
+  /// Converts [inputPath] to a file the audio engine can play (`PB-15`,
+  /// `YTD-08`): its audio copied into Ogg when that is possible without
+  /// decoding, else a WAV. Streams to a temp file instead of memory.
   ///
   /// [onProgress] gets the fraction done, from 0 to 1, when ffmpeg reports
   /// the input's length. Throws a [MediaToolsException] when ffmpeg is
@@ -36,7 +37,7 @@ final class TranscodedMedia {
   /// The file that was converted.
   final String sourcePath;
 
-  /// The converted WAV file. Owned by [MediaTools]; free it with
+  /// The converted WAV or Ogg file. Owned by [MediaTools]; free it with
   /// [MediaTools.release].
   final String path;
 }

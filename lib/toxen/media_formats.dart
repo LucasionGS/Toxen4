@@ -73,9 +73,14 @@ const subtitleExtensions = {".srt", ".tst", ".lrc", ".vtt"};
 const storyboardExtensions = {".tsb"};
 
 /// Audio formats soloud decodes itself on every platform, so no transcode is
-/// needed even where ffmpeg exists. Formats in [nativeAudioExtensions] but
-/// not here depend on the platform decoders; see `docs/PLAN.md` §2.5.
+/// needed even where ffmpeg exists. `.ogg` and `.opus` cover Vorbis and Opus
+/// in Ogg.
 const soloudAudioExtensions = {".mp3", ".flac", ".ogg", ".wav", ".opus"};
+
+/// Formats soloud decodes through the platform's decoders: the system FFmpeg
+/// libraries on Linux (the packages depend on `ffmpeg`), Media Foundation,
+/// AVFoundation and MediaCodec elsewhere. `.mp4` plays its sound only.
+const platformDecodedExtensions = {".aac", ".m4a", ".mp4"};
 
 /// The lower-cased extension of [path] with its dot, or `""` when it has none.
 ///
@@ -130,11 +135,17 @@ enum MediaKind {
 }
 
 /// How a media file reaches the audio engine.
+///
+/// Measured with `tool/format_check/` (`docs/PLAN.md` §2.5): soloud loads
+/// [soloudAudioExtensions] and [platformDecodedExtensions]. Matroska
+/// (`.webm`, `.mka`, `.mkv`), AIFF, AU and the rest of Toxen3's formats fail
+/// to load and go through ffmpeg on desktop, which copies Opus and Vorbis out
+/// of Matroska into Ogg and decodes everything else to WAV.
 enum MediaPlaybackRoute {
   /// Loaded by the engine directly.
   native,
 
-  /// Converted to WAV by ffmpeg first (`PB-15`). Desktop only.
+  /// Converted by ffmpeg first (`PB-15`). Desktop only.
   transcode,
 
   /// Not playable on this platform; the player reports "unsupported format".
@@ -144,12 +155,11 @@ enum MediaPlaybackRoute {
   /// [MediaTools] can run ffmpeg.
   static MediaPlaybackRoute of(String path, {required bool canTranscode}) {
     final ext = extensionOf(path);
-    if (nativeAudioExtensions.contains(ext) ||
-        nativeVideoExtensions.contains(ext)) {
+    if (soloudAudioExtensions.contains(ext) ||
+        platformDecodedExtensions.contains(ext)) {
       return MediaPlaybackRoute.native;
     }
-    if (transcodedAudioExtensions.contains(ext) ||
-        transcodedVideoExtensions.contains(ext)) {
+    if (MediaKind.of(path).isMedia) {
       return canTranscode
           ? MediaPlaybackRoute.transcode
           : MediaPlaybackRoute.unsupported;

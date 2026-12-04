@@ -1,11 +1,18 @@
 import "dart:async";
+import "dart:math" as math;
 
 import "package:flutter/foundation.dart";
 
 import "audio/audio_engine.dart";
+import "media_formats.dart";
 import "platform/media_tools.dart";
 import "play_queue.dart";
+import "playlists.dart";
+import "settings.dart";
 import "song.dart";
+import "song_library.dart";
+import "statistics.dart";
+import "toxen_exception.dart";
 
 /// Plays songs: what plays now, what plays next, and the playback settings
 /// (Toxen3 `MusicPlayerController`, `PB-*`, `QH-*`).
@@ -34,6 +41,20 @@ class MusicPlayerController extends ChangeNotifier {
   /// How often [position] is refreshed and the crossfade trigger checked.
   static const positionInterval = Duration(milliseconds: 100);
 
+  /// Shortest and longest crossfade (`crossfadeDuration`, seconds).
+  static const _minCrossfadeSeconds = 0.5;
+  static const _maxCrossfadeSeconds = 10.0;
+
+  /// Settings that change [AudioEffectsConfig].
+  static final _effectKeys = {
+    SettingKeys.audioEffectsEnabled.name,
+    SettingKeys.audioReverbLevel.name,
+    SettingKeys.audioEchoLevel.name,
+    SettingKeys.audioBassBoostLevel.name,
+    SettingKeys.audio3dLevel.name,
+    SettingKeys.rawAudioMode.name,
+  };
+
   /// The engine that plays the songs.
   final AudioEngine engine;
 
@@ -50,54 +71,82 @@ class MusicPlayerController extends ChangeNotifier {
   /// [positionInterval].
   final position = ValueNotifier<Duration>(Duration.zero);
 
+  final _random = math.Random();
+
+  Song? _current;
+  AudioTrack? _track;
+  TranscodedMedia? _transcode; // null = the current track is the media file
+  double? _transcodeProgress;
+
+  /// Increased by every [playSong]; a play whose token is no longer the
+  /// latest after an `await` was superseded.
+  int _playToken = 0;
+
+  /// Whether the crossfade trigger already started the next song for the
+  /// current one.
+  bool _crossfadeTriggered = false;
+
+  /// Tracks that crossfaded out, waiting for the engine's `fadedOut` to be
+  /// unloaded, with their transcodes.
+  final _retiring = <AudioTrack, TranscodedMedia?>{};
+
+  StreamSubscription<PlaybackEvent>? _engineSubscription;
+  StreamSubscription<String>? _settingsSubscription;
+  Timer? _positionTimer;
+
   /// Subscribes to the engine and to [Settings] changes, and applies volume,
   /// playback rate and effects from the settings.
-  Future<void> init() {
-    // TODO(builder): engine.events, Settings.events.changed, position timer.
-    throw UnimplementedError();
+  Future<void> init() async {
+    _engineSubscription ??= engine.events.listen(_onEngineEvent);
+    _settingsSubscription ??= Settings.events.changed.listen(_onSettingChanged);
+    engine.volume = _settingsVolume;
+    engine.effects.apply(_effectsConfig());
+    _positionTimer ??= Timer.periodic(positionInterval, (_) => _tick());
   }
 
   //#region State
 
   /// The song playing or paused, or `null`.
-  Song? get current {
-    // TODO(builder): backing field.
-    throw UnimplementedError();
-  }
+  Song? get current => _current;
 
   /// Whether a song is playing (not paused or stopped).
   bool get isPlaying => engine.isPlaying;
 
   /// Length of the current song, or [Duration.zero].
-  Duration get duration {
-    // TODO(builder): from the engine's current track.
-    throw UnimplementedError();
-  }
+  Duration get duration =>
+      _track?.duration ?? _current?.duration ?? Duration.zero;
 
   /// Fraction of the current transcode done, 0-1, or `null` when none runs.
-  double? get transcodeProgress {
-    // TODO(builder): set while mediaTools.transcodeForPlayback runs.
-    throw UnimplementedError();
-  }
+  double? get transcodeProgress => _transcodeProgress;
 
   /// Songs matching the active search, set by the song list (`QH-08`).
   /// `null` = no search.
-  List<Song>? get searchResults {
-    // TODO(builder): backing field.
-    throw UnimplementedError();
-  }
-
-  set searchResults(List<Song>? value) {
-    // TODO(builder): set, no notify needed.
-    throw UnimplementedError();
-  }
+  List<Song>? searchResults;
 
   /// The songs Next and shuffle choose from (`QH-07`): queue, search,
   /// active playlist, library.
   List<Song> get playableSongs {
-    // TODO(builder): resolvePlayableSongs with Playlists.active and
-    // SongLibrary.songs.
-    throw UnimplementedError();
+    final playlist = Playlists.active;
+    return resolvePlayableSongs(
+      queue: queue.queue,
+      librarySongs: SongLibrary.songs,
+      searchResults: searchResults,
+      playlistSongs: playlist == null
+          ? null
+          : Playlists.songsOf(playlist, SongLibrary.getSong),
+    );
+  }
+
+  /// Whether songs crossfade: on in the settings and not in raw audio mode
+  /// (`SET-72`).
+  bool get _isCrossfadeEnabled =>
+      Settings.get(SettingKeys.crossfadeEnabled) &&
+      !Settings.get(SettingKeys.rawAudioMode);
+
+  Duration get _crossfadeDuration {
+    final seconds = Settings.get(SettingKeys.crossfadeDuration)
+        .clamp(_minCrossfadeSeconds, _maxCrossfadeSeconds);
+    return Duration(microseconds: (seconds * 1e6).round());
   }
 
   //#endregion
@@ -110,56 +159,358 @@ class MusicPlayerController extends ChangeNotifier {
   /// on and a song is playing, counts it in [Statistics], and measures and
   /// saves its duration when unknown (`PB-19`).
   ///
+  /// Playing the song that is already loaded does nothing, as in Toxen3.
   /// Failures are emitted on [MusicPlayerEvents.error], never thrown.
-  Future<void> playSong(Song song, {bool addToHistory = true}) {
-    // TODO(builder): port playSong with the play token.
-    throw UnimplementedError();
+  Future<void> playSong(Song song, {bool addToHistory = true}) async {
+    final token = ++_playToken;
+    bool isStale() => token != _playToken;
+
+    final track = _track;
+    if (_current?.uid == song.uid &&
+        track != null &&
+        identical(engine.current, track)) {
+      return;
+    }
+
+    final loaded = await _loadSong(song, isStale);
+    if (loaded == null) return;
+    final (newTrack, transcode) = loaded;
+    if (isStale()) return _discard(newTrack, transcode);
+
+    if (addToHistory) queue.addToHistory(song);
+    queue.consume(song);
+    await _start(song, newTrack, transcode);
+  }
+
+  /// Resolves, transcodes and loads [song]'s media. Returns `null` after
+  /// emitting an error, or when [isStale] turned true; either way nothing is
+  /// left loaded.
+  Future<(AudioTrack, TranscodedMedia?)?> _loadSong(
+    Song song,
+    bool Function() isStale,
+  ) async {
+    final media = song.paths.media;
+    final storage = song.storage;
+    if (media == null) {
+      _error(
+        song.isMissingMedia
+            ? "${song.displayName} has no media file. Add one to its folder, "
+                  "or re-import the song."
+            : "${song.displayName} streams from a provider, which this "
+                  "version of Toxen can't play yet.",
+      );
+      return null;
+    }
+    if (storage == null) {
+      _error(
+        "${song.displayName} isn't part of a loaded library. Reload the "
+        "library and try again.",
+      );
+      return null;
+    }
+
+    TranscodedMedia? transcode;
+    AudioSource? source;
+    try {
+      switch (MediaPlaybackRoute.of(media, canTranscode: true)) {
+        case MediaPlaybackRoute.native:
+          source = await storage.audioSource(song, media);
+        case MediaPlaybackRoute.transcode:
+          final path = storage.fileLocation(song, media);
+          if (path == null) break;
+          _setTranscodeProgress(0, isStale);
+          try {
+            transcode = await mediaTools.transcodeForPlayback(
+              path,
+              onProgress: (fraction) =>
+                  _setTranscodeProgress(fraction, isStale),
+            );
+          } finally {
+            if (!isStale()) _setTranscodeProgress(null, isStale);
+          }
+          if (isStale()) {
+            await mediaTools.release(transcode);
+            return null;
+          }
+          source = AudioSource.file(transcode.path);
+        case MediaPlaybackRoute.unsupported:
+          _error(
+            "${song.displayName} is in a format Toxen can't play "
+            "(${extensionOf(media)}). Convert it to MP3, FLAC, OGG or WAV.",
+          );
+          return null;
+      }
+    } on ToxenException catch (error) {
+      if (!isStale()) _error(error.message);
+      return null;
+    }
+    if (isStale()) {
+      if (transcode != null) await mediaTools.release(transcode);
+      return null;
+    }
+    if (source == null) {
+      _error(
+        "The media file of ${song.displayName} ($media) is missing. Check "
+        "the song's folder, or pick its media file again.",
+      );
+      return null;
+    }
+
+    try {
+      final track = await engine.load(source);
+      return (track, transcode);
+    } on AudioEngineException catch (error) {
+      if (transcode != null) await mediaTools.release(transcode);
+      if (!isStale()) _error(error.message);
+      return null;
+    }
+  }
+
+  /// Makes [song] current and starts [track], crossfading when a song is
+  /// playing and crossfade is on.
+  ///
+  /// From here the play owns the player: a newer play that is still loading
+  /// can't leave this song half applied, and only a newer play that replaced
+  /// [track] skips the rest.
+  Future<void> _start(
+    Song song,
+    AudioTrack track,
+    TranscodedMedia? transcode,
+  ) async {
+    final previousSong = _current;
+    final previousTrack = _track;
+    final previousTranscode = _transcode;
+    final crossfade =
+        _isCrossfadeEnabled && previousTrack != null && engine.isPlaying;
+
+    _current = song;
+    _track = track;
+    _transcode = transcode;
+    _crossfadeTriggered = false;
+    position.value = Duration.zero;
+    notifyListeners();
+
+    try {
+      if (crossfade) {
+        await engine.crossfade(track, _crossfadeDuration);
+      } else {
+        await engine.play(track);
+      }
+    } on AudioEngineException catch (error) {
+      _error(error.message);
+      if (identical(_track, track)) {
+        // A failed crossfade leaves the previous track playing; a failed
+        // play has already stopped it.
+        final keepPrevious =
+            crossfade && identical(engine.current, previousTrack);
+        _current = keepPrevious ? previousSong : null;
+        _track = keepPrevious ? previousTrack : null;
+        _transcode = keepPrevious ? previousTranscode : null;
+        if (!keepPrevious && previousTrack != null) {
+          await _discard(previousTrack, previousTranscode);
+        }
+        notifyListeners();
+      }
+      await _discard(track, transcode);
+      return;
+    }
+
+    if (previousTrack != null && !identical(previousTrack, track)) {
+      if (crossfade) {
+        _retiring[previousTrack] = previousTranscode;
+      } else {
+        await _discard(previousTrack, previousTranscode);
+      }
+    }
+    if (!identical(_track, track)) return;
+
+    events._started.add(song);
+    Statistics.addSongPlayed();
+    if (song.duration == null) await _saveDuration(song, track.duration);
+  }
+
+  /// Stores the measured length of [song] in its `info.json` (`PB-19`).
+  Future<void> _saveDuration(Song song, Duration length) async {
+    if (length <= Duration.zero) return;
+    song.duration = length;
+    try {
+      await SongLibrary.saveSong(song);
+    } on ToxenException catch (error) {
+      _error(error.message);
+    }
+  }
+
+  /// Unloads [track] and releases [transcode]. Failures are reported, never
+  /// thrown.
+  Future<void> _discard(AudioTrack track, TranscodedMedia? transcode) async {
+    try {
+      await engine.unload(track);
+    } on AudioEngineException catch (error) {
+      _error(error.message);
+    }
+    if (transcode != null) await mediaTools.release(transcode);
+  }
+
+  void _setTranscodeProgress(double? fraction, bool Function() isStale) {
+    if (isStale() || _transcodeProgress == fraction) return;
+    _transcodeProgress = fraction;
+    notifyListeners();
   }
 
   /// Pauses, resumes, or restarts the song when it has ended (`PB-03`).
-  Future<void> toggle() {
-    // TODO(builder): port toggle.
-    throw UnimplementedError();
+  Future<void> toggle() async {
+    if (engine.isPlaying) return pause();
+    if (engine.current != null) return resume();
+    final track = _track;
+    if (track == null) return;
+    await _restart(track);
+  }
+
+  /// Plays [track], the current song's, again from the start.
+  Future<void> _restart(AudioTrack track) async {
+    _crossfadeTriggered = false;
+    try {
+      await engine.play(track);
+    } on AudioEngineException catch (error) {
+      _error(error.message);
+    }
+    notifyListeners();
   }
 
   /// Pauses the current song.
-  Future<void> pause() {
-    // TODO(builder): engine.pause, notify.
-    throw UnimplementedError();
+  Future<void> pause() async {
+    await engine.pause();
+    notifyListeners();
   }
 
   /// Resumes the current song.
-  Future<void> resume() {
-    // TODO(builder): engine.resume, notify.
-    throw UnimplementedError();
+  Future<void> resume() async {
+    await engine.resume();
+    notifyListeners();
   }
 
   /// Moves the current song to [target].
-  Future<void> seek(Duration target) {
-    // TODO(builder): engine.seek; reset the crossfade trigger when moving back.
-    throw UnimplementedError();
+  Future<void> seek(Duration target) async {
+    final track = _track;
+    if (track == null || !identical(engine.current, track)) return;
+    try {
+      await engine.seek(target);
+    } on AudioEngineException catch (error) {
+      _error(error.message);
+      return;
+    }
+    if (track.duration - target > _crossfadeDuration) {
+      _crossfadeTriggered = false;
+    }
+    position.value = engine.position;
   }
 
   /// Plays the next song (`PB-04`): forward in the history first, else a
   /// random song when shuffle is on, else the next playable song, wrapping
   /// to the start. Emits an error when the current song is the only one.
-  Future<void> playNext() {
-    // TODO(builder): port playNext.
-    throw UnimplementedError();
+  Future<void> playNext() async {
+    final fromHistory = queue.historyForward();
+    if (fromHistory != null) {
+      return playSong(fromHistory, addToHistory: false);
+    }
+    if (shuffle) return playRandom();
+    final songs = playableSongs;
+    if (songs.isEmpty) {
+      _error("No songs available.");
+      return;
+    }
+    final current = _current;
+    final index = current == null
+        ? -1
+        : songs.indexWhere((song) => song.uid == current.uid);
+    final next = songs[(index + 1) % songs.length];
+    if (current != null && next.uid == current.uid) {
+      _error("No more songs available.");
+      return;
+    }
+    return playSong(next);
   }
 
   /// Plays the previous song in the history; does nothing at its start
   /// (`PB-05`).
-  Future<void> playPrev() {
-    // TODO(builder): port playPrev.
-    throw UnimplementedError();
+  Future<void> playPrev() async {
+    final previous = queue.historyBack();
+    if (previous == null) return;
+    return playSong(previous, addToHistory: false);
   }
 
   /// Plays a random playable song, never the current one when there are
   /// others (`PB-06`, `PB-21`).
-  Future<void> playRandom() {
-    // TODO(builder): port playRandom.
-    throw UnimplementedError();
+  Future<void> playRandom() async {
+    final songs = playableSongs;
+    if (songs.isEmpty) {
+      _error("No songs available.");
+      return;
+    }
+    final currentUid = _current?.uid;
+    final candidates = songs.length > 1
+        ? songs.where((song) => song.uid != currentUid).toList()
+        : songs;
+    final pool = candidates.isEmpty ? songs : candidates;
+    return playSong(pool[_random.nextInt(pool.length)]);
+  }
+
+  /// A song played to its end (`PB-07`, `PB-08`): repeat it when repeat is
+  /// on or it is the only playable song, else play the next one.
+  Future<void> _handleEnded(AudioTrack track) async {
+    final song = _current;
+    if (song == null || !identical(track, _track)) return;
+    if (_crossfadeTriggered && _isCrossfadeEnabled) {
+      // The next song is already loading for its crossfade.
+      _crossfadeTriggered = false;
+      return;
+    }
+    events._ended.add(song);
+    position.value = Duration.zero;
+    if (repeat || playableSongs.length == 1) {
+      await _restart(track);
+    } else {
+      await playNext();
+    }
+  }
+
+  /// Starts the next song [_crossfadeDuration] before the end of the current
+  /// one, so they overlap (`PB-14`). Never for repeat or a single playable
+  /// song: those restart when the song ends.
+  void _checkCrossfadeTrigger() {
+    if (_crossfadeTriggered || !_isCrossfadeEnabled) return;
+    final track = _track;
+    if (track == null || !engine.isPlaying) return;
+    if (!identical(engine.current, track)) return;
+    final remaining = track.duration - engine.position;
+    if (remaining > _crossfadeDuration || remaining <= Duration.zero) return;
+    if (repeat || playableSongs.length == 1) return;
+    _crossfadeTriggered = true;
+    unawaited(playNext());
+  }
+
+  void _tick() {
+    final track = _track;
+    if (track == null || !identical(engine.current, track)) return;
+    position.value = engine.position;
+    _checkCrossfadeTrigger();
+  }
+
+  void _onEngineEvent(PlaybackEvent event) {
+    switch (event.type) {
+      case PlaybackEventType.playing || PlaybackEventType.paused:
+        notifyListeners();
+      case PlaybackEventType.ended:
+        unawaited(_handleEnded(event.track));
+        notifyListeners();
+      case PlaybackEventType.fadedOut:
+        if (!_retiring.containsKey(event.track)) return;
+        final transcode = _retiring.remove(event.track);
+        unawaited(_discard(event.track, transcode));
+      case PlaybackEventType.error:
+        // Reported where the failing call is caught.
+        break;
+    }
   }
 
   //#endregion
@@ -167,48 +518,83 @@ class MusicPlayerController extends ChangeNotifier {
   //#region Settings
 
   /// Whether Next picks a random song. Stored in the `shuffle` setting.
-  bool get shuffle {
-    // TODO(builder): Settings.get(SettingKeys.shuffle).
-    throw UnimplementedError();
-  }
+  bool get shuffle => Settings.get(SettingKeys.shuffle);
 
   set shuffle(bool value) {
-    // TODO(builder): Settings.set + scheduleSave, notify.
-    throw UnimplementedError();
+    Settings.set(SettingKeys.shuffle, value);
+    Settings.scheduleSave();
+    notifyListeners();
   }
 
   /// Whether the current song repeats. Stored in the `repeat` setting.
-  bool get repeat {
-    // TODO(builder): Settings.get(SettingKeys.repeat).
-    throw UnimplementedError();
-  }
+  bool get repeat => Settings.get(SettingKeys.repeat);
 
   set repeat(bool value) {
-    // TODO(builder): Settings.set + scheduleSave, notify.
-    throw UnimplementedError();
+    Settings.set(SettingKeys.repeat, value);
+    Settings.scheduleSave();
+    notifyListeners();
   }
 
   /// Output volume from 0 to 1. Stored as `volume` 0-100.
   double get volume => engine.volume;
 
   set volume(double value) {
-    // TODO(builder): engine.volume, Settings volume ×100, scheduleSave.
-    throw UnimplementedError();
+    final volume = value.clamp(0.0, 1.0);
+    engine.volume = volume;
+    Settings.set(SettingKeys.volume, volume * 100);
+    Settings.scheduleSave();
+    notifyListeners();
   }
 
   /// Playback speed, 1 = normal (`PB-20`). Not stored.
   double get playbackRate => engine.playbackRate;
 
   set playbackRate(double value) {
-    // TODO(builder): engine.playbackRate, notify.
-    throw UnimplementedError();
+    engine.playbackRate = value;
+    notifyListeners();
+  }
+
+  double get _settingsVolume =>
+      (Settings.get(SettingKeys.volume) / 100).clamp(0.0, 1.0);
+
+  /// The effects from the settings; all off in raw audio mode (`SET-72`).
+  AudioEffectsConfig _effectsConfig() => AudioEffectsConfig(
+    isEnabled:
+        Settings.get(SettingKeys.audioEffectsEnabled) &&
+        !Settings.get(SettingKeys.rawAudioMode),
+    reverbLevel: Settings.get(SettingKeys.audioReverbLevel),
+    echoLevel: Settings.get(SettingKeys.audioEchoLevel),
+    bassBoostDb: Settings.get(SettingKeys.audioBassBoostLevel),
+    audio3dLevel: Settings.get(SettingKeys.audio3dLevel),
+  );
+
+  void _onSettingChanged(String key) {
+    if (_effectKeys.contains(key)) {
+      engine.effects.apply(_effectsConfig());
+    } else if (key == SettingKeys.volume.name) {
+      engine.volume = _settingsVolume;
+    } else if (key == SettingKeys.shuffle.name ||
+        key == SettingKeys.repeat.name) {
+      notifyListeners();
+    }
   }
 
   //#endregion
 
+  void _error(String message) => events._error.add(message);
+
   @override
   void dispose() {
-    // TODO(builder): cancel subscriptions and timers, release transcodes.
+    _playToken++;
+    _positionTimer?.cancel();
+    unawaited(_engineSubscription?.cancel());
+    unawaited(_settingsSubscription?.cancel());
+    final transcodes = [_transcode, ..._retiring.values].nonNulls.toList();
+    _retiring.clear();
+    _transcode = null;
+    for (final transcode in transcodes) {
+      unawaited(mediaTools.release(transcode));
+    }
     position.dispose();
     super.dispose();
   }
