@@ -1,0 +1,14 @@
+{
+  "imports": {
+    "@std/cli": "jsr:@std/cli@1",
+    "@std/http": "jsr:@std/http@1",
+    "esbuild": "npm:esbuild@0.25.5",
+    "playwright-core": "npm:playwright-core@1.57.0"
+  },
+  "nodeModulesDir": "none",
+  "tasks": {
+    "capture": "deno run -A capture_spectrum.ts",
+    "volume": "deno run -A volume_check.ts",
+    "render": "deno run -A render_styles.ts"
+  }
+}

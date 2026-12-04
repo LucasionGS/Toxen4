@@ -49,3 +49,6 @@ app.*.map.json
 
 # Rust
 /rust/target/
+
+# Claude Code worktrees and local state
+.claude/
