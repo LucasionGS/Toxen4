@@ -120,9 +120,10 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
     }
   }
 
-  /// Shows What's New when this version's notes haven't been shown (`NTF-04`).
+  /// Shows What's New when this version's notes haven't been shown
+  /// (`NTF-04`). Only the real app's startup does; tools run without one.
   Future<void> _showWhatsNew() async {
-    if (!mounted) return;
+    if (!mounted || widget.startup == null) return;
     await showWhatsNewIfNeeded(context);
   }
 
