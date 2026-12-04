@@ -27,10 +27,60 @@ abstract final class ToxenMetrics {
   static const radiusMd = 12.0;
   static const radiusLg = 16.0; // sidepanel, modal
 
+  static const radiusTab = 8.0; // tabs (top corners), menu and select items
+  static const radiusPill = 999.0; // pills, knobs
+  static const radiusMobileSheet = 18.0; // mobile sheet top corners
+  static const radiusMantine = 4.0; // Mantine defaultRadius for unstyled parts
+
+  // Spacing (§3.6)
+  static const space2 = 2.0;
+  static const space4 = 4.0;
+  static const space6 = 6.0;
+  static const space8 = 8.0;
+  static const space10 = 10.0;
+  static const space12 = 12.0;
+  static const space16 = 16.0;
+  static const space20 = 20.0;
+  static const space24 = 24.0;
+  static const space32 = 32.0;
+
   // Blur (§3.9, P-09: one blur behind the panel, flat fills inside)
   static const blurPanel = 20.0;
   static const blurModalOverlay = 8.0;
   static const blurMobile = 24.0;
+  static const blurGroup = 10.0; // flat fill inside the panel (P-09)
+  static const blurInput = 5.0; // flat fill inside the panel (P-09)
+  static const saturatePanel = 1.2;
+  static const saturateMobile = 1.3;
+
+  // Sizes
+  static const scrollbarThickness = 10.0;
+  static const scrollbarThumbRadius = 5.0;
+  static const inputPadding = EdgeInsets.symmetric(
+    horizontal: 16,
+    vertical: 12,
+  );
+  static const inputFontSize = 14.0;
+  static const modalWidthMd = 440.0;
+  static const modalWidthLg = 620.0;
+  static const modalWidthXl = 780.0;
+
+  // Shadows (§3.8) that don't depend on the accent
+  static const shadowSidepanel = [
+    BoxShadow(color: Color(0x66000000), blurRadius: 60, offset: Offset(0, 20)),
+  ];
+  static const shadowSidepanelHover = [
+    BoxShadow(color: Color(0x80000000), blurRadius: 80, offset: Offset(0, 25)),
+  ];
+  static const shadowModal = [
+    BoxShadow(color: Color(0x66000000), blurRadius: 60, offset: Offset(0, 20)),
+  ];
+  static const shadowPopover = [
+    BoxShadow(color: Color(0x66000000), blurRadius: 32, offset: Offset(0, 8)),
+  ];
+  static const shadowButton = [
+    BoxShadow(color: Color(0x1A000000), blurRadius: 8, offset: Offset(0, 2)),
+  ];
 
   // Opacity (§3.10)
   static const panelOpacity = 0.96;

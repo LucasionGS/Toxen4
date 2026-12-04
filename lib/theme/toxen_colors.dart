@@ -1,5 +1,7 @@
 import "package:material_ui/material_ui.dart";
 
+import "../toxen/theme/theme_alphas.dart";
+
 /// Toxen's themeable colours, the Flutter form of Toxen3's CSS variables
 /// (`docs/toxen3-design.md` §3.1, `root.scss:8-64`). Read with
 /// `context.toxenColors`.
@@ -34,6 +36,59 @@ class ToxenColors extends ThemeExtension<ToxenColors> {
     this.playerPlaying = const Color(0xFFB6FFBA),
     this.shadowAccent,
   });
+
+  /// Colours of a theme's `styles` map (`ThemeModel.styles`), missing keys
+  /// taken from [defaults]. `null` = `<Default>`.
+  ///
+  /// The fields Toxen3's theme loader gives a fixed alpha (surface, border
+  /// primary and secondary) take their alpha from `ThemeAlphas`, whatever
+  /// the map holds. A theme that doesn't set `borderPrimary`, `borderFocus`
+  /// or `playerPlaying` gets them from the accent, as `root.scss` does with
+  /// `var(--accent-color-dim)` and `var(--accent-color)`.
+  factory ToxenColors.fromStyles(Map<String, Color>? styles) {
+    if (styles == null || styles.isEmpty) return defaults;
+    Color? opaque(String key) {
+      final color = styles[key];
+      return color == null ? null : _opaque(color);
+    }
+
+    Color? withAlpha(String key, double alpha) {
+      final color = styles[key];
+      return color == null ? null : _withAlpha(color, alpha);
+    }
+
+    final accent = opaque("accentColor") ?? defaults.accentColor;
+    return ToxenColors(
+      primaryBg: opaque("primaryBg") ?? defaults.primaryBg,
+      secondaryBg: opaque("secondaryBg") ?? defaults.secondaryBg,
+      tertiaryBg: opaque("tertiaryBg") ?? defaults.tertiaryBg,
+      accentColor: accent,
+      textPrimary: opaque("textPrimary") ?? defaults.textPrimary,
+      textSecondary: opaque("textSecondary") ?? defaults.textSecondary,
+      textMuted: opaque("textMuted") ?? defaults.textMuted,
+      surfaceBg:
+          withAlpha("surfaceBg", ThemeAlphas.surfaceBg) ?? defaults.surfaceBg,
+      surfaceBgHover:
+          withAlpha("surfaceBgHover", ThemeAlphas.surfaceBgHover) ??
+          defaults.surfaceBgHover,
+      surfaceBgActive:
+          withAlpha("surfaceBgActive", ThemeAlphas.surfaceBgActive) ??
+          defaults.surfaceBgActive,
+      borderPrimary:
+          withAlpha("borderPrimary", ThemeAlphas.borderPrimary) ??
+          _withAlpha(accent, ThemeAlphas.borderPrimary),
+      borderSecondary:
+          withAlpha("borderSecondary", ThemeAlphas.borderSecondary) ??
+          defaults.borderSecondary,
+      borderFocus: opaque("borderFocus") ?? accent,
+      successColor: opaque("successColor") ?? defaults.successColor,
+      warningColor: opaque("warningColor") ?? defaults.warningColor,
+      errorColor: opaque("errorColor") ?? defaults.errorColor,
+      infoColor: opaque("infoColor") ?? defaults.infoColor,
+      playerSelected: opaque("playerSelected") ?? defaults.playerSelected,
+      playerPlaying: opaque("playerPlaying") ?? accent,
+    );
+  }
 
   /// Toxen3's `root.scss` defaults (`<Default>` theme).
   static const defaults = ToxenColors();
@@ -82,13 +137,15 @@ class ToxenColors extends ThemeExtension<ToxenColors> {
   //#region Derived (Toxen3 `Theme.parseToCSS`, §6.3)
 
   /// `--accent-color-dim`: accent at 0.15.
-  Color get accentColorDim => accentColor.withValues(alpha: 0.15);
+  Color get accentColorDim => _withAlpha(accentColor, ThemeAlphas.accentDim);
 
   /// `--accent-color-hover`: accent at 0.25.
-  Color get accentColorHover => accentColor.withValues(alpha: 0.25);
+  Color get accentColorHover =>
+      _withAlpha(accentColor, ThemeAlphas.accentHover);
 
   /// `--accent-color-active`: accent at 0.4.
-  Color get accentColorActive => accentColor.withValues(alpha: 0.4);
+  Color get accentColorActive =>
+      _withAlpha(accentColor, ThemeAlphas.accentActive);
 
   /// `--sidepanel-color`: text on accent fills (= [primaryBg]).
   Color get sidepanelColor => primaryBg;
@@ -96,7 +153,7 @@ class ToxenColors extends ThemeExtension<ToxenColors> {
   /// `--text-inverse`.
   Color get textInverse => const Color(0xFF000000);
 
-  /// `--shadow-light` / `-medium` / `-heavy`.
+  /// `--shadow-light`.
   Color get shadowLight => const Color(0x1A000000);
 
   /// `--shadow-medium`.
@@ -107,44 +164,267 @@ class ToxenColors extends ThemeExtension<ToxenColors> {
 
   /// `--shadow-accent` resolved.
   Color get shadowAccentColor =>
-      shadowAccent ?? accentColor.withValues(alpha: 0.2);
+      shadowAccent ?? _withAlpha(accentColor, ThemeAlphas.shadowAccent);
 
   /// `--success-bg` etc.: the status colour at 0.1.
-  Color statusBg(Color status) => status.withValues(alpha: 0.1);
+  Color statusBg(Color status) => _withAlpha(status, ThemeAlphas.statusBg);
 
   //#endregion
 
-  /// Colours of a theme's `styles` map (`ThemeModel.styles`), missing keys
-  /// taken from [defaults]. `null` = `<Default>`.
-  factory ToxenColors.fromStyles(Map<String, Color>? styles) {
-    // TODO(builder): P1 Theme. Map each `ThemeStyleTemplate` key; ignore
-    // `accentColorRgb` (derived, B-13) and `playerProgress` (dead).
-    return defaults;
-  }
-
   /// The autogenerated overlay (`THM-06`, §6.4 step 3): [visualizerColor]
   /// becomes the accent, `borderPrimary` (0.15), `borderFocus`,
-  /// `playerPlaying` and `shadowAccent` (0.2).
+  /// `playerPlaying` and `shadowAccent` (0.2). Its alpha is ignored.
   ToxenColors withAutogenerated(Color visualizerColor) {
-    // TODO(builder): P1 Theme.
-    return this;
+    final color = _opaque(visualizerColor);
+    return copyWith(
+      accentColor: color,
+      borderPrimary: _withAlpha(color, ThemeAlphas.borderPrimary),
+      borderFocus: color,
+      playerPlaying: color,
+      shadowAccent: _withAlpha(color, ThemeAlphas.shadowAccent),
+    );
   }
 
   @override
-  ToxenColors copyWith({Color? accentColor, Color? primaryBg}) {
-    // TODO(builder): P1 Theme. Every field.
+  ToxenColors copyWith({
+    Color? primaryBg,
+    Color? secondaryBg,
+    Color? tertiaryBg,
+    Color? surfaceBg,
+    Color? surfaceBgHover,
+    Color? surfaceBgActive,
+    Color? accentColor,
+    Color? textPrimary,
+    Color? textSecondary,
+    Color? textMuted,
+    Color? borderPrimary,
+    Color? borderSecondary,
+    Color? borderFocus,
+    Color? successColor,
+    Color? warningColor,
+    Color? errorColor,
+    Color? infoColor,
+    Color? playerSelected,
+    Color? playerPlaying,
+    Color? shadowAccent,
+  }) {
     return ToxenColors(
-      accentColor: accentColor ?? this.accentColor,
       primaryBg: primaryBg ?? this.primaryBg,
+      secondaryBg: secondaryBg ?? this.secondaryBg,
+      tertiaryBg: tertiaryBg ?? this.tertiaryBg,
+      surfaceBg: surfaceBg ?? this.surfaceBg,
+      surfaceBgHover: surfaceBgHover ?? this.surfaceBgHover,
+      surfaceBgActive: surfaceBgActive ?? this.surfaceBgActive,
+      accentColor: accentColor ?? this.accentColor,
+      textPrimary: textPrimary ?? this.textPrimary,
+      textSecondary: textSecondary ?? this.textSecondary,
+      textMuted: textMuted ?? this.textMuted,
+      borderPrimary: borderPrimary ?? this.borderPrimary,
+      borderSecondary: borderSecondary ?? this.borderSecondary,
+      borderFocus: borderFocus ?? this.borderFocus,
+      successColor: successColor ?? this.successColor,
+      warningColor: warningColor ?? this.warningColor,
+      errorColor: errorColor ?? this.errorColor,
+      infoColor: infoColor ?? this.infoColor,
+      playerSelected: playerSelected ?? this.playerSelected,
+      playerPlaying: playerPlaying ?? this.playerPlaying,
+      shadowAccent: shadowAccent ?? this.shadowAccent,
     );
   }
 
   @override
   ToxenColors lerp(ToxenColors? other, double t) {
-    // TODO(builder): P1 Theme. `Color.lerp` every field.
-    return t < 0.5 || other == null ? this : other;
+    if (other == null || t == 0) return this;
+    if (t == 1) return other;
+    Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
+    return ToxenColors(
+      primaryBg: mix(primaryBg, other.primaryBg),
+      secondaryBg: mix(secondaryBg, other.secondaryBg),
+      tertiaryBg: mix(tertiaryBg, other.tertiaryBg),
+      surfaceBg: mix(surfaceBg, other.surfaceBg),
+      surfaceBgHover: mix(surfaceBgHover, other.surfaceBgHover),
+      surfaceBgActive: mix(surfaceBgActive, other.surfaceBgActive),
+      accentColor: mix(accentColor, other.accentColor),
+      textPrimary: mix(textPrimary, other.textPrimary),
+      textSecondary: mix(textSecondary, other.textSecondary),
+      textMuted: mix(textMuted, other.textMuted),
+      borderPrimary: mix(borderPrimary, other.borderPrimary),
+      borderSecondary: mix(borderSecondary, other.borderSecondary),
+      borderFocus: mix(borderFocus, other.borderFocus),
+      successColor: mix(successColor, other.successColor),
+      warningColor: mix(warningColor, other.warningColor),
+      errorColor: mix(errorColor, other.errorColor),
+      infoColor: mix(infoColor, other.infoColor),
+      playerSelected: mix(playerSelected, other.playerSelected),
+      playerPlaying: mix(playerPlaying, other.playerPlaying),
+      shadowAccent: shadowAccent == null && other.shadowAccent == null
+          ? null
+          : mix(shadowAccentColor, other.shadowAccentColor),
+    );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ToxenColors &&
+      other.primaryBg == primaryBg &&
+      other.secondaryBg == secondaryBg &&
+      other.tertiaryBg == tertiaryBg &&
+      other.surfaceBg == surfaceBg &&
+      other.surfaceBgHover == surfaceBgHover &&
+      other.surfaceBgActive == surfaceBgActive &&
+      other.accentColor == accentColor &&
+      other.textPrimary == textPrimary &&
+      other.textSecondary == textSecondary &&
+      other.textMuted == textMuted &&
+      other.borderPrimary == borderPrimary &&
+      other.borderSecondary == borderSecondary &&
+      other.borderFocus == borderFocus &&
+      other.successColor == successColor &&
+      other.warningColor == warningColor &&
+      other.errorColor == errorColor &&
+      other.infoColor == infoColor &&
+      other.playerSelected == playerSelected &&
+      other.playerPlaying == playerPlaying &&
+      other.shadowAccent == shadowAccent;
+
+  @override
+  int get hashCode => Object.hashAll([
+    primaryBg,
+    secondaryBg,
+    tertiaryBg,
+    surfaceBg,
+    surfaceBgHover,
+    surfaceBgActive,
+    accentColor,
+    textPrimary,
+    textSecondary,
+    textMuted,
+    borderPrimary,
+    borderSecondary,
+    borderFocus,
+    successColor,
+    warningColor,
+    errorColor,
+    infoColor,
+    playerSelected,
+    playerPlaying,
+    shadowAccent,
+  ]);
+
+  //#region Not themeable (design §3.4)
+
+  /// Modal, popover, menu, select and toast surface, start of the gradient
+  /// (`rgba(26,26,26,.95)`).
+  static const popoverBg = Color(0xF21A1A1A);
+
+  /// End of the popover gradient (`rgba(35,35,35,.95)`).
+  static const popoverBgEnd = Color(0xF2232323);
+
+  /// Modal overlay (`rgba(0,0,0,.7)`).
+  static const modalScrim = Color(0xB3000000);
+
+  /// Sticky section header and footer gradient stops
+  /// (`rgba(15,15,15,.95)` → `rgba(26,26,26,.95)` → `rgba(37,37,37,.95)`).
+  static const stickyBarStops = [
+    Color(0xF20F0F0F),
+    Color(0xF21A1A1A),
+    Color(0xF2252525),
+  ];
+
+  /// Selected song row background (`rgba(255,107,53,.18)`), which isn't tied
+  /// to [playerSelected].
+  static const selectedRowBg = Color(0x2EFF6B35);
+
+  /// Selected song row shadow (`rgba(255,107,53,.4)`).
+  static const selectedRowShadow = Color(0x66FF6B35);
+
+  /// Selected song row ring (`rgba(255,107,53,.5)`).
+  static const selectedRowRing = Color(0x80FF6B35);
+
+  /// The red "×" on list chips and tag removal hover.
+  static const removeRed = Color(0xFFFF4757);
+
+  /// Progress bar fill before the first frame (`greenyellow`).
+  static const greenYellow = Color(0xFFADFF2F);
+
+  /// Progress bar fill in rainbow mode (`Visualizer.tsx:26`).
+  static const rainbowColors = [
+    Color(0xFFFF0000),
+    Color(0xFFFF9A00),
+    Color(0xFFD0DE21),
+    Color(0xFF4FDC4A),
+    Color(0xFF3FDAD8),
+    Color(0xFF2FC9E2),
+    Color(0xFF1C7FEE),
+    Color(0xFF5F15F2),
+    Color(0xFFBA0CF8),
+    Color(0xFFFB07D9),
+    Color(0xFFFF0000),
+  ];
+
+  /// Stops of [rainbowColors], 0 to 1 in steps of 0.1.
+  static const rainbowStops = [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.0,
+  ];
+
+  /// `.tx-btn-action` gradient end (`tx.scss:43-52`).
+  static const txActionEnd = Color(0xFF02A021);
+
+  /// `.tx-btn-action` hover gradient end.
+  static const txActionHoverEnd = Color(0xFF03B324);
+
+  /// `.tx-btn-action` hover shadow.
+  static const txActionHoverShadow = Color(0x4D01861D);
+
+  /// `.tx-btn-warning` gradient end.
+  static const txWarningEnd = Color(0xFFFFC107);
+
+  /// `.tx-btn-warning` hover gradient end.
+  static const txWarningHoverEnd = Color(0xFFFFD54F);
+
+  /// `.tx-btn-warning` hover shadow.
+  static const txWarningHoverShadow = Color(0x4DFBB300);
+
+  /// `.tx-btn-cancel` gradient end.
+  static const txCancelEnd = Color(0xFFFF5722);
+
+  /// `.tx-btn-cancel` hover gradient end.
+  static const txCancelHoverEnd = Color(0xFFFF6F42);
+
+  /// `.tx-btn-cancel` hover shadow.
+  static const txCancelHoverShadow = Color(0x4DFF3D00);
+
+  /// `.tx-btn-next` gradient start and border.
+  static const txNextStart = Color(0xFF707070);
+
+  /// `.tx-btn-next` gradient end.
+  static const txNextEnd = Color(0xFF858585);
+
+  /// `.tx-btn-next` hover gradient end.
+  static const txNextHoverEnd = Color(0xFF9E9E9E);
+
+  /// `.tx-btn-next` hover shadow.
+  static const txNextHoverShadow = Color(0x4D707070);
+
+  //#endregion
 }
+
+/// [color] with its alpha replaced by [alpha] (0 to 1), rounded to a whole
+/// channel value like a CSS `rgba()`.
+Color _withAlpha(Color color, double alpha) =>
+    color.withAlpha((alpha * 255).round());
+
+Color _opaque(Color color) => color.withAlpha(255);
 
 /// `context.toxenColors`.
 extension ToxenColorsX on BuildContext {
