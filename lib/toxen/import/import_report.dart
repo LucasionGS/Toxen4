@@ -118,6 +118,12 @@ enum ImportProblemKind {
   /// A theme has custom CSS; only its CSS variables can be kept.
   themeCustomCss,
 
+  /// A theme's files couldn't be read or copied; the theme is skipped.
+  unreadableTheme,
+
+  /// `playlists.json` couldn't be read; the import leaves it alone.
+  unreadablePlaylists,
+
   /// An extension's code can't run in Toxen4; only its themes are kept.
   extensionDropped,
 }

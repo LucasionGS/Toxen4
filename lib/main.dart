@@ -1,10 +1,41 @@
 import "package:material_ui/material_ui.dart";
 
 import "bootstrap.dart";
+import "theme/toxen_colors.dart";
+import "toxen/toxen_exception.dart";
 import "toxen_app.dart";
 
-Future<void> main(List<String> args) async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final startup = await bootstrap();
-  runApp(ToxenApp(startup: startup, initialFile: args.firstOrNull));
+  try {
+    runApp(ToxenApp(startup: await bootstrap()));
+  } on ToxenException catch (error) {
+    runApp(_StartupFailedApp(message: error.message));
+  }
+}
+
+/// Shown when startup stops before the app can open, such as when
+/// `settings.json` can't be read.
+class _StartupFailedApp extends StatelessWidget {
+  const _StartupFailedApp({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: "Toxen",
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(brightness: Brightness.dark),
+      home: Scaffold(
+        backgroundColor: ToxenColors.background,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: SelectableText(message),
+          ),
+        ),
+      ),
+    );
+  }
 }
