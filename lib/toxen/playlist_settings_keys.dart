@@ -35,8 +35,34 @@ SplitPlaylistSettings splitPlaylistSettings(
   Map<String, Object?> stored,
   List<PlaylistKey> playlists,
 ) {
-  // TODO(builder): implement the rules above; non-object values are dropped.
-  throw UnimplementedError();
+  final ids = {for (final playlist in playlists) playlist.id};
+  final idByName = <String, String>{};
+  for (final playlist in playlists) {
+    idByName.putIfAbsent(playlist.name, () => playlist.id);
+  }
+
+  final byId = <String, Map<String, Object?>>{};
+  for (final entry in stored.entries) {
+    final value = entry.value;
+    if (value is Map<String, Object?> && ids.contains(entry.key)) {
+      byId[entry.key] = value;
+    }
+  }
+
+  final unmatched = <String, Map<String, Object?>>{};
+  var changed = false;
+  for (final entry in stored.entries) {
+    final value = entry.value;
+    if (value is! Map<String, Object?> || ids.contains(entry.key)) continue;
+    final id = idByName[entry.key];
+    if (id == null) {
+      unmatched[entry.key] = value;
+    } else if (!byId.containsKey(id)) {
+      byId[id] = value;
+      changed = true;
+    }
+  }
+  return (byId: byId, unmatched: unmatched, changed: changed);
 }
 
 /// Builds the `playlistSettings` object to store.
@@ -52,6 +78,23 @@ Map<String, Object?>? joinPlaylistSettings(
   List<PlaylistKey> playlists, {
   bool mirrorNames = true,
 }) {
-  // TODO(builder): implement the rules above.
-  throw UnimplementedError();
+  final joined = <String, Object?>{};
+  for (final entry in byId.entries) {
+    if (entry.value.isNotEmpty) joined[entry.key] = entry.value;
+  }
+  final mirrored = <String>{};
+  if (mirrorNames) {
+    for (final playlist in playlists) {
+      final entry = byId[playlist.id];
+      if (entry == null || entry.isEmpty) continue;
+      if (joined.containsKey(playlist.name)) continue;
+      joined[playlist.name] = entry;
+      mirrored.add(playlist.name);
+    }
+  }
+  for (final entry in unmatched.entries) {
+    if (entry.value.isEmpty || mirrored.contains(entry.key)) continue;
+    joined.putIfAbsent(entry.key, () => entry.value);
+  }
+  return joined.isEmpty ? null : joined;
 }

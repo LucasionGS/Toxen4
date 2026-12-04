@@ -1,3 +1,6 @@
+import "json_x.dart";
+import "toxen_exception.dart";
+
 /// Toxen4-only data of one song, kept next to `info.json`.
 ///
 /// Toxen3 drops unknown `info.json` keys when it saves a song, so fields that
@@ -16,8 +19,17 @@ class SongSidecar {
   /// Throws a [SongValidationException] when [json] has a newer
   /// `formatVersion` than [formatVersion].
   factory SongSidecar.fromJson(Map<String, Object?> json) {
-    // TODO(builder): read formatVersion and keep the other keys in [data].
-    throw UnimplementedError();
+    final version = json.integer("formatVersion") ?? 1;
+    if (version > formatVersion) {
+      throw SongValidationException(
+        "This song's $relPath has format version $version, but this Toxen "
+        "only reads up to $formatVersion. Update Toxen to use it.",
+      );
+    }
+    return SongSidecar()
+      ..data.addEntries(
+        json.entries.where((entry) => entry.key != "formatVersion"),
+      );
   }
 
   /// Path of the sidecar relative to the song folder.

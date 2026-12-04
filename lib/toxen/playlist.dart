@@ -1,3 +1,8 @@
+import "dart:math";
+
+import "json_x.dart";
+import "toxen_exception.dart";
+
 /// A playlist: a named, ordered list of song uids (`playlists.json`,
 /// `docs/toxen3-data.md` §3.3).
 ///
@@ -23,8 +28,44 @@ class Playlist {
   /// load defaults of `Playlist.tsx:30-37`. Throws a [ToxenException] when
   /// `name` or `songList` is missing.
   factory Playlist.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse, applying Toxen3's load defaults.
-    throw UnimplementedError();
+    final name = json.string("name");
+    final songList = json.stringList("songList");
+    if (name == null || songList == null) {
+      throw const ToxenException(
+        "A playlist in playlists.json has no name or no songList. Fix or "
+        "remove that entry and reload the library.",
+      );
+    }
+
+    final storedId = json.nonEmptyString("id");
+    final applyBackground = json.boolean("applyBackground");
+    final songBackground = json.object("songBackground");
+    final lastModified = json.number("lastModified");
+
+    final background = <String, String>{};
+    if (songBackground != null) {
+      for (final entry in songBackground.entries) {
+        final value = entry.value;
+        if (value is String) background[entry.key] = value;
+      }
+    }
+
+    return Playlist(
+        id: storedId ?? generateId(),
+        name: name,
+        songList: songList,
+        background: json.nonEmptyString("background"),
+        applyBackground: applyBackground ?? false,
+        songBackground: background,
+        lastModified: lastModified == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(lastModified.round()),
+      )
+      ..needsSave =
+          storedId == null ||
+          applyBackground == null ||
+          songBackground == null ||
+          lastModified == null;
   }
 
   /// Sync key: 16 characters from `[A-Za-z0-9]`. Also the key of
@@ -60,13 +101,28 @@ class Playlist {
 
   /// The playlist as a `playlists.json` entry.
   Map<String, Object?> toJson() {
-    // TODO(builder): Toxen3 keys; lastModified in ms; leave out null values.
-    throw UnimplementedError();
+    final json = <String, Object?>{"id": id, "name": name};
+    putNonNull(json, {
+      "background": background,
+      "applyBackground": applyBackground,
+      "songBackground": songBackground,
+      "songList": songList,
+      "lastModified": lastModified.millisecondsSinceEpoch,
+    });
+    return json;
   }
+
+  static const _idCharacters =
+      "QWERTYUIOPASDFGHJKLZXCVBNMqwertyuiopasdfghjklzxcvbnm1234567890";
 
   /// Generates a new playlist id.
   static String generateId() {
-    // TODO(builder): 16 random [A-Za-z0-9] characters.
-    throw UnimplementedError();
+    final random = Random.secure();
+    return String.fromCharCodes(
+      List.generate(
+        16,
+        (_) => _idCharacters.codeUnitAt(random.nextInt(_idCharacters.length)),
+      ),
+    );
   }
 }

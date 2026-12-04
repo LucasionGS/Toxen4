@@ -1,5 +1,7 @@
+import "dart:convert";
 import "dart:typed_data";
 
+import "../toxen_exception.dart";
 import "folder_access.dart";
 
 /// [FolderAccess] kept in memory. Used by the web build until browser storage
@@ -23,44 +25,95 @@ final class MemoryFolderAccess implements FolderAccess {
   final Map<String, Uint8List> files;
 
   @override
-  Future<bool> exists(String relPath) {
-    // TODO(builder): check [files].
-    throw UnimplementedError();
+  Future<bool> exists(String relPath) async =>
+      files.containsKey(_normalize(relPath));
+
+  @override
+  Future<String?> readText(String relPath) async {
+    final bytes = files[_normalize(relPath)];
+    if (bytes == null) return null;
+    final text = utf8.decode(bytes, allowMalformed: true);
+    return text.startsWith("\uFEFF") ? text.substring(1) : text;
   }
 
   @override
-  Future<String?> readText(String relPath) {
-    // TODO(builder): UTF-8 decode, strip a BOM.
-    throw UnimplementedError();
+  Future<Uint8List?> readBytes(String relPath) async =>
+      files[_normalize(relPath)];
+
+  @override
+  Future<List<FolderEntry>> list(String relPath) async {
+    final folder = _normalize(relPath, allowRoot: true);
+    final prefix = folder.isEmpty ? "" : "$folder/";
+    final entries = <String, bool>{};
+    for (final path in files.keys) {
+      if (!path.startsWith(prefix)) continue;
+      final rest = path.substring(prefix.length);
+      final slash = rest.indexOf("/");
+      final isDirectory = slash >= 0;
+      final name = isDirectory ? rest.substring(0, slash) : rest;
+      entries[name] = (entries[name] ?? false) || isDirectory;
+    }
+    return [
+      for (final entry in entries.entries)
+        FolderEntry(entry.key, isDirectory: entry.value),
+    ];
   }
 
   @override
-  Future<Uint8List?> readBytes(String relPath) {
-    // TODO(builder): look up [files].
-    throw UnimplementedError();
+  Future<void> writeText(String relPath, String text) =>
+      writeBytes(relPath, Uint8List.fromList(utf8.encode(text)));
+
+  @override
+  Future<void> writeBytes(String relPath, Uint8List bytes) async {
+    final path = _normalize(relPath);
+    _checkWritable(path);
+    files[path] = Uint8List.fromList(bytes);
   }
 
   @override
-  Future<List<FolderEntry>> list(String relPath) {
-    // TODO(builder): derive direct children from the keys of [files].
-    throw UnimplementedError();
+  Future<void> copy(String relPath, String targetRelPath) async {
+    final source = _normalize(relPath);
+    final target = _normalize(targetRelPath);
+    _checkWritable(target);
+    final bytes = files[source];
+    if (bytes == null) {
+      throw SongStorageException(
+        "Can't copy $source in $path: the file doesn't exist.",
+      );
+    }
+    files[target] = Uint8List.fromList(bytes);
   }
 
-  @override
-  Future<void> writeText(String relPath, String text) {
-    // TODO(builder): throw a SongStorageException when read-only.
-    throw UnimplementedError();
+  void _checkWritable(String relPath) {
+    if (isReadOnly) {
+      throw SongStorageException(
+        "Can't write $relPath in $path: this folder is read-only.",
+      );
+    }
   }
 
-  @override
-  Future<void> writeBytes(String relPath, Uint8List bytes) {
-    // TODO(builder): throw a SongStorageException when read-only.
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<void> copy(String relPath, String targetRelPath) {
-    // TODO(builder): throw a SongStorageException when read-only.
-    throw UnimplementedError();
+  /// [relPath] without `.` and empty segments. Throws a
+  /// [SongStorageException] when it is absolute or leaves the folder, or is
+  /// empty and [allowRoot] is false.
+  String _normalize(String relPath, {bool allowRoot = false}) {
+    final segments = <String>[];
+    for (final segment in relPath.replaceAll("\\", "/").split("/")) {
+      if (segment.isEmpty || segment == ".") continue;
+      if (segment == "..") {
+        throw SongStorageException(
+          "The path $relPath leaves the folder $path. Use a path inside it.",
+        );
+      }
+      segments.add(segment);
+    }
+    if (relPath.startsWith("/") || relPath.startsWith("\\")) {
+      throw SongStorageException(
+        "The path $relPath is absolute. Use a path relative to $path.",
+      );
+    }
+    if (segments.isEmpty && !allowRoot) {
+      throw SongStorageException("The path is empty. Name a file in $path.");
+    }
+    return segments.join("/");
   }
 }

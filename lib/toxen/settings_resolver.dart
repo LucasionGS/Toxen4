@@ -17,11 +17,13 @@ import "song.dart";
 /// Extension point: add a [ResolverKey] to [ResolverKeys] and to
 /// [ResolverKeys.all].
 abstract final class SettingsResolver {
+  static SettingsResolverEnvironment _environment =
+      const SettingsResolverEnvironment();
+
   /// Hands the resolver the app state it must not import itself. Until it is
   /// called, only the global and default levels apply.
   static void configure(SettingsResolverEnvironment environment) {
-    // TODO(builder): store the environment.
-    throw UnimplementedError();
+    _environment = environment;
   }
 
   /// The value of [key] for [context], or for the current app state when
@@ -34,16 +36,16 @@ abstract final class SettingsResolver {
   static Resolved<T> explain<T>(
     ResolverKey<T> key, [
     SettingsResolverContext? context,
-  ]) {
-    // TODO(builder): port SettingsResolver.explain with the coercions.
-    throw UnimplementedError();
-  }
+  ]) => _explain(key, _levels(context));
 
   /// Every key at once, for a whole frame of the visualizer. Reuse the result
   /// while the context and settings don't change.
   static Map<String, Object?> snapshot([SettingsResolverContext? context]) {
-    // TODO(builder): resolve each of ResolverKeys.all by name.
-    throw UnimplementedError();
+    final levels = _levels(context);
+    return {
+      for (final key in ResolverKeys.all)
+        key.name: _explain<Object?>(key, levels).value,
+    };
   }
 
   /// The background to show: storyboard → the song's settings for the
@@ -52,8 +54,24 @@ abstract final class SettingsResolver {
   static BackgroundResolution resolveBackground([
     SettingsResolverContext? context,
   ]) {
-    // TODO(builder): port resolveBackground; locations are the caller's job.
-    throw UnimplementedError();
+    final levels = _levels(context);
+    final resolved = _explain(ResolverKeys.background, levels);
+
+    final playlist = levels.playlist;
+    final isOverridden =
+        resolved.level == SettingsLevel.storyboard ||
+        resolved.level == SettingsLevel.playlist;
+    if (!isOverridden && playlist != null && playlist.applyBackground) {
+      final background = playlist.background;
+      if (background != null && background.isNotEmpty) {
+        return BackgroundResolution(
+          value: background,
+          level: SettingsLevel.playlist,
+          isPlaylistBackground: true,
+        );
+      }
+    }
+    return BackgroundResolution(value: resolved.value, level: resolved.level);
   }
 
   /// A visualizer style option: playlist → song → global
@@ -64,9 +82,134 @@ abstract final class SettingsResolver {
     String key, [
     SettingsResolverContext? context,
   ]) {
-    // TODO(builder): port explainVisualizerOption.
-    throw UnimplementedError();
+    final levels = _levels(context);
+    final globalOptions = _environment.global?.call("visualizerStyleOptions");
+    final candidates = <(SettingsLevel, Object?)>[
+      (
+        SettingsLevel.playlist,
+        levels.overrides?.visualizerStyleOptions?[style]?[key],
+      ),
+      (
+        SettingsLevel.song,
+        levels.song?.settings.visualizerStyleOptions?[style]?[key],
+      ),
+      (
+        SettingsLevel.global,
+        globalOptions is Map ? _optionOf(globalOptions[style], key) : null,
+      ),
+    ];
+    for (final (level, value) in candidates) {
+      if (value != null) return (value: value, level: level);
+    }
+    return (
+      value: _environment.optionDefault?.call(style, key),
+      level: SettingsLevel.defaults,
+    );
   }
+
+  static Object? _optionOf(Object? options, String key) =>
+      options is Map ? options[key] : null;
+
+  static Resolved<T> _explain<T>(ResolverKey<T> key, _Levels levels) {
+    final songKey = key.song;
+    final storyboardKey = key.storyboard;
+    final globalKey = key.global;
+    final candidates = <(SettingsLevel, Object?)>[
+      (
+        SettingsLevel.storyboard,
+        storyboardKey == null ? null : levels.storyboard?[storyboardKey],
+      ),
+      (
+        SettingsLevel.playlist,
+        songKey == null ? null : levels.overrides?.valueAt(songKey),
+      ),
+      (
+        SettingsLevel.song,
+        songKey == null ? null : levels.song?.valueAt(songKey),
+      ),
+      (
+        SettingsLevel.global,
+        globalKey == null ? null : _environment.global?.call(globalKey),
+      ),
+    ];
+    for (final (level, raw) in candidates) {
+      final value = key.cast(_coerce(key.coercion, raw, level));
+      if (value != null) return (value: value, level: level);
+    }
+
+    if (key.usesThemeColor) {
+      final themeColor = key.cast(_environment.defaultColor?.call());
+      if (themeColor != null) {
+        return (value: themeColor, level: SettingsLevel.defaults);
+      }
+    }
+    return (value: key.defaultValue, level: SettingsLevel.defaults);
+  }
+
+  /// The value [raw] counts as at [level], or `null` when the level inherits.
+  static Object? _coerce(
+    ResolverCoercion coercion,
+    Object? raw,
+    SettingsLevel level,
+  ) {
+    final isSongLevel =
+        level == SettingsLevel.song || level == SettingsLevel.playlist;
+    switch (coercion) {
+      case ResolverCoercion.none:
+        return raw;
+      case ResolverCoercion.truthy:
+        return _isFalsy(raw) ? null : raw;
+      case ResolverCoercion.number:
+        return raw is num ? raw : null;
+      case ResolverCoercion.pulse:
+        if (raw == "pulse") return true;
+        if (raw == "pulse-off") return false;
+        return raw is bool ? raw : null;
+      case ResolverCoercion.forceOn:
+        if (isSongLevel) return raw == true ? true : null;
+        return raw is bool ? raw : null;
+      case ResolverCoercion.titleText:
+        if (level == SettingsLevel.storyboard) {
+          return raw is String ? raw : null;
+        }
+        return _isFalsy(raw) ? null : raw;
+    }
+  }
+
+  static bool _isFalsy(Object? raw) =>
+      raw == null ||
+      raw == false ||
+      raw == "" ||
+      (raw is num && (raw == 0 || raw.isNaN));
+
+  static _Levels _levels(SettingsResolverContext? context) {
+    final resolved = context ?? _environment.context?.call();
+    final song = resolved?.song;
+    final playlist = resolved?.playlist;
+    return _Levels(
+      song: song,
+      playlist: playlist,
+      storyboard: resolved?.storyboard,
+      overrides: song != null && playlist != null
+          ? song.playlistSettingsFor(playlist.id)
+          : null,
+    );
+  }
+}
+
+/// The inputs of one resolution, with the song's playlist overrides looked up.
+final class _Levels {
+  const _Levels({
+    required this.song,
+    required this.playlist,
+    required this.storyboard,
+    required this.overrides,
+  });
+
+  final Song? song;
+  final Playlist? playlist;
+  final Map<String, Object?>? storyboard;
+  final SongSettings? overrides;
 }
 
 /// Which level a resolved value came from.
@@ -152,6 +295,14 @@ final class ResolverKey<T> {
   /// Whether the default is the theme colour from
   /// [SettingsResolverEnvironment.defaultColor] instead of [defaultValue].
   final bool usesThemeColor;
+
+  /// [value] as a [T], or `null` when it isn't one. Whole numbers are
+  /// accepted where [T] is `double`.
+  T? cast(Object? value) {
+    if (value is T) return value;
+    if (value is int && 0.0 is T) return value.toDouble() as T;
+    return null;
+  }
 }
 
 /// The keys of [SettingsResolver], from `docs/toxen3-data.md` §4.

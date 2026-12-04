@@ -26,6 +26,40 @@ List<SettingsMigration> migrateSettings(
   Map<String, Object?> settings, {
   required bool isDesktop,
 }) {
-  // TODO(builder): port Settings.ts:44-76, :157-171, ExtensionManager.ts:545-550.
-  throw UnimplementedError();
+  final applied = <SettingsMigration>[];
+
+  const legacySyncKeys = [
+    "isRemote",
+    "remoteSyncOnStartup",
+    "remoteSyncOnSongEdit",
+  ];
+  if (legacySyncKeys.any(settings.containsKey)) {
+    if (settings["isRemote"] == true && isDesktop) {
+      settings["libraryFilter"] = "cloud";
+    }
+    settings["autoSync"] ??= true;
+    legacySyncKeys.forEach(settings.remove);
+    applied.add(SettingsMigration.syncSettings);
+  }
+
+  final legacyBackground = settings["defaultBackground"];
+  if (legacyBackground is String && legacyBackground.isNotEmpty) {
+    final stored = settings["defaultBackgrounds"];
+    final backgrounds = stored is List
+        ? stored.whereType<String>().toList()
+        : <String>[];
+    if (!backgrounds.contains(legacyBackground)) {
+      backgrounds.add(legacyBackground);
+    }
+    settings["defaultBackgrounds"] = backgrounds;
+    settings["defaultBackground"] = null;
+    applied.add(SettingsMigration.defaultBackground);
+  }
+
+  if (settings["visualizerStyle"] == "whaleshark") {
+    settings["visualizerStyle"] = "ext:whaleshark:whaleshark";
+    applied.add(SettingsMigration.whalesharkStyle);
+  }
+
+  return applied;
 }

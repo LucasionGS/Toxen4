@@ -1,3 +1,5 @@
+import "json_x.dart";
+
 /// File paths of a song (`paths` in `info.json`), relative to the song folder
 /// with `/` separators. `null` means none; Toxen3's `""` reads as `null`.
 class SongPaths {
@@ -12,9 +14,14 @@ class SongPaths {
 
   /// Parses a `paths` object.
   factory SongPaths.fromJson(Map<String, Object?> json) {
-    // TODO(builder): read the five keys; "" and non-strings become null,
-    // "\" becomes "/".
-    throw UnimplementedError();
+    String? read(String key) => json.nonEmptyString(key)?.replaceAll("\\", "/");
+    return SongPaths(
+      dirname: read("dirname"),
+      media: read("media"),
+      background: read("background"),
+      subtitles: read("subtitles"),
+      storyboard: read("storyboard"),
+    );
   }
 
   /// Name of the song folder in the library (not a path). Rewritten to the
@@ -36,13 +43,34 @@ class SongPaths {
   /// The value for `"dirname"`, `"media"`, `"background"`, `"subtitles"` or
   /// `"storyboard"`.
   String? operator [](String key) {
-    // TODO(builder): switch over the five keys.
-    throw UnimplementedError();
+    return switch (key) {
+      "dirname" => dirname,
+      "media" => media,
+      "background" => background,
+      "subtitles" => subtitles,
+      "storyboard" => storyboard,
+      _ => null,
+    };
   }
+
+  /// Whether no path is set.
+  bool get isEmpty =>
+      dirname == null &&
+      media == null &&
+      background == null &&
+      subtitles == null &&
+      storyboard == null;
 
   /// The paths as JSON, leaving out `null` values.
   Map<String, Object?> toJson() {
-    // TODO(builder): write the non-null paths.
-    throw UnimplementedError();
+    final json = <String, Object?>{};
+    putNonNull(json, {
+      "dirname": dirname,
+      "media": media,
+      "background": background,
+      "subtitles": subtitles,
+      "storyboard": storyboard,
+    });
+    return json;
   }
 }

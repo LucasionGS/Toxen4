@@ -1,7 +1,11 @@
+import "dart:math";
+
+import "json_x.dart";
 import "playlist_settings_keys.dart";
 import "song_paths.dart";
 import "song_settings.dart";
 import "storage/song_storage.dart";
+import "toxen_exception.dart";
 
 export "song_paths.dart";
 export "song_settings.dart";
@@ -31,9 +35,46 @@ class Song {
   /// [unmatchedPlaylistSettings]; [SongLibrary] moves the ones that name a
   /// known playlist into [playlistSettings] (`playlist_settings_keys.dart`).
   factory Song.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse metadata, paths, provider, duration (ms), hash,
-    // SongSettings.fromJson(json), and the raw playlistSettings map.
-    throw UnimplementedError();
+    final uid = json.nonEmptyString("uid");
+    if (uid == null) {
+      throw const SongValidationException(
+        "This song's info.json has no uid. Delete the file so Toxen can "
+        "rebuild it, or add a uid of 16 letters and digits.",
+      );
+    }
+    final duration = json.number("duration");
+    final song =
+        Song(
+            uid: uid,
+            paths: SongPaths.fromJson(json.object("paths") ?? {}),
+            settings: SongSettings.fromJson(json),
+          )
+          ..artist = json.string("artist")
+          ..coArtists = json.stringList("coArtists") ?? []
+          ..title = json.string("title")
+          ..album = json.string("album")
+          ..genre = json.string("genre")
+          ..source = json.string("source")
+          ..url = json.string("url")
+          ..language = json.string("language")
+          ..tags = json.stringList("tags") ?? []
+          ..year = json.integer("year")
+          ..provider = json.object("provider")
+          ..duration = duration == null
+              ? null
+              : Duration(milliseconds: duration.round())
+          ..hash = json.string("hash") ?? "";
+
+    final stored = json.object("playlistSettings");
+    if (stored != null) {
+      for (final entry in stored.entries) {
+        final value = entry.value;
+        if (value is Map<String, Object?>) {
+          song.unmatchedPlaylistSettings[entry.key] = value;
+        }
+      }
+    }
+    return song;
   }
 
   /// Unique id: 16 characters from `[A-Za-z0-9]`. Playlists, the queue and
@@ -93,15 +134,14 @@ class Song {
   /// The name shown for the artist: [artist], else the first co-artist,
   /// else "Unknown Artist".
   String get displayArtist {
-    // TODO(builder): port Song.tsx:343-349.
-    throw UnimplementedError();
+    final coArtist = coArtists.isEmpty || coArtists.first.isEmpty
+        ? null
+        : coArtists.first;
+    return artist ?? coArtist ?? "Unknown Artist";
   }
 
   /// "Artist - Title", as Toxen3's `getDisplayName`.
-  String get displayName {
-    // TODO(builder): port Song.getDisplayName.
-    throw UnimplementedError();
-  }
+  String get displayName => "$displayArtist - ${title ?? "Unknown Title"}";
 
   /// The overrides for the playlist with id [playlistId], or `null`.
   SongSettings? playlistSettingsFor(String? playlistId) =>
@@ -110,8 +150,11 @@ class Song {
   /// The stored value of an `info.json` key, such as `"backgroundDim"` or
   /// `"paths.background"`, or `null` when unset. Used by [SettingsResolver].
   Object? valueAt(String key) {
-    // TODO(builder): "paths.x" reads [paths], anything else [settings].
-    throw UnimplementedError();
+    const pathsPrefix = "paths.";
+    if (key.startsWith(pathsPrefix)) {
+      return paths[key.substring(pathsPrefix.length)];
+    }
+    return settings.valueAt(key);
   }
 
   /// The song as an `info.json` object.
@@ -121,28 +164,91 @@ class Song {
   /// Toxen3 sharing the library still finds it (`B-08`). Without playlists,
   /// only id keys and [unmatchedPlaylistSettings] are written.
   Map<String, Object?> toJson({List<PlaylistKey> playlists = const []}) {
-    // TODO(builder): metadata, paths, settings.toJson(), duration in ms,
-    // hash, and joinPlaylistSettingsKeys(...). Leave out null values.
-    throw UnimplementedError();
+    final json = <String, Object?>{"uid": uid};
+    putNonNull(json, {
+      "artist": artist,
+      "title": title,
+      "coArtists": coArtists.isEmpty ? null : coArtists,
+      "album": album,
+      "source": source,
+      "url": url,
+      "genre": genre,
+      "language": language,
+      "tags": tags.isEmpty ? null : tags,
+      "year": year,
+      "paths": paths.toJson(),
+      "provider": provider,
+    });
+
+    final settingsJson = settings.toJson()..remove("paths");
+    json.addAll(settingsJson);
+
+    final byId = <String, Map<String, Object?>>{};
+    for (final entry in playlistSettings.entries) {
+      final overrides = entry.value.toJson();
+      if (overrides.isNotEmpty) byId[entry.key] = overrides;
+    }
+    putNonNull(json, {
+      "playlistSettings": joinPlaylistSettings(
+        byId,
+        unmatchedPlaylistSettings,
+        playlists,
+      ),
+      "hash": hash.isEmpty ? null : hash,
+      "duration": duration?.inMilliseconds,
+    });
+    return json;
   }
+
+  static const _idCharacters =
+      "QWERTYUIOPASDFGHJKLZXCVBNMqwertyuiopasdfghjklzxcvbnm1234567890";
 
   /// Generates a new uid that isn't in [taken].
   static String generateUid({Set<String> taken = const {}}) {
-    // TODO(builder): 16 random [A-Za-z0-9] characters (Song.tsx:408-418).
-    throw UnimplementedError();
+    final random = Random.secure();
+    String uid;
+    do {
+      uid = String.fromCharCodes(
+        List.generate(
+          16,
+          (_) => _idCharacters.codeUnitAt(random.nextInt(_idCharacters.length)),
+        ),
+      );
+    } while (taken.contains(uid));
+    return uid;
   }
 
   /// Generates a new [hash].
   static String randomHash() {
-    // TODO(builder): up to 32 lower-case hex characters (Song.tsx:423-425).
-    throw UnimplementedError();
+    final random = Random();
+    return List.generate(
+      32,
+      (_) => random.nextInt(16).toRadixString(16),
+    ).join();
   }
 
   /// Compares two songs for [sort] (`LIB-10`). Songs without the sort field
   /// come last, then everything is ordered by title (`B-10`).
   static int compare(Song a, Song b, SongSort sort) {
-    // TODO(builder): case-insensitive compare with the B-10 tie-breaks.
-    throw UnimplementedError();
+    final (String? fieldA, String? fieldB) = switch (sort) {
+      SongSort.artist => (a.artist, b.artist),
+      SongSort.title => (a.title, b.title),
+      SongSort.album => (a.album, b.album),
+    };
+    final byField = _compareOptional(fieldA, fieldB);
+    if (byField != 0) return byField;
+    final byTitle = _compareOptional(a.title, b.title);
+    if (byTitle != 0) return byTitle;
+    final byArtist = _compareOptional(a.artist, b.artist);
+    return byArtist != 0 ? byArtist : a.uid.compareTo(b.uid);
+  }
+
+  // Missing and empty values sort after present ones
+  static int _compareOptional(String? a, String? b) {
+    final hasA = a != null && a.isNotEmpty;
+    final hasB = b != null && b.isNotEmpty;
+    if (!hasA || !hasB) return hasA == hasB ? 0 : (hasA ? -1 : 1);
+    return a.toLowerCase().compareTo(b.toLowerCase());
   }
 }
 
