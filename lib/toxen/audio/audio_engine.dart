@@ -194,8 +194,29 @@ final class PlaybackEvent {
 /// Thrown when the audio backend fails in a way the user can act on.
 class AudioEngineException extends ToxenException {
   /// Creates an exception with a [message] that says how to fix the problem.
-  const AudioEngineException(super.message, {super.cause});
+  const AudioEngineException(
+    super.message, {
+    super.cause,
+    this.kind = AudioEngineErrorKind.other,
+  });
+
+  /// What failed, for callers that recover from some failures.
+  final AudioEngineErrorKind kind;
 
   @override
   String toString() => "AudioEngineException: $message";
+}
+
+/// What an [AudioEngineException] reports.
+enum AudioEngineErrorKind {
+  /// Anything not listed below: the output device, a missing file, a failed
+  /// play or seek.
+  other,
+
+  /// The engine isn't initialised, so nothing could be tried.
+  notReady,
+
+  /// [AudioEngine.load] found the file but couldn't decode its contents,
+  /// such as a WebM saved as `.mp3`. Another decoder may still play it.
+  undecodable,
 }

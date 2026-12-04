@@ -9,16 +9,29 @@ import "../media_formats.dart";
 import "../toxen_exception.dart";
 import "media_tools.dart";
 
+/// Starts a process, as [Process.start] does.
+typedef ProcessStarter = Future<Process> Function(
+  String executable,
+  List<String> arguments,
+);
+
 /// [MediaTools] that runs ffmpeg as a process. Desktop only: created by
 /// `toxen_platform_io.dart`.
 ///
 /// Converted files go into [tempFolder] and are named after the source path
 /// and its modification time, so playing the same file again reuses the
-/// conversion while it exists.
+/// conversion while it exists. Every [transcodeForPlayback] is a hold on its
+/// file, and the file is deleted when the last hold is released, so two
+/// plays of one song never delete each other's file. [findFfmpeg] also
+/// deletes the files a crashed run left behind.
 final class ProcessMediaTools implements MediaTools {
   /// Creates tools that keep converted files in [tempFolder] and look for
-  /// ffmpeg in [toolsFolder] after the `PATH`.
-  ProcessMediaTools({required this.tempFolder, required this.toolsFolder});
+  /// ffmpeg in [toolsFolder] after the `PATH`. [startProcess] runs ffmpeg.
+  ProcessMediaTools({
+    required this.tempFolder,
+    required this.toolsFolder,
+    this.startProcess = Process.start,
+  });
 
   /// Absolute path of the folder for converted files.
   final String tempFolder;
@@ -27,11 +40,26 @@ final class ProcessMediaTools implements MediaTools {
   /// would live.
   final String toolsFolder;
 
-  String? _ffmpeg;
+  /// Runs ffmpeg; [Process.start] unless a test replaces it.
+  final ProcessStarter startProcess;
 
-  /// Conversions running now, by output path, so two plays of one file share
-  /// a single ffmpeg run.
-  final _running = <String, Future<TranscodedMedia>>{};
+  String? _ffmpeg;
+  bool _isSwept = false;
+
+  /// Conversions running now, by output base path (no extension), so two
+  /// plays of one file share a single ffmpeg run.
+  final _running = <String, _Conversion>{};
+
+  /// Holds on each converted file, by base path: handles given out and not
+  /// released yet, plus calls still waiting for theirs.
+  final _holds = <String, int>{};
+
+  /// The handles given out and not released yet.
+  final _issued = Set<TranscodedMedia>.identity();
+
+  /// Deletions running now, by base path. A new [transcodeForPlayback] of the
+  /// same file waits for them and converts it again.
+  final _deleting = <String, Future<void>>{};
 
   // Example: `  Duration: 00:03:12.34, start: 0.000000, bitrate: 320 kb/s`
   static final _durationPattern = RegExp(
@@ -43,8 +71,24 @@ final class ProcessMediaTools implements MediaTools {
     r"time=\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)",
   );
 
+  // Example: `  Stream #0:0(eng): Audio: opus, 48000 Hz, stereo, fltp`
+  static final _audioStreamPattern = RegExp(
+    r"Stream #\d+:\d+.*?: Audio: (\w+)",
+  );
+
+  // Example: `3f9a0c2b7d1e4a65-1762600000000.ogg.tmp-k3j9x0a2`
+  static final _outputPattern = RegExp(
+    r"^([0-9a-f]{16}-\d+)\.(?:ogg|wav)(?:\.tmp-[a-z0-9]{8})?$",
+  );
+
   /// Matroska containers, whose Opus or Vorbis audio is copied into Ogg.
   static const _remuxExtensions = {".webm", ".mka", ".mkv"};
+
+  /// The first bytes of every Matroska and WebM file (the EBML header ID).
+  static const _ebmlMagic = [0x1A, 0x45, 0xDF, 0xA3];
+
+  /// Codecs that soloud decodes from Ogg, as ffmpeg names them.
+  static const _oggCodecs = {"opus", "vorbis"};
 
   static bool get _isWindows => Platform.isWindows;
 
@@ -53,10 +97,35 @@ final class ProcessMediaTools implements MediaTools {
   @override
   bool get canTranscode => _ffmpeg != null;
 
+  /// Looks for ffmpeg as [MediaTools.findFfmpeg] says. The first call also
+  /// deletes converted files left in [tempFolder] by a run that crashed.
   @override
   Future<String?> findFfmpeg() async {
     _ffmpeg = await _findOnPath() ?? await _findInToolsFolder();
+    if (!_isSwept) {
+      _isSwept = true;
+      await _sweep();
+    }
     return _ffmpeg;
+  }
+
+  /// Deletes the converted and half-written files in [tempFolder] that
+  /// nothing in this run holds.
+  Future<void> _sweep() async {
+    final folder = Directory(tempFolder);
+    try {
+      if (!await folder.exists()) return;
+      await for (final entity in folder.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final match = _outputPattern.firstMatch(p.basename(entity.path));
+        if (match == null) continue;
+        final base = p.join(tempFolder, match.group(1)!);
+        if (_holds.containsKey(base) || _running.containsKey(base)) continue;
+        await _deleteQuietly(entity.path);
+      }
+    } on FileSystemException {
+      // An unreadable temp folder only costs disk space.
+    }
   }
 
   Future<String?> _findOnPath() async {
@@ -109,41 +178,97 @@ final class ProcessMediaTools implements MediaTools {
       tempFolder,
       "${_fnv1a(inputPath)}-${stat.modified.millisecondsSinceEpoch}",
     );
-    for (final ext in [".ogg", ".wav"]) {
-      if (!await File("$base$ext").exists()) continue;
-      onProgress?.call(1);
-      return TranscodedMedia(sourcePath: inputPath, path: "$base$ext");
-    }
-    final running = _running[base];
-    if (running != null) return await running;
-    final conversion = _convert(ffmpeg, inputPath, base, onProgress);
-    _running[base] = conversion;
+    // Held before the first await, so a release of the same file can't
+    // delete it under this call.
+    _holds.update(base, (count) => count + 1, ifAbsent: () => 1);
+    var isIssued = false;
     try {
-      return await conversion;
+      final deleting = _deleting[base];
+      if (deleting != null) await deleting;
+      final path = await _outputFor(ffmpeg, inputPath, base, onProgress);
+      final media = TranscodedMedia(sourcePath: inputPath, path: path);
+      _issued.add(media);
+      isIssued = true;
+      return media;
     } finally {
-      unawaited(_running.remove(base));
+      if (!isIssued) _dropHold(base);
     }
   }
 
-  /// Copies the audio of Matroska files into Ogg when it is Opus or Vorbis,
-  /// which soloud decodes itself; anything else becomes 16-bit WAV.
-  Future<TranscodedMedia> _convert(
+  /// The converted file for [base]: an existing one, the result of the
+  /// conversion already running, or a new conversion.
+  Future<String> _outputFor(
     String ffmpeg,
     String inputPath,
     String base,
     void Function(double fraction)? onProgress,
   ) async {
+    var conversion = _running[base];
+    if (conversion == null) {
+      for (final ext in [".ogg", ".wav"]) {
+        if (!await File("$base$ext").exists()) continue;
+        onProgress?.call(1);
+        return "$base$ext";
+      }
+      conversion = _running[base];
+    }
+    if (conversion == null) {
+      final created = _Conversion();
+      _running[base] = created;
+      created.result = _runConversion(ffmpeg, inputPath, base, created);
+      conversion = created;
+    }
+    if (onProgress != null) conversion.listeners.add(onProgress);
+    try {
+      return await conversion.result;
+    } finally {
+      conversion.listeners.remove(onProgress);
+    }
+  }
+
+  Future<String> _runConversion(
+    String ffmpeg,
+    String inputPath,
+    String base,
+    _Conversion conversion,
+  ) async {
+    try {
+      return await _convert(ffmpeg, inputPath, base, conversion.report);
+    } finally {
+      _running.remove(base);
+    }
+  }
+
+  void _dropHold(String base) {
+    final count = (_holds[base] ?? 1) - 1;
+    if (count > 0) {
+      _holds[base] = count;
+    } else {
+      _holds.remove(base);
+    }
+  }
+
+  /// Copies the audio of Matroska files (by extension, or by their first
+  /// bytes when the extension is wrong) into Ogg when it is Opus or Vorbis,
+  /// which soloud decodes itself; anything else becomes 16-bit WAV.
+  Future<String> _convert(
+    String ffmpeg,
+    String inputPath,
+    String base,
+    void Function(double fraction) onProgress,
+  ) async {
     await Directory(tempFolder).create(recursive: true);
-    if (_remuxExtensions.contains(extensionOf(inputPath))) {
+    if (_remuxExtensions.contains(extensionOf(inputPath)) ||
+        await _isMatroska(inputPath)) {
       try {
-        return await _runFfmpeg(ffmpeg, inputPath, "$base.ogg", const [
-          "-map",
-          "0:a:0",
-          "-c:a",
-          "copy",
-          "-f",
-          "ogg",
-        ], onProgress);
+        return await _runFfmpeg(
+          ffmpeg,
+          inputPath,
+          "$base.ogg",
+          const ["-map", "0:a:0", "-c:a", "copy", "-f", "ogg"],
+          onProgress,
+          audioCodecs: _oggCodecs,
+        );
       } on MediaToolsException {
         // Not Opus or Vorbis: decode it instead.
       }
@@ -160,19 +285,40 @@ final class ProcessMediaTools implements MediaTools {
     ], onProgress);
   }
 
+  /// Whether [path] starts with the EBML magic of Matroska and WebM.
+  static Future<bool> _isMatroska(String path) async {
+    try {
+      final file = await File(path).open();
+      try {
+        final head = await file.read(_ebmlMagic.length);
+        if (head.length < _ebmlMagic.length) return false;
+        for (var i = 0; i < _ebmlMagic.length; i++) {
+          if (head[i] != _ebmlMagic[i]) return false;
+        }
+        return true;
+      } finally {
+        await file.close();
+      }
+    } on FileSystemException {
+      return false;
+    }
+  }
+
   /// Runs ffmpeg from [inputPath] to [outputPath] with [outputArgs], through
-  /// a temp file renamed into place when done.
-  Future<TranscodedMedia> _runFfmpeg(
+  /// a temp file renamed into place when done. With [audioCodecs], fails
+  /// unless the input's first audio stream is one of them.
+  Future<String> _runFfmpeg(
     String ffmpeg,
     String inputPath,
     String outputPath,
     List<String> outputArgs,
-    void Function(double fraction)? onProgress,
-  ) async {
+    void Function(double fraction) onProgress, {
+    Set<String>? audioCodecs,
+  }) async {
     final tempPath = "$outputPath.tmp-${_randomSuffix()}";
     final Process process;
     try {
-      process = await Process.start(ffmpeg, [
+      process = await startProcess(ffmpeg, [
         "-hide_banner",
         "-nostdin",
         "-y",
@@ -187,6 +333,7 @@ final class ProcessMediaTools implements MediaTools {
     }
     unawaited(process.stdout.drain<void>());
     Duration? total;
+    String? codec; // The input's first audio stream, listed before output's
     final tail = <String>[];
     await process.stderr
         .transform(const Utf8Decoder(allowMalformed: true))
@@ -196,10 +343,11 @@ final class ProcessMediaTools implements MediaTools {
           tail.add(line);
           if (tail.length > 8) tail.removeAt(0);
           total ??= _parseTime(_durationPattern.firstMatch(line));
+          codec ??= _audioStreamPattern.firstMatch(line)?.group(1);
           final time = _parseTime(_timePattern.firstMatch(line));
           final length = total;
           if (time != null && length != null && length > Duration.zero) {
-            onProgress?.call(
+            onProgress(
               (time.inMicroseconds / length.inMicroseconds).clamp(0.0, 1.0),
             );
           }
@@ -213,6 +361,13 @@ final class ProcessMediaTools implements MediaTools {
         "the file plays in another player, or convert it to MP3 or FLAC.",
       );
     }
+    if (audioCodecs != null && !audioCodecs.contains(codec)) {
+      await _deleteQuietly(tempPath);
+      throw MediaToolsException(
+        "The audio of ${p.basename(inputPath)} is ${codec ?? "unknown"}, "
+        "which Toxen can't play from Ogg.",
+      );
+    }
     try {
       await File(tempPath).rename(outputPath);
     } on FileSystemException catch (error) {
@@ -224,14 +379,30 @@ final class ProcessMediaTools implements MediaTools {
         cause: error,
       );
     }
-    onProgress?.call(1);
-    return TranscodedMedia(sourcePath: inputPath, path: outputPath);
+    onProgress(1);
+    return outputPath;
   }
 
   @override
   Future<void> release(TranscodedMedia media) async {
     if (!p.isWithin(tempFolder, media.path)) return;
-    await _deleteQuietly(media.path);
+    final base = p.withoutExtension(media.path);
+    if (_issued.remove(media)) {
+      _dropHold(base);
+      if (_holds.containsKey(base)) return;
+    } else if (_holds.containsKey(base)) {
+      // Released twice, or made by another instance, while plays hold it.
+      return;
+    }
+    final deleting = _deleteQuietly(media.path);
+    _deleting[base] = deleting;
+    try {
+      await deleting;
+    } finally {
+      if (identical(_deleting[base], deleting)) {
+        unawaited(_deleting.remove(base));
+      }
+    }
   }
 
   String _missingMessage(String inputPath) {
@@ -279,5 +450,21 @@ final class ProcessMediaTools implements MediaTools {
       8,
       (_) => "abcdefghijklmnopqrstuvwxyz0123456789"[random.nextInt(36)],
     ).join();
+  }
+}
+
+/// One running ffmpeg conversion and the callers waiting for it.
+final class _Conversion {
+  /// Completes with the converted file's path.
+  late final Future<String> result;
+
+  /// The progress callbacks of every waiting caller.
+  final listeners = <void Function(double fraction)>[];
+
+  /// Passes [fraction] to every listener.
+  void report(double fraction) {
+    for (final listener in [...listeners]) {
+      listener(fraction);
+    }
   }
 }

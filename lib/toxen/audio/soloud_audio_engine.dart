@@ -182,7 +182,17 @@ class SoloudAudioEngine implements AudioEngine {
       _tracks.add(track);
       return track;
     } on sl.SoLoudException catch (error) {
-      throw AudioEngineException(_loadFailedMessage(source, error));
+      throw AudioEngineException(
+        _loadFailedMessage(source, error),
+        cause: error,
+        kind: switch (error) {
+          sl.SoLoudFileLoadFailedException() ||
+          sl.SoLoudFailedToCreateDecoderCppException() ||
+          sl.SoLoudAudioFormatNotSupportedCppException() =>
+            AudioEngineErrorKind.undecodable,
+          _ => AudioEngineErrorKind.other,
+        },
+      );
     }
   });
 
@@ -418,16 +428,19 @@ class SoloudAudioEngine implements AudioEngine {
     }
   }
 
-  /// Applies the volume and playback rate set while a seek held soloud.
+  /// Applies the volume, playback rate and effects set while a seek held
+  /// soloud.
   void _applyDeferred() {
     if (!_soloud.isInitialized) return;
     _soloud.setGlobalVolume(_volume);
     _applyPlaybackRate();
+    effects.resync();
   }
 
   @override
   late final SoloudAudioEffects effects = SoloudAudioEffects(
     voices: _activeVoices,
+    isBusy: () => _seekTarget != null,
   );
 
   /// The valid voices: the current one and a fading one. Empty while a seek
@@ -646,6 +659,7 @@ class SoloudAudioEngine implements AudioEngine {
     if (!isReady) {
       throw const AudioEngineException(
         "The audio engine isn't ready. Call init() first.",
+        kind: AudioEngineErrorKind.notReady,
       );
     }
   }

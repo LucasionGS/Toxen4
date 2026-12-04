@@ -164,6 +164,9 @@ class MusicPlayerController extends ChangeNotifier {
   Future<void> playSong(Song song, {bool addToHistory = true}) async {
     final token = ++_playToken;
     bool isStale() => token != _playToken;
+    // A superseded play's transcode no longer reports, so its progress is
+    // cleared here; this play sets its own if it transcodes.
+    _setTranscodeProgress(null, isStale);
 
     final track = _track;
     if (_current?.uid == song.uid &&
@@ -252,9 +255,12 @@ class MusicPlayerController extends ChangeNotifier {
       if (transcode != null) await mediaTools.release(transcode);
       if (isStale()) return null;
       // A file whose extension doesn't match its contents (yt-dlp WebM saved
-      // as `audio.mp3`) fails natively; Toxen3's browser sniffed the format.
+      // as `audio.mp3`) fails to decode natively; Toxen3's browser sniffed
+      // the format. Other failures would fail the same way after ffmpeg.
       final path = storage.fileLocation(song, media);
       if (route != MediaPlaybackRoute.native ||
+          error.kind != AudioEngineErrorKind.undecodable ||
+          !engine.isReady ||
           path == null ||
           !mediaTools.canTranscode) {
         _error(error.message);
@@ -298,7 +304,7 @@ class MusicPlayerController extends ChangeNotifier {
         onProgress: (fraction) => _setTranscodeProgress(fraction, isStale),
       );
     } finally {
-      if (!isStale()) _setTranscodeProgress(null, isStale);
+      _setTranscodeProgress(null, isStale);
     }
     if (isStale()) {
       await mediaTools.release(transcode);

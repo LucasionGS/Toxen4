@@ -18,14 +18,20 @@ abstract interface class MediaTools {
   /// decoding, else a WAV. Streams to a temp file instead of memory.
   ///
   /// [onProgress] gets the fraction done, from 0 to 1, when ffmpeg reports
-  /// the input's length. Throws a [MediaToolsException] when ffmpeg is
-  /// missing or fails; the message names the file and how to install ffmpeg.
+  /// the input's length; callers that join a running conversion get it too.
+  /// Throws a [MediaToolsException] when ffmpeg is missing or fails; the
+  /// message names the file and how to install ffmpeg.
+  ///
+  /// Every call returns its own handle, which must be passed to [release]
+  /// once. Calls for the same file may share one converted file.
   Future<TranscodedMedia> transcodeForPlayback(
     String inputPath, {
     void Function(double fraction)? onProgress,
   });
 
-  /// Deletes a file made by [transcodeForPlayback]. Missing files are fine.
+  /// Gives up a handle from [transcodeForPlayback]. The file is deleted once
+  /// every handle to it is released. Releasing a handle twice does nothing,
+  /// and a missing file is fine.
   Future<void> release(TranscodedMedia media);
 }
 

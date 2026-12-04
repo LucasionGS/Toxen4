@@ -9,8 +9,10 @@
 // build/playback_check/, and it refuses any other folder. The five library
 // songs are 8 second tones at different pitches, so the spectrum tells which
 // one is audible; the fifth is a WebM, which plays through the ffmpeg route.
-// The last check turns Tone 1's `tone.mp3` into a WebM, as yt-dlp downloads
-// saved under the wrong extension are, which falls back to the ffmpeg route.
+// The WebM checks also switch away from and back to it while it converts and
+// while it fades out. The last check turns Tone 1's `tone.mp3` into a WebM, as
+// yt-dlp downloads saved under the wrong extension are, which falls back to
+// the ffmpeg route and is copied into Ogg.
 import "dart:async";
 import "dart:convert";
 import "dart:io";
@@ -133,6 +135,9 @@ Future<void> _run() async {
   await _checkAutoAdvance();
   await _checkCrossfade();
   await _checkFastPlays(tools);
+  await _checkSupersededTranscode(tools);
+  await _checkSwitchBackDuringTranscode(tools);
+  await _checkCrossfadeBackToTranscode(tools);
   await _checkSeekCost(media);
   await _checkEffects(media);
   await _checkRateVolumeAndRawMode();
@@ -307,6 +312,13 @@ Future<void> _stopPlayer() async {
   if (_player.isPlaying) await _player.pause();
 }
 
+/// The files in the transcode folder, finished or not.
+List<String> _transcodedFiles(ProcessMediaTools tools) {
+  final folder = Directory(tools.tempFolder);
+  if (!folder.existsSync()) return const [];
+  return [for (final entity in folder.listSync()) entity.path];
+}
+
 //#endregion
 
 //#region Checks
@@ -340,14 +352,109 @@ Future<void> _checkMislabelledMedia(
     await _readSpectrumFor(const Duration(milliseconds: 400)),
   );
   await subscription.cancel();
-  final transcoded = Directory(tools.tempFolder).listSync().length;
+  final transcoded = _transcodedFiles(tools);
   _report(
     "WebM saved as .mp3 plays through ffmpeg",
-    _player.isPlaying && heard == 1 && transcoded == 1 && errors.isEmpty,
-    "playing ${_player.isPlaying}, heard Tone $heard, $transcoded transcoded "
-        "file, errors: ${errors.isEmpty ? "none" : errors.join(" | ")}",
+    _player.isPlaying && heard == 1 && transcoded.length == 1 && errors.isEmpty,
+    "playing ${_player.isPlaying}, heard Tone $heard, ${transcoded.length} "
+        "transcoded file, errors: ${errors.isEmpty ? "none" : errors.join(" | ")}",
+  );
+  _report(
+    "WebM saved as .mp3 is copied into Ogg, not decoded to WAV",
+    transcoded.length == 1 && transcoded.single.endsWith(".ogg"),
+    "transcoded: ${transcoded.map(p.basename).join(", ")}",
   );
   await _stopPlayer();
+}
+
+/// A WebM transcode superseded by a native play leaves no progress behind
+/// and is deleted.
+Future<void> _checkSupersededTranscode(ProcessMediaTools tools) async {
+  final transcoding = _player.playSong(_song(5));
+  await Future<void>.delayed(const Duration(milliseconds: 5));
+  final during = _player.transcodeProgress;
+  await _player.playSong(_song(2));
+  await transcoding;
+  final progress = _player.transcodeProgress;
+  final left = _transcodedFiles(tools).length;
+  _report(
+    "progress is cleared after a superseded transcode",
+    during != null &&
+        progress == null &&
+        _player.current?.uid == _song(2).uid &&
+        left == 0,
+    "progress $during while converting, $progress after Tone 2 played; "
+        "current ${_name(_player.current)}, $left transcoded files left",
+  );
+}
+
+/// Play a WebM, switch to a tone while it converts, and switch back: the
+/// stale play's release mustn't delete the file the last play loads.
+Future<void> _checkSwitchBackDuringTranscode(ProcessMediaTools tools) async {
+  final errors = <String>[];
+  final subscription = _player.events.error.listen(errors.add);
+  final first = _player.playSong(_song(5));
+  await Future<void>.delayed(const Duration(milliseconds: 5));
+  final wasConverting = _player.transcodeProgress != null;
+  final away = _player.playSong(_song(2));
+  await Future<void>.delayed(const Duration(milliseconds: 5));
+  final back = _player.playSong(_song(5));
+  await Future.wait([first, away, back]);
+  final heard = _audibleTone(
+    await _readSpectrumFor(const Duration(milliseconds: 400)),
+  );
+  await subscription.cancel();
+  final files = _transcodedFiles(tools).length;
+  _report(
+    "switching back to a WebM during its transcode plays it",
+    wasConverting &&
+        _player.current?.uid == _song(5).uid &&
+        _player.isPlaying &&
+        heard == 5 &&
+        files == 1 &&
+        errors.isEmpty,
+    "converting when switched away: $wasConverting, current "
+        "${_name(_player.current)}, heard Tone $heard, $files transcoded "
+        "file, errors: ${errors.isEmpty ? "none" : errors.join(" | ")}",
+  );
+}
+
+/// Crossfade from the WebM song to another and back within the fade, then
+/// seek: the faded-out copy's release mustn't delete the shared file.
+Future<void> _checkCrossfadeBackToTranscode(ProcessMediaTools tools) async {
+  const fade = Duration(seconds: 2);
+  if (_player.current?.uid != _song(5).uid) await _player.playSong(_song(5));
+  await _set(SettingKeys.crossfadeEnabled, true);
+  await _set(SettingKeys.crossfadeDuration, fade.inMilliseconds / 1000);
+  final errors = <String>[];
+  final subscription = _player.events.error.listen(errors.add);
+  await _player.playSong(_song(1));
+  await Future<void>.delayed(const Duration(milliseconds: 300));
+  await _player.playSong(_song(5));
+  await Future<void>.delayed(fade + const Duration(milliseconds: 300));
+  await _player.seek(const Duration(seconds: 1));
+  final position = _player.position.value;
+  final heard = _audibleTone(
+    await _readSpectrumFor(const Duration(milliseconds: 400)),
+  );
+  await subscription.cancel();
+  final files = _transcodedFiles(tools).length;
+  final sounds = sl.SoLoud.instance.activeSounds.length;
+  _report(
+    "crossfading back to a WebM within the fade, then seeking, plays it",
+    _player.current?.uid == _song(5).uid &&
+        _player.isPlaying &&
+        heard == 5 &&
+        position >= const Duration(seconds: 1) &&
+        files == 1 &&
+        sounds == 1 &&
+        errors.isEmpty,
+    "current ${_name(_player.current)}, heard Tone $heard, position "
+        "${(position.inMilliseconds / 1000).toStringAsFixed(2)} s after the "
+        "seek, $files transcoded file, $sounds sound loaded, errors: "
+        "${errors.isEmpty ? "none" : errors.join(" | ")}",
+  );
+  await _set(SettingKeys.crossfadeEnabled, false);
 }
 
 Future<void> _checkNextAndWrap() async {
@@ -606,7 +713,29 @@ Future<void> _checkSeekCost(String media) async {
     final track = await _engine.load(AudioSource.file(p.join(media, name)));
     await _engine.play(track);
     const target = Duration(minutes: _longMinutes - 5);
-    final stall = await _measureStall(() => _engine.seek(target));
+    // During the Opus seek an effect changes, as a slider moved mid-seek
+    final changesEffects = name == "long.ogg";
+    final effectsBefore = _engine.effects.config;
+    final stall = await _measureStall(() async {
+      final seek = _engine.seek(target);
+      if (changesEffects) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        _engine.effects.apply(
+          const AudioEffectsConfig(isEnabled: true, echoLevel: 50),
+        );
+      }
+      await seek;
+    });
+    if (changesEffects) {
+      final echoActive = sl.SoLoud.instance.filters.echoFilter.isActive;
+      _engine.effects.apply(effectsBefore);
+      _report(
+        "an effect changed during a seek applies after it, without a stall",
+        echoActive && stall.maxGap < 50,
+        "echo active after the seek: $echoActive, UI isolate stalled at "
+            "most ${stall.maxGap} ms",
+      );
+    }
     await Future<void>.delayed(const Duration(milliseconds: 200));
     final position = _engine.position;
     _report(

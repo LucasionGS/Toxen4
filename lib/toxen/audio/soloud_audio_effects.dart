@@ -21,9 +21,13 @@ final class SoloudAudioEffects implements AudioEffects {
   /// Creates the effects. They act once the engine has initialised soloud.
   ///
   /// [voices] returns the handles of the voices playing now; 3D audio pans
-  /// them.
-  SoloudAudioEffects({Iterable<sl.SoundHandle> Function()? voices})
-    : _voices = voices ?? (() => const []);
+  /// them. While [isBusy] returns true, soloud is held by a seek on another
+  /// isolate, and [apply] only stores the config until [resync].
+  SoloudAudioEffects({
+    Iterable<sl.SoundHandle> Function()? voices,
+    bool Function()? isBusy,
+  }) : _voices = voices ?? (() => const []),
+       _isBusy = isBusy ?? (() => false);
 
   //#region Bass boost
 
@@ -78,6 +82,7 @@ final class SoloudAudioEffects implements AudioEffects {
   //#endregion
 
   final Iterable<sl.SoundHandle> Function() _voices;
+  final bool Function() _isBusy;
   AudioEffectsConfig _config = AudioEffectsConfig.off;
   bool _isAttached = false;
   Timer? _orbit;
@@ -93,10 +98,13 @@ final class SoloudAudioEffects implements AudioEffects {
   @override
   AudioEffectsConfig get config => _config;
 
+  /// Sets the effects. During a seek the filters are left alone, since any
+  /// call into soloud would block the UI until the seek ends; the engine
+  /// applies the latest config with [resync] afterwards.
   @override
   void apply(AudioEffectsConfig config) {
     _config = config;
-    if (_isAttached) _sync();
+    if (_isAttached && !_isBusy()) _sync();
   }
 
   /// Re-applies [config] after soloud was initialised or a voice started.
@@ -104,6 +112,12 @@ final class SoloudAudioEffects implements AudioEffects {
   void attach() {
     _isAttached = true;
     _sync();
+  }
+
+  /// Applies the config that [apply] stored during a seek. Called by the
+  /// engine only, when the seek has ended.
+  void resync() {
+    if (_isAttached) _sync();
   }
 
   /// Stops the 3D orbit timer. Called by the engine on dispose.
