@@ -48,9 +48,10 @@ lib/
     particles/              StarRush, Rainfall, ParticleRandom/Mulberry32
   components/               UI, one folder per Toxen3 component
     shell/                  ToxenServices + ToxenScope, ShellController, ToxenRoot (MaterialApp + theme + scope),
-                            ToxenShell (desktop layout or MobileShell), idle detector
+                            ToxenShell (desktop layout or MobileShell), idle detector, ShellEventsHost (startup
+                            notices, autoplay, import gate modal, error toasts, library load progress)
     sidepanel/              Sidepanel, strip, resizer, SidepanelSection + sidepanelSections registry
-    app_bar/                AppBar (window buttons, caret app menu)
+    app_bar/                ToxenAppBar (window buttons, caret app menu)
     shortcuts/              ToxenShortcut + toxenShortcuts registry, ShortcutsHost
     loading_screen/         LoadingScreen, PulsingLogo
     background/             BackgroundStack, BackgroundScene (per-frame orchestrator), image, storyboard and
@@ -64,13 +65,13 @@ lib/
     edit_song/              EditSongPanel + tabs, BackgroundFileSelector, ScreenPositionSelector
     theme_editor/           ThemeEditorPanel
     subtitle_editor/        SubtitlePanel (the editor itself is Phase 7)
-    import_panel/           ImportSection, Toxen3ImportPanel
+    import_panel/           ImportSection, Toxen3ImportPanel, showToxen3ImportModal
     about/  changes/  whats_new/   About section, Changes panel, What's New modal
     mobile/                 MobileShell, MobileNavBar, MoreSheet, MiniPlayer, HeroPlayer
     notifications/          Notify (static API) + NotificationHost (toasts)
     images/                 SongFileImage / FolderFileImage providers, ThumbnailCache (P-13)
-    main_screen/, song_panel/song_list.dart, playlist_panel/playlist_list.dart
-                            Phase 3 bare UI, deleted when ToxenRoot replaces MainScreen
+    song_panel/song_list.dart, playlist_panel/playlist_list.dart
+                            Phase 3 bare UI, deleted when P13/P14 replace them
   theme/                    ToxenColors (ThemeExtension), ToxenMetrics, text styles, ThemeData, ToxenThemeScope
     kit/                    the widget kit: ToxenButton, ToxenIcon, inputs, select, checkbox, slider, tabs, modal,
                             colour input, section header/group, alert, badge, segmented, expandable, menus
