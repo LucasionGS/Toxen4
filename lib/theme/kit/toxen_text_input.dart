@@ -204,10 +204,20 @@ class _ToxenTextInputState extends State<ToxenTextInput> {
                   mouseCursor: widget.readOnly && widget.onTap != null
                       ? SystemMouseCursors.click
                       : null,
-                  decoration: InputDecoration.collapsed(
-                    hintText: widget.hint,
-                    hintStyle: textStyle.copyWith(color: colors.textMuted),
-                  ),
+                  // The surround draws the field; the theme's fill and
+                  // borders would draw a second one inside it
+                  decoration:
+                      InputDecoration.collapsed(
+                        hintText: widget.hint,
+                        hintStyle: textStyle.copyWith(color: colors.textMuted),
+                      ).copyWith(
+                        filled: false,
+                        enabledBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        errorBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
+                      ),
                 ),
               ),
               ?trailing,
