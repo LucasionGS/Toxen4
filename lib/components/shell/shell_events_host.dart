@@ -7,6 +7,7 @@ import "../../toxen/song_library.dart";
 import "../../toxen/toxen3_import_gate.dart";
 import "../import_panel/toxen3_import_modal.dart";
 import "../notifications/notify.dart";
+import "../whats_new/whats_new_modal.dart";
 import "toxen_scope.dart";
 
 /// What the real app's startup hands the shell (`StartupResult`). The
@@ -110,10 +111,19 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
       _onLibraryLoaded(report);
     }
     if (Toxen3ImportGate.isHeld) {
-      unawaited(showToxen3ImportModal(context));
-    } else if (widget.startup?.autoplay ?? false) {
-      unawaited(ToxenScope.of(context).player.playRandom());
+      unawaited(showToxen3ImportModal(context).then((_) => _showWhatsNew()));
+    } else {
+      if (widget.startup?.autoplay ?? false) {
+        unawaited(ToxenScope.of(context).player.playRandom());
+      }
+      unawaited(_showWhatsNew());
     }
+  }
+
+  /// Shows What's New when this version's notes haven't been shown (`NTF-04`).
+  Future<void> _showWhatsNew() async {
+    if (!mounted) return;
+    await showWhatsNewIfNeeded(context);
   }
 
   /// Mirrors a running library load on the loading screen, and hides it
