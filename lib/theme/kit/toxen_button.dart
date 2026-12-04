@@ -123,6 +123,8 @@ class ToxenButton extends StatelessWidget {
             : state.hovered
             ? 1.02
             : 1.0;
+        final side = BorderSide(color: look.border, width: look.borderWidth);
+        final halfSide = side.copyWith(width: look.borderWidth / 2);
         return AnimatedContainer(
           duration: state.pressed ? ToxenMetrics.fast : ToxenMetrics.normal,
           curve: ToxenMetrics.spring,
@@ -143,7 +145,14 @@ class ToxenButton extends StatelessWidget {
               left: Radius.circular(position.hasLeftNeighbour ? 0 : _radius),
               right: Radius.circular(position.hasRightNeighbour ? 0 : _radius),
             ),
-            border: Border.all(color: look.border, width: look.borderWidth),
+            // Inner sides are half width, so two neighbours make one seam
+            // (Mantine's `border-inline-*-width: calc(1px / 2)`)
+            border: Border(
+              top: side,
+              bottom: side,
+              left: position.hasLeftNeighbour ? halfSide : side,
+              right: position.hasRightNeighbour ? halfSide : side,
+            ),
             boxShadow: [
               if (state.focused)
                 BoxShadow(color: colors.accentColorDim, spreadRadius: 3)
