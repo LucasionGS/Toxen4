@@ -206,7 +206,7 @@ Why:
           3D position, speed)                   └─► Hue streamer, dynamic lighting, pulse
 ```
 
-**Spectrum parity.** Toxen3's visualizers read `AnalyserNode.getByteFrequencyData`: default `fftSize` 1024, smoothing 0.8, -100 to -30 dB, Blackman window, then the front half of the bins in reverse order (`AudioAnalyser.ts`). flutter_soloud 5.1+ uses the same W3C algorithm and exposes `setFftSmoothing` and `setFftDecibelRange`, so it may match exactly. Phase 2 checks this against Toxen3. If it doesn't match, or if soloud's window can't be set to 512–16384 samples (`fftSize` setting `SET-26` goes from 2^5 to 2^14), `toxen_dsp` (Rust, pure computation, WASM-capable) computes the AnalyserNode output from PCM that soloud hands out.
+**Spectrum parity (checked in Phase 2).** Toxen3's visualizers read `AnalyserNode.getByteFrequencyData`: default `fftSize` 1024, smoothing 0.8, -100 to -30 dB, Blackman window, then the front half of the bins in reverse order (`AudioAnalyser.ts`). soloud's analyser runs the same W3C steps. Toxen4 turns soloud's own smoothing off, sets a wide dB range, and redoes Chrome's smoothing and byte maths once per frame in `AnalyserSpectrum`. Measured against a Chrome-verified reference on identical samples, 100 % of bins are within ±2 at smoothing 0.8; the leftover difference is soloud's N−1 window denominator. Sizes 32 and 64 use `W3cAnalyser` on soloud's wave data, and 16384 is analysed at 8192. `toxen_dsp` is not needed. Details and numbers: [spectrum.md](spectrum.md).
 
 **Formats.** Toxen3 plays `.mp3 .flac .ogg .wav .aac .m4a .opus .webm` natively, and uses ffmpeg on desktop to transcode 15 more audio formats and 9 video formats (`FMT-01`–`FMT-04`).
 
@@ -253,11 +253,11 @@ Not in Rust, and why:
 
 ### 2.7 Visualizers
 
-Each Toxen3 style (`VIS-14`–`VIS-35`: 21 styles plus None) becomes one fragment shader in `shaders/<style>.frag` and one Dart class in `visualizers/<style>.dart`. The class sets the shader's uniforms and declares the style's options (`VIS-37`). A registry (`visualizers/visualizer_registry.dart`) mirrors Toxen3's `registry.ts`.
+Each Toxen3 style (`VIS-14`–`VIS-35`: 21 styles plus None) becomes one Dart class in `visualizers/styles/`, which draws it and declares the style's options (`VIS-37`). Phase 2 measured the drawing technique per style instead of using a fragment shader for each: bars as one batched `drawVertices` mesh with anti-aliasing and Gaussian glow computed in Dart (3.6 ms raster for `bottom` at 1080p on a software renderer, against 16 ms for the same style as a shader), and path styles such as `waveform` as Canvas paths. Shaders stay available for styles that are per-pixel by nature (`fluidorb`, `jellyfish`); each port picks the cheapest technique that matches Toxen3's pixels. A registry (`visualizers/visualizer_registry.dart`) mirrors Toxen3's `registry.ts`.
 
 | Input | How it reaches the shader |
 |---|---|
-| Spectrum (256 bytes by default, up to 8192) | A 1×N `ui.Image` updated each frame (R channel = value), sampled with `texture()`. Float uniform arrays are the fallback if image upload is too slow on a platform. Phase 2 benchmarks both |
+| Spectrum (256 bytes by default, up to 4096) | Read into a reused `Uint8List` each frame and used on the CPU to build the mesh or path. For shader styles, a 1×N `ui.Image` (16 µs upload per frame in Phase 2). Float uniform arrays with dynamic indexing don't compile for SkSL, so they would fail on web |
 | Colour, rainbow, glow, intensity, dynamic light, opacity, time, song time, viewport, progress-bar position | float/vec uniforms, one set shared by all styles (`shaders/common.glsl`, included by each) |
 | Centre logo / centre image (`VIS-22`, `VIS-24`, `VIS-38`) | `sampler2D` |
 | Particles: Star Rush (`VIS-39`), Rainfall (`VIS-40`) | Simulated on the CPU in Dart (stateful, like Toxen3) and drawn with `Canvas.drawAtlas` over the shader. Not shader-only, because they need per-particle state across frames |
@@ -546,11 +546,11 @@ In this order, each one a separate step with its parity rows ticked:
 
 | ID | Risk | Mitigation | Checked in |
 |---|---|---|---|
-| R-1 | soloud's FFT doesn't match `AnalyserNode` closely enough, or its window can't reach `fftSize` 8192+ | `toxen_dsp` from PCM | Phase 2 |
+| R-1 | soloud's FFT doesn't match `AnalyserNode` closely enough, or its window can't reach `fftSize` 8192+ | `toxen_dsp` from PCM | **Closed in Phase 2:** 100 % within ±2; 16384 analysed at 8192 (spectrum.md) |
 | R-2 | soloud under `audio_service` on Android isn't a documented combination (focus, service lifetime, Doze) | Phase 5 tests it on a device. Fallback: keep the engine in the main isolate with a foreground service (that's how `audio_service` already works) | Phase 5 |
 | R-3 | Web threading needs COOP/COEP. That blocks cross-origin images and media without CORS (server media, SoundCloud artwork) | `credentialless` COEP. The server sends CORS headers. Single-threaded fallback when not isolated | Phase 6 |
 | R-4 | FRB `#[cfg]`-gated desktop modules in the one bridge crate may confuse codegen on the WASM build | Phase 1 tries it. Fallback: a second bridge crate for desktop-only code | Phase 1 |
-| R-5 | Shaders on web (`sampler2D`, per-frame `ui.Image` upload cost) | `CustomPainter` fallback for bar styles | Phase 2 (quick web smoke test), Phase 6 |
+| R-5 | Shaders on web (`sampler2D`, per-frame `ui.Image` upload cost) | Bar and path styles don't use shaders (Phase 2), so only per-pixel styles are exposed | Phase 6 |
 | R-6 | Linux AAC/M4A depends on system FFmpeg libraries (decided) | Package dependency, plus a notice in the tarball build when they're missing | Phase 3 |
 | R-7 | Toxen3's look relies on heavy blur and canvas glow (`shadowBlur`) | P-09, glow done in-shader | Phase 4 |
 | R-8 | Hue DTLS-PSK in pure Rust: `webrtc-dtls` support for that cipher suite is unverified | Spike in Phase 7. Fallback: OpenSSL-backed crate on desktop only | Phase 7 |
