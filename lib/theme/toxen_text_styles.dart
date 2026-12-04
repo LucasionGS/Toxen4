@@ -104,9 +104,11 @@ class ToxenTextStyles extends ThemeExtension<ToxenTextStyles> {
           Shadow(color: Color(0xCC000000), blurRadius: 2, offset: Offset(0, 1)),
         ],
       ),
+      // Toxen3's `* { font-size: 1.1em }` compounds over three nested
+      // elements: 18 × 1.1³
       appBarTitle = _style(
         fontFamily,
-        19.8,
+        23.96,
         colors.textPrimary,
         weight: FontWeight.w700,
         height: 1.1,
