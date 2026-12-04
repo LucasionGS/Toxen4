@@ -116,7 +116,12 @@ await Deno.mkdir(outDir, { recursive: true });
 const script = await bundleHarness();
 await esbuild.stop();
 
-const browser = await chromium.launch({ executablePath: await findBrowser() });
+// GPU rasterisation (through SwiftShader) as in Electron, where Toxen3 runs. Chromium's software
+// raster draws a visibly fainter shadow blur for Singularity's glow.
+const browser = await chromium.launch({
+  executablePath: await findBrowser(),
+  args: ["--enable-gpu-rasterization", "--ignore-gpu-blocklist", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
 try {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
   page.on("pageerror", (error) => console.error(`Page error: ${error.message}`));
