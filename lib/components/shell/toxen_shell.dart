@@ -6,7 +6,7 @@ import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../toxen/settings.dart";
 import "../app_bar/toxen_app_bar.dart";
-import "../background/visualizer_background.dart";
+import "../background/background_stack.dart";
 import "../loading_screen/loading_screen.dart";
 import "../mobile/mobile_shell.dart";
 import "../music_controls/music_controls.dart";
@@ -79,7 +79,7 @@ class _DesktopShell extends StatelessWidget {
         return Stack(
           children: [
             Positioned.fill(
-              child: VisualizerBackground(player: services.player),
+              child: BackgroundStack(scene: services.background),
             ),
             Positioned(
               left: (body.width - controlsWidth) / 2,
