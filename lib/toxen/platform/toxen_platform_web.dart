@@ -5,6 +5,7 @@ import "media_tools.dart";
 import "memory_folder_access.dart";
 import "no_media_tools.dart";
 import "toxen_platform.dart";
+import "window_controller.dart";
 
 /// The [ToxenPlatform] of this build. Picked by conditional import in
 /// `toxen_platform.dart`.
@@ -38,6 +39,9 @@ final class ToxenPlatformWeb implements ToxenPlatform {
 
   @override
   bool get canOpenFileManager => false;
+
+  @override
+  final WindowController window = NoWindowController();
 
   @override
   FolderAccess get appData => _appData;
@@ -76,6 +80,24 @@ final class ToxenPlatformWeb implements ToxenPlatform {
   Future<void> openInFileManager(String path) {
     throw const UnsupportedPlatformException(
       "The web app can't open the file manager.",
+    );
+  }
+
+  @override
+  Future<List<String>> pickFiles({
+    required PickFileKind kind,
+    bool allowMultiple = false,
+    String? title,
+  }) {
+    throw const UnsupportedPlatformException(
+      "Choosing files isn't available in the web app yet.",
+    );
+  }
+
+  @override
+  Future<String> fetchText(Uri uri) {
+    throw const UnsupportedPlatformException(
+      "Downloading text isn't available in the web app yet.",
     );
   }
 

@@ -1,8 +1,10 @@
+import "../media_formats.dart";
 import "../storage/song_storage.dart";
 import "folder_access.dart";
 import "media_tools.dart";
 import "toxen_platform_io.dart"
     if (dart.library.js_interop) "toxen_platform_web.dart";
+import "window_controller.dart";
 
 /// What this platform can do, and the platform services shared code uses.
 ///
@@ -40,6 +42,10 @@ abstract interface class ToxenPlatform {
 
   //#endregion
 
+  /// The app window: frameless chrome, fullscreen, mini-player. Check
+  /// `window.isAvailable` before showing window controls.
+  WindowController get window;
+
   //#region Folders
 
   /// Toxen4's own data folder (`DSK-15`): `settings.json`, `statistics.json`,
@@ -76,8 +82,61 @@ abstract interface class ToxenPlatform {
   /// [UnsupportedPlatformException] when [canOpenFileManager] is false.
   Future<void> openInFileManager(String path);
 
+  /// Opens the system file dialog for [kind] and returns the absolute paths
+  /// of the chosen files, empty when cancelled. Without [allowMultiple] at
+  /// most one path comes back. Throws an [UnsupportedPlatformException] on
+  /// the web, and a [ToxenException] when the dialog fails or a chosen file
+  /// has no path on disk.
+  Future<List<String>> pickFiles({
+    required PickFileKind kind,
+    bool allowMultiple = false,
+    String? title,
+  });
+
+  /// Downloads the text at the http or https [uri] as UTF-8. Throws a
+  /// [ToxenException] when the request fails or doesn't answer 200, and an
+  /// [UnsupportedPlatformException] on the web (Phase 6).
+  Future<String> fetchText(Uri uri);
+
   //#endregion
 
   /// ffmpeg and the other external tools, or [NoMediaTools].
   MediaTools get mediaTools;
+}
+
+/// What [ToxenPlatform.pickFiles] lets the user choose.
+enum PickFileKind {
+  /// Audio and video files Toxen can import.
+  media,
+
+  /// Image files, for backgrounds and themes.
+  images,
+
+  /// Subtitle files (`.srt`, `.tst`, `.lrc`, `.vtt`).
+  subtitles,
+
+  /// Any file.
+  any;
+
+  /// The extensions the dialog filters by, lower-case without the dot, or
+  /// `null` for no filter.
+  List<String>? get extensions {
+    final Set<String> dotted;
+    switch (this) {
+      case PickFileKind.media:
+        dotted = {
+          ...nativeAudioExtensions,
+          ...transcodedAudioExtensions,
+          ...nativeVideoExtensions,
+          ...transcodedVideoExtensions,
+        };
+      case PickFileKind.images:
+        dotted = imageExtensions;
+      case PickFileKind.subtitles:
+        dotted = subtitleExtensions;
+      case PickFileKind.any:
+        return null;
+    }
+    return [for (final extension in dotted) extension.substring(1)];
+  }
 }

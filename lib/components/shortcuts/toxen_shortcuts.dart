@@ -1,11 +1,19 @@
+import "dart:async";
+
+import "package:flutter/services.dart";
 import "package:flutter/widgets.dart";
 
+import "../../toxen/interaction_mode.dart";
+import "../../toxen/theme/themes.dart";
+import "../../toxen/toxen_exception.dart";
+import "../notifications/notify.dart";
+import "../shell/shell_controller.dart";
 import "../shell/toxen_scope.dart";
 
 /// One app-wide keyboard shortcut (Toxen3 `app.tsx` menu accelerators and
 /// `toxen/Shortcuts.ts`, `KEY-*`).
 ///
-/// `ShortcutsHost` (P6, `shortcuts_host.dart`) turns [toxenShortcuts] into
+/// `ShortcutsHost` (`shortcuts_host.dart`) turns [toxenShortcuts] into
 /// Flutter `Shortcuts`/`Actions` above the shell. Keys typed into a text
 /// field never trigger an [ignoresTextInput] shortcut (Space, Esc).
 ///
@@ -49,7 +57,201 @@ final class ToxenShortcut {
 /// in-app media keys of `KEY-17`. Hue (`KEY-03`, `04`) joins in Phase 7;
 /// `KEY-13` and `KEY-16` are dropped.
 final List<ToxenShortcut> toxenShortcuts = [
-  // TODO(builder): P6 Window & shortcuts. One entry per row, actions
-  // through `services.shell`, `services.player`, `services.platform.window`,
-  // `Themes.load`, `services.storyboard.reload`.
+  // Track list
+  ToxenShortcut(
+    id: "KEY-01",
+    label: "Search the track list",
+    activators: [const SingleActivator(LogicalKeyboardKey.keyF, control: true)],
+    run: (services) =>
+        _showSongPanel(services, request: ShellRequest.focusSearch),
+  ),
+  ToxenShortcut(
+    id: "KEY-02",
+    label: "Scroll to the playing track",
+    activators: [
+      const SingleActivator(
+        LogicalKeyboardKey.keyF,
+        control: true,
+        shift: true,
+      ),
+    ],
+    run: (services) =>
+        _showSongPanel(services, request: ShellRequest.showPlayingSong),
+  ),
+
+  // Application menu
+  ToxenShortcut(
+    id: "KEY-05",
+    label: "Toggle Menu",
+    activators: [const SingleActivator(LogicalKeyboardKey.escape)],
+    ignoresTextInput: true,
+    isAvailable: _hasPhysicalKeyboardPlatform,
+    run: (services) {
+      services.shell.togglePanel();
+      _dropFocus();
+    },
+  ),
+  ToxenShortcut(
+    id: "KEY-07",
+    label: "Open Music",
+    activators: [const SingleActivator(LogicalKeyboardKey.keyM, control: true)],
+    isAvailable: _isDesktop,
+    run: (services) => _openSection(services, "songPanel"),
+  ),
+  ToxenShortcut(
+    id: "KEY-08",
+    label: "Open Playlists",
+    activators: [const SingleActivator(LogicalKeyboardKey.keyP, control: true)],
+    isAvailable: _isDesktop,
+    run: (services) => _openSection(services, "playlist"),
+  ),
+  ToxenShortcut(
+    id: "KEY-09",
+    label: "Open Settings",
+    activators: [const SingleActivator(LogicalKeyboardKey.keyS, control: true)],
+    isAvailable: _isDesktop,
+    run: (services) => _openSection(services, "settings"),
+  ),
+  ToxenShortcut(
+    id: "KEY-10",
+    label: "Edit current song",
+    activators: [const SingleActivator(LogicalKeyboardKey.keyE, control: true)],
+    isAvailable: _isDesktop,
+    run: _editCurrentSong,
+  ),
+  ToxenShortcut(
+    id: "KEY-06",
+    label: "Toggle pause",
+    activators: [const SingleActivator(LogicalKeyboardKey.space)],
+    ignoresTextInput: true,
+    isAvailable: _hasPhysicalKeyboardPlatform,
+    run: (services) => unawaited(services.player.toggle()),
+  ),
+  ToxenShortcut(
+    id: "KEY-11",
+    label: "Reload Theme",
+    activators: [
+      const SingleActivator(
+        LogicalKeyboardKey.keyT,
+        control: true,
+        shift: true,
+      ),
+    ],
+    isAvailable: _isDesktop,
+    run: (services) => _reload(
+      what: "Themes",
+      reload: () => Themes.load(services.platform.appData),
+    ),
+  ),
+  ToxenShortcut(
+    id: "KEY-12",
+    label: "Reload Storyboard",
+    activators: [
+      const SingleActivator(
+        LogicalKeyboardKey.keyS,
+        control: true,
+        shift: true,
+      ),
+    ],
+    isAvailable: _isDesktop,
+    run: (services) =>
+        _reload(what: "Storyboard", reload: services.storyboard.reload),
+  ),
+
+  // Window
+  ToxenShortcut(
+    id: "KEY-14",
+    label: "Full screen",
+    activators: [const SingleActivator(LogicalKeyboardKey.f11)],
+    isAvailable: _hasWindow,
+    run: (services) => unawaited(services.platform.window.toggleFullscreen()),
+  ),
+  ToxenShortcut(
+    id: "KEY-15",
+    label: "Toggle Miniplayer",
+    activators: [const SingleActivator(LogicalKeyboardKey.f11, control: true)],
+    isAvailable: _hasWindow,
+    run: (services) => unawaited(services.platform.window.toggleMiniplayer()),
+  ),
+
+  // Media keys while the window is focused
+  ToxenShortcut(
+    id: "KEY-17-play-pause",
+    label: "Play or pause",
+    activators: [const SingleActivator(LogicalKeyboardKey.mediaPlayPause)],
+    run: (services) => unawaited(services.player.toggle()),
+  ),
+  ToxenShortcut(
+    id: "KEY-17-next",
+    label: "Next song",
+    activators: [const SingleActivator(LogicalKeyboardKey.mediaTrackNext)],
+    run: (services) => unawaited(services.player.playNext()),
+  ),
+  ToxenShortcut(
+    id: "KEY-17-previous",
+    label: "Previous song",
+    activators: [const SingleActivator(LogicalKeyboardKey.mediaTrackPrevious)],
+    run: (services) => unawaited(services.player.playPrev()),
+  ),
 ];
+
+/// The registry entry with [id], or `null`.
+ToxenShortcut? toxenShortcutById(String id) {
+  for (final shortcut in toxenShortcuts) {
+    if (shortcut.id == id) return shortcut;
+  }
+  return null;
+}
+
+bool _isDesktop(ToxenServices services) => services.platform.isDesktop;
+
+// Esc and Space exist where a keyboard is the main input (B-15 adds web)
+bool _hasPhysicalKeyboardPlatform(ToxenServices services) =>
+    services.platform.isDesktop || services.platform.isWeb;
+
+bool _hasWindow(ToxenServices services) => services.platform.window.isAvailable;
+
+/// Takes focus off a text field or button, as Toxen3 blurs the active
+/// element after a menu shortcut.
+void _dropFocus() => FocusManager.instance.primaryFocus?.unfocus();
+
+/// Opens [section] when the player is in its normal mode (`NAV-10`).
+void _openSection(ToxenServices services, String section) {
+  if (services.shell.mode != InteractionMode.player) return;
+  services.shell.openSection(section);
+  _dropFocus();
+}
+
+/// Opens the track list, then asks it to act once it is on screen
+/// (`KEY-01`, `KEY-02`).
+void _showSongPanel(ToxenServices services, {required ShellRequest request}) {
+  if (services.shell.mode != InteractionMode.player) return;
+  services.shell.openSection("songPanel");
+  // A section that wasn't open mounts on the next frame
+  WidgetsBinding.instance
+    ..addPostFrameCallback((_) => services.shell.request(request))
+    ..ensureVisualUpdate();
+}
+
+void _editCurrentSong(ToxenServices services) {
+  if (services.shell.mode != InteractionMode.player) return;
+  if (services.player.current == null) {
+    Notify.warn("No song is playing. Play a song to edit it.");
+    return;
+  }
+  _openSection(services, "editSong");
+}
+
+/// Runs [reload] and tells the user, as Toxen3's "reloaded" toast does
+/// (`expiresIn: 1000`).
+void _reload({required String what, required Future<void> Function() reload}) {
+  unawaited(() async {
+    try {
+      await reload();
+      Notify.log("$what reloaded", expiresIn: const Duration(seconds: 1));
+    } on Exception catch (error) {
+      final reason = error is ToxenException ? error.message : "$error";
+      Notify.error("Couldn't reload ${what.toLowerCase()}: $reason");
+    }
+  }());
+}

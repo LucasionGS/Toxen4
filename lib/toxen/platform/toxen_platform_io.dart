@@ -1,3 +1,5 @@
+import "dart:async";
+import "dart:convert";
 import "dart:io";
 
 import "package:file_picker/file_picker.dart";
@@ -7,12 +9,14 @@ import "package:path_provider/path_provider.dart";
 import "../storage/local_song_storage.dart";
 import "../storage/song_storage.dart";
 import "../toxen_exception.dart";
+import "desktop_window_controller.dart";
 import "folder_access.dart";
 import "io_folder_access.dart";
 import "media_tools.dart";
 import "no_media_tools.dart";
 import "process_media_tools.dart";
 import "toxen_platform.dart";
+import "window_controller.dart";
 
 /// The [ToxenPlatform] of this build. Picked by conditional import in
 /// `toxen_platform.dart`.
@@ -27,6 +31,9 @@ ToxenPlatform createToxenPlatform() => ToxenPlatformIo();
 final class ToxenPlatformIo implements ToxenPlatform {
   /// Creates the platform. Call [init] before use.
   ToxenPlatformIo();
+
+  /// How long [fetchText] waits for the connection and for the answer.
+  static const _fetchTimeout = Duration(seconds: 15);
 
   FolderAccess? _appData;
   String? _defaultLibraryFolder;
@@ -65,6 +72,11 @@ final class ToxenPlatformIo implements ToxenPlatform {
 
   @override
   bool get canOpenFileManager => isDesktop;
+
+  @override
+  late final WindowController window = isDesktop
+      ? DesktopWindowController()
+      : NoWindowController();
 
   @override
   FolderAccess get appData =>
@@ -155,6 +167,81 @@ final class ToxenPlatformIo implements ToxenPlatform {
         "Couldn't open \"$path\" with $command (${error.message}).",
         cause: error,
       );
+    }
+  }
+
+  @override
+  Future<List<String>> pickFiles({
+    required PickFileKind kind,
+    bool allowMultiple = false,
+    String? title,
+  }) async {
+    final extensions = kind.extensions;
+    final type = extensions == null ? FileType.any : FileType.custom;
+    final List<PlatformFile> picked;
+    try {
+      if (allowMultiple) {
+        picked = await FilePicker.pickFiles(
+          dialogTitle: title,
+          type: type,
+          allowedExtensions: extensions,
+        );
+      } else {
+        final file = await FilePicker.pickFile(
+          dialogTitle: title,
+          type: type,
+          allowedExtensions: extensions,
+        );
+        picked = [?file];
+      }
+    } on Exception catch (error) {
+      throw ToxenException("Couldn't open the file picker ($error).");
+    }
+    final paths = [for (final file in picked) ?file.path];
+    if (picked.isNotEmpty && paths.isEmpty) {
+      throw ToxenException(
+        "Toxen can't read the chosen files directly. Choose files in the "
+        "device's own storage.",
+      );
+    }
+    return paths;
+  }
+
+  @override
+  Future<String> fetchText(Uri uri) async {
+    if (uri.scheme != "http" && uri.scheme != "https") {
+      throw ToxenException(
+        "Toxen can only download http and https addresses, not \"$uri\".",
+      );
+    }
+    final client = HttpClient()..connectionTimeout = _fetchTimeout;
+    try {
+      final request = await client.getUrl(uri).timeout(_fetchTimeout);
+      final response = await request.close().timeout(_fetchTimeout);
+      if (response.statusCode != HttpStatus.ok) {
+        await response.drain<void>();
+        throw ToxenException(
+          "$uri answered with status ${response.statusCode}. Try again "
+          "later.",
+        );
+      }
+      return await const Utf8Decoder(allowMalformed: true)
+          .bind(response)
+          .join()
+          .timeout(_fetchTimeout);
+    } on IOException catch (error) {
+      throw ToxenException(
+        "Couldn't download $uri ($error). Check your connection and try "
+        "again.",
+        cause: error,
+      );
+    } on TimeoutException catch (error) {
+      throw ToxenException(
+        "$uri didn't answer in time. Check your connection and try again.",
+        cause: error,
+      );
+    } finally {
+      client.close(force: true);
     }
   }
 
