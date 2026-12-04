@@ -160,6 +160,26 @@ abstract final class Playlists {
     return playlist;
   }
 
+  /// Creates, adds and saves a playlist named [name] holding [songs] in the
+  /// given order, without repeats (`P-05`, "Create playlist from queue").
+  static Future<Playlist> createFromSongs(
+    String name,
+    Iterable<Song> songs,
+  ) async {
+    _checkWritable();
+    final uids = <String>{for (final song in songs) song.uid};
+    final playlist = Playlist(
+      id: Playlist.generateId(),
+      name: name,
+      songList: uids.toList(),
+    );
+    _all = [..._all, playlist];
+    _sortByName(_all);
+    _signal.notify();
+    await save();
+    return playlist;
+  }
+
   /// Removes [playlist] and saves. Clears [active] if it was active.
   static Future<void> delete(Playlist playlist) async {
     _checkWritable();

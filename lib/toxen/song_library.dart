@@ -56,6 +56,7 @@ abstract final class SongLibrary {
   static bool _isComplete = true;
   static SongSort _sortOrder = SongSort.artist;
   static LibraryLoadReport? _lastReport;
+  static final _addedAt = <String, DateTime>{};
 
   // Completes when the running load ends, or `null` when none runs.
   static Future<void>? _running;
@@ -238,10 +239,82 @@ abstract final class SongLibrary {
     }
   }
 
-  /// Re-sorts [songs] by [sort] and notifies.
+  /// Re-sorts [songs] by [sort] and notifies. [SongSort.dateAdded] uses the
+  /// dates read so far; use [sortBy] to read them first.
   static void sort(SongSort sort) {
     _sortOrder = sort;
     _songs = _sorted(_songs, sort);
+    _signal.notify();
+  }
+
+  /// Like [sort], but first reads when each song was added if [sort] is
+  /// [SongSort.dateAdded] and the dates aren't known yet.
+  static Future<void> sortBy(SongSort sort) async {
+    if (sort == SongSort.dateAdded) await _readAddedDates();
+    SongLibrary.sort(sort);
+  }
+
+  /// When [song] was added to the library, or `null` when it isn't known:
+  /// the modified time of its media file, or of its oldest file, read by
+  /// [sortBy]; the import time for songs imported in this run.
+  static DateTime? addedAt(Song song) => _addedAt[song.uid];
+
+  static Future<void> _readAddedDates() async {
+    final storage = _storage;
+    if (storage == null) return;
+    final unknown = [
+      for (final song in _songs)
+        if (!_addedAt.containsKey(song.uid)) song,
+    ];
+    await _mapLimit(unknown, saveConcurrency, (song) async {
+      try {
+        final files = await storage.list(song);
+        if (files.isEmpty) return;
+        final media = song.paths.media;
+        var oldest = files.first.modified;
+        for (final file in files) {
+          if (file.relPath == media) {
+            oldest = file.modified;
+            break;
+          }
+          if (file.modified.isBefore(oldest)) oldest = file.modified;
+        }
+        _addedAt[song.uid] = oldest;
+      } on ToxenException {
+        // Songs whose files can't be listed sort last
+      }
+    });
+  }
+
+  /// Deletes [song]'s folder from the library and removes it from [songs]
+  /// (`LIB-18`, local scope). Playlists keep its uid (`PL-08`).
+  ///
+  /// Throws a [SongStorageException] when the library is read-only
+  /// ([isReadOnly]), when [song] isn't one of the loaded songs, or when the
+  /// folder can't be removed. Only the song's own folder inside the library
+  /// folder is ever deleted; the storage refuses any other path.
+  static Future<void> delete(Song song) async {
+    final storage = _storage;
+    if (storage == null || !identical(_byUid[song.uid], song)) {
+      throw SongStorageException(
+        "\"${song.displayName}\" isn't part of the loaded library, so it "
+        "wasn't deleted. Reload the library and try again.",
+      );
+    }
+    if (storage.isReadOnly) {
+      throw const SongStorageException(
+        "The library is open read-only until the Toxen3 import is done or "
+        "skipped, so songs can't be deleted yet. Import from Toxen3 or skip "
+        "the import first.",
+      );
+    }
+    await storage.deleteSong(song);
+    _songs = [
+      for (final other in _songs)
+        if (!identical(other, song)) other,
+    ];
+    _byUid = {..._byUid}..remove(song.uid);
+    _addedAt.remove(song.uid);
     _signal.notify();
   }
 
@@ -300,6 +373,7 @@ abstract final class SongLibrary {
       await storage.saveInfo(song);
       _songs = _sorted([..._songs, song], _sortOrder);
       _byUid = {..._byUid, song.uid: song};
+      _addedAt[song.uid] = DateTime.now();
       return Success(song);
     } on ToxenException catch (error) {
       await storage.deleteSong(draft).catchError((Object _) {});
@@ -334,7 +408,9 @@ abstract final class SongLibrary {
   static List<Song> _sorted(List<Song> songs, SongSort sort) {
     final order = {for (var i = 0; i < songs.length; i++) songs[i]: i};
     return [...songs]..sort((a, b) {
-      final compared = Song.compare(a, b, sort);
+      final compared = sort == SongSort.dateAdded
+          ? Song.compareByDateAdded(a, b, addedAt)
+          : Song.compare(a, b, sort);
       return compared != 0 ? compared : order[a]!.compareTo(order[b]!);
     });
   }
@@ -356,6 +432,39 @@ abstract final class SongLibrary {
       for (var i = 0; i < limit && i < items.length; i++) worker(),
     ]);
   }
+}
+
+/// The songs of [songs] that match [query] (`LIB-11`).
+///
+/// The query is split on spaces and underscores, and every term must be a
+/// case-insensitive part of the artist, title, language, co-artists, source,
+/// genre or tags of the song. Album and year aren't searched, as in Toxen3.
+/// A blank query matches every song. The order of [songs] is kept.
+List<Song> searchSongs(Iterable<Song> songs, String query) {
+  final terms = query
+      .toLowerCase()
+      .replaceAll("_", " ")
+      .split(" ")
+      .where((term) => term.isNotEmpty)
+      .toList();
+  if (terms.isEmpty) return songs.toList();
+  return [
+    for (final song in songs)
+      if (_matchesTerms(song, terms)) song,
+  ];
+}
+
+bool _matchesTerms(Song song, List<String> terms) {
+  final haystack = [
+    song.artist ?? "",
+    song.title ?? "",
+    song.language ?? "",
+    ...song.coArtists,
+    song.source ?? "",
+    song.genre ?? "",
+    ...song.tags,
+  ].join(" ").replaceAll("_", " ").toLowerCase();
+  return terms.every(haystack.contains);
 }
 
 /// What a [SongLibrary.load] found.

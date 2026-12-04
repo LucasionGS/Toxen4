@@ -1,15 +1,359 @@
+import "dart:async";
+
+import "package:flutter/rendering.dart" show RenderSliver;
 import "package:material_ui/material_ui.dart";
 
-/// The Music section: header, search, queue and the song list (Toxen3 `SongPanel.tsx, ToxenApp.tsx:827-886`; LIB-04, LIB-11, LIB-13-LIB-23, QH-04, QH-05, NAV-08).
+import "../../theme/toxen_colors.dart";
+import "../../toxen/music_player_controller.dart";
+import "../../toxen/platform/folder_access.dart";
+import "../../toxen/playlists.dart";
+import "../../toxen/settings.dart";
+import "../../toxen/song.dart";
+import "../../toxen/song_library.dart";
+import "../../toxen/toxen_exception.dart";
+import "../images/folder_file_image.dart";
+import "../notifications/notify.dart";
+import "../shell/shell_controller.dart";
+import "../shell/toxen_scope.dart";
+import "curved_track_list.dart";
+import "queue_playlist_dialog.dart";
+import "song_context_menu.dart";
+import "song_element.dart";
+import "song_menu_actions.dart";
+import "song_panel_header.dart";
+import "song_queue_panel.dart";
+import "song_search_state.dart";
+import "song_selection.dart";
+
+/// The Music section: header, search, queue and the song list (Toxen3
+/// `SongPanel.tsx`, `ToxenApp.tsx:827-886`; LIB-04, LIB-11, LIB-13-LIB-23,
+/// QH-04, QH-05, NAV-08).
 ///
-/// Reads services with `ToxenScope.of(context)`.
-class SongPanel extends StatelessWidget {
+/// One scroll view: the header is pinned, then the queue block, then the
+/// songs as a lazy fixed-height list, so only the rows in view exist
+/// (`PERF-03`). Reads services with `ToxenScope.of(context)`, and reacts to
+/// the shell's requests to focus the search or show the playing song.
+class SongPanel extends StatefulWidget {
   /// Creates the widget.
   const SongPanel({super.key});
 
   @override
+  State<SongPanel> createState() => _SongPanelState();
+}
+
+class _SongPanelState extends State<SongPanel> {
+  // Rows that fade in when the panel opens, and for how long that lasts
+  static const _entranceRows = 15;
+  static const _entranceStep = Duration(milliseconds: 25);
+  static const _entranceWindow = Duration(milliseconds: 900);
+
+  final _scroll = ScrollController();
+  final _searchController = TextEditingController(text: SongSearchState.draft);
+  final _searchFocus = FocusNode();
+  final _selection = SongSelection.shared;
+  final _listHovered = ValueNotifier<int?>(null);
+  final _queueHovered = ValueNotifier<int?>(null);
+  final _listKey = GlobalKey();
+  final _menuKey = GlobalKey<SongContextMenuHostState>();
+
+  late ToxenServices _services;
+  late Listenable _sources;
+  List<Song> _songs = const [];
+  List<Song> _queued = const [];
+  bool _isEntering = true;
+  bool _isReloading = false;
+  bool _isInitialized = false;
+  Timer? _entranceTimer;
+  FolderAccess? _backdropFolder;
+  String? _backdropFolderPath;
+
+  MusicPlayerController get _player => _services.player;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_isInitialized) return;
+    _isInitialized = true;
+    _services = ToxenScope.of(context);
+    _sources = Listenable.merge([
+      SongLibrary.listenable,
+      Playlists.listenable,
+      Settings.listenable,
+      SongSearchState.applied,
+      _player.queue,
+      _player,
+    ]);
+    _sources.addListener(_onSourcesChanged);
+    _services.shell.requests.addListener(_onRequest);
+    _refresh();
+    _entranceTimer = Timer(_entranceWindow, () => _isEntering = false);
+    // A request made before this panel was mounted
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _onRequest();
+    });
+  }
+
+  @override
+  void dispose() {
+    _entranceTimer?.cancel();
+    _sources.removeListener(_onSourcesChanged);
+    _services.shell.requests.removeListener(_onRequest);
+    SongSearchState.draft = _searchController.text;
+    _scroll.dispose();
+    _searchController.dispose();
+    _searchFocus.dispose();
+    _listHovered.dispose();
+    _queueHovered.dispose();
+    super.dispose();
+  }
+
+  //#region State
+
+  void _onSourcesChanged() {
+    _refresh();
+    setState(() {});
+  }
+
+  /// Works out the queue block and the main list, and hands the search
+  /// results to the player (`QH-08`).
+  void _refresh() {
+    final playlist = Playlists.active;
+    var songs = playlist == null
+        ? SongLibrary.songs
+        : Playlists.songsOf(playlist, SongLibrary.getSong);
+    final queued = _player.queue.queue;
+    if (queued.isNotEmpty) {
+      final queuedUids = {for (final song in queued) song.uid};
+      songs = [
+        for (final song in songs)
+          if (!queuedUids.contains(song.uid)) song,
+      ];
+    }
+    final search = SongSearchState.applied.value;
+    if (search.trim().isNotEmpty) songs = searchSongs(songs, search);
+    _songs = songs;
+    _queued = queued;
+    _player.searchResults = search.trim().isEmpty ? null : _songs;
+    _selection.retainOnly([..._queued, ..._songs]);
+  }
+
+  void _applySearch() {
+    SongSearchState.draft = _searchController.text;
+    SongSearchState.applied.value = _searchController.text;
+  }
+
+  Future<void> _reload() async {
+    final storage = SongLibrary.storage;
+    if (storage == null) {
+      Notify.error("No library is loaded. Choose a library folder first.");
+      return;
+    }
+    setState(() => _isReloading = true);
+    try {
+      await SongLibrary.load(storage);
+    } on ToxenException catch (error) {
+      Notify.error(error.message);
+    } finally {
+      if (mounted) setState(() => _isReloading = false);
+    }
+  }
+
+  //#endregion
+
+  //#region Shell requests
+
+  void _onRequest() {
+    final request = _services.shell.requests.value;
+    if (request == null) return;
+    switch (request) {
+      case ShellRequest.focusSearch:
+        _searchFocus.requestFocus();
+        _searchController.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: _searchController.text.length,
+        );
+      case ShellRequest.showPlayingSong:
+        _showPlayingSong();
+    }
+    scheduleMicrotask(() => _services.shell.requests.value = null);
+  }
+
+  void _showPlayingSong() {
+    final uid = _player.current?.uid;
+    if (uid == null || !_scroll.hasClients) return;
+    final index = _songs.indexWhere((song) => song.uid == uid);
+    final sliver = _listKey.currentContext?.findRenderObject();
+    var target = 0.0;
+    if (index >= 0 && sliver is RenderSliver) {
+      final start = sliver.constraints.precedingScrollExtent + 12;
+      target =
+          start +
+          index * SongElement.extent +
+          SongElement.extent / 2 -
+          _scroll.position.viewportDimension / 2;
+    }
+    unawaited(
+      _scroll.animateTo(
+        target.clamp(0.0, _scroll.position.maxScrollExtent),
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
+  //#endregion
+
+  //#region Rows
+
+  Widget _row(
+    List<Song> list,
+    ValueNotifier<int?> hovered,
+    int index,
+    bool lowPerformance,
+  ) {
+    final song = list[index];
+    final isMobile = _services.platform.isMobile;
+    return SongElement(
+      key: ValueKey(song.uid),
+      song: song,
+      index: index,
+      hovered: hovered,
+      selection: _selection,
+      isCurrent: song.uid == _player.current?.uid,
+      isPlaying: _player.isPlaying,
+      lowPerformance: lowPerformance,
+      entranceDelay: _isEntering && !lowPerformance && index < _entranceRows
+          ? _entranceStep * index
+          : null,
+      onPlay: () => _player.playSong(song),
+      onContextMenu: (position) => _showMenu(song, position),
+      onLongPress: isMobile ? () => _showMenu(song, Offset.zero) : null,
+    );
+  }
+
+  void _showMenu(Song song, Offset position) {
+    final selected = _selection.pick([..._queued, ..._songs]);
+    final isMulti = selected.length > 1 && _selection.contains(song);
+    final targets = isMulti ? selected : [song];
+    final specs = songMenuSpecs(
+      songCount: targets.length,
+      inQueue: _player.queue.isQueued(song),
+      playlist: Playlists.active,
+      advanced: Settings.get(SettingKeys.showAdvancedSettings),
+      canOpenFileManager: _services.platform.canOpenFileManager,
+    );
+    final actions = SongActions(context: context, selection: _selection);
+    _menuKey.currentState?.show(
+      globalPosition: position,
+      title: isMulti ? "${targets.length} songs" : song.displayName,
+      specs: specs,
+      onSelected: (action) => actions.run(action, targets),
+    );
+  }
+
+  //#endregion
+
+  ImageProvider? _backdrop() {
+    final file = Playlists.active?.background;
+    final library = SongLibrary.storage?.libraryPath;
+    final isAbsolute =
+        file != null &&
+        (file.startsWith("/") || RegExp(r"^[A-Za-z]:[\\/]").hasMatch(file));
+    if (file == null || file.isEmpty || isAbsolute || library == null) {
+      return null;
+    }
+    try {
+      if (_backdropFolderPath != library) {
+        _backdropFolder = _services.platform.openFolder(
+          library,
+          readOnly: true,
+        );
+        _backdropFolderPath = library;
+      }
+    } on ToxenException {
+      return null;
+    }
+    return FolderFileImage(_backdropFolder!, ".playlistBackgrounds/$file");
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // TODO(builder): P13 Song panel.
-    return const SizedBox.shrink();
+    final lowPerformance = Settings.get(SettingKeys.lowPerformanceMode);
+    final curved = Settings.get(SettingKeys.songWheelEffect) && !lowPerformance;
+    final intensity = Settings.get(SettingKeys.songWheelIntensity);
+    final playlist = Playlists.active;
+    return SongContextMenuHost(
+      key: _menuKey,
+      child: CustomScrollView(
+        controller: _scroll,
+        slivers: [
+          SongPanelHeader(
+            title: playlist?.name ?? "All Tracks",
+            backdrop: _backdrop(),
+            animate: !lowPerformance,
+            searchController: _searchController,
+            searchFocus: _searchFocus,
+            onApplySearch: _applySearch,
+            sort: SongLibrary.sortOrder,
+            onSort: (sort) => unawaited(SongLibrary.sortBy(sort)),
+            onChangePlaylist: () => _services.shell.openSection("playlist"),
+            onReload: _reload,
+            onShowPlaying: _showPlayingSong,
+            isReloading: _isReloading,
+          ),
+          SongQueuePanel(
+            songs: _queued,
+            itemBuilder: (context, index) =>
+                _row(_queued, _queueHovered, index, lowPerformance),
+            scroll: _scroll,
+            curved: curved,
+            intensity: intensity,
+            onClear: _player.queue.clear,
+            onCreatePlaylist: () => showQueuePlaylistDialog(context, _queued),
+          ),
+          SliverPadding(
+            key: _listKey,
+            padding: const EdgeInsets.fromLTRB(32, 12, 32, 12),
+            sliver: _songs.isEmpty
+                ? SliverToBoxAdapter(child: _EmptyMessage(text: _emptyText()))
+                : CurvedTrackList(
+                    itemCount: _songs.length,
+                    itemBuilder: (context, index) =>
+                        _row(_songs, _listHovered, index, lowPerformance),
+                    scroll: _scroll,
+                    enabled: curved,
+                    intensity: intensity,
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _emptyText() {
+    if (SongSearchState.applied.value.trim().isNotEmpty) {
+      return "No songs match your search.";
+    }
+    if (_queued.isNotEmpty) return "Every song is in the queue.";
+    if (Playlists.active != null) return "This playlist has no songs yet.";
+    return "No songs yet. Add some in the Import section.";
+  }
+}
+
+class _EmptyMessage extends StatelessWidget {
+  const _EmptyMessage({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: context.toxenColors.textMuted, fontSize: 14),
+      ),
+    );
   }
 }

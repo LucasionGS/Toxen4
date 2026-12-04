@@ -234,6 +234,7 @@ class Song {
       SongSort.artist => (a.artist, b.artist),
       SongSort.title => (a.title, b.title),
       SongSort.album => (a.album, b.album),
+      SongSort.dateAdded => (a.title, b.title),
     };
     final byField = _compareOptional(fieldA, fieldB);
     if (byField != 0) return byField;
@@ -241,6 +242,25 @@ class Song {
     if (byTitle != 0) return byTitle;
     final byArtist = _compareOptional(a.artist, b.artist);
     return byArtist != 0 ? byArtist : a.uid.compareTo(b.uid);
+  }
+
+  /// Compares two songs for [SongSort.dateAdded] (`P-04`): the song added
+  /// last comes first, songs whose date [dateOf] doesn't know come last, and
+  /// equal dates fall back to [compare] by title.
+  static int compareByDateAdded(
+    Song a,
+    Song b,
+    DateTime? Function(Song song) dateOf,
+  ) {
+    final dateA = dateOf(a);
+    final dateB = dateOf(b);
+    if (dateA != null && dateB != null) {
+      final byDate = dateB.compareTo(dateA);
+      if (byDate != 0) return byDate;
+    } else if (dateA != null || dateB != null) {
+      return dateA != null ? -1 : 1;
+    }
+    return compare(a, b, SongSort.title);
   }
 
   // Missing and empty values sort after present ones
@@ -255,11 +275,20 @@ class Song {
 /// Orders of the song list.
 enum SongSort {
   /// By artist, then title. The default (`LIB-10`).
-  artist,
+  artist("Artist"),
 
   /// By title.
-  title,
+  title("Title"),
 
   /// By album, then title.
-  album,
+  album("Album"),
+
+  /// Newest first, by when the song's files were added to the library
+  /// (`P-04`). Toxen3 doesn't store a date, so it is read from the files.
+  dateAdded("Date added");
+
+  const SongSort(this.label);
+
+  /// Name shown in the sort menu.
+  final String label;
 }
