@@ -1,47 +1,66 @@
-// Renders the Phase 2 visualizer comparison frames and benchmarks each style.
+// Benchmarks visualizer cases from `tool/fixtures/visualizer_cases.json`
+// live, at the window's size.
 //
 // Build:  flutter build linux -t tool/visualizer_bench/visualizer_bench.dart
-// Run from the repository root, under Xvfb:
-//   DISPLAY=:93 GDK_BACKEND=x11 build/linux/x64/release/bundle/toxen \
-//     [--out docs/parity-screens/phase2] [--seconds 10] [--frames-only] \
-//     [--renderer "llvmpipe"]
+// Run from the repository root, under Xvfb with a 1920x1080 screen and the
+// scratch home:
+//   xvfb-run -a -s "-screen 0 1920x1080x24" build/linux/x64/release/bundle/toxen \
+//     [--cases bottom-plain,none-star-rush] [--seconds 10] [--renderer "llvmpipe"]
 //
-// Prints one JSON summary line and exits. The comparison frames are rendered
-// offscreen at exactly 1920x1080. Benchmarks run in the app window, which
-// opens at 1280x720: resize it once it appears, for each window id of
+// Prints one JSON summary line and exits. The app window opens at 1280x720:
+// resize it once it appears, for each window id of
 // `xdotool search --pid <pid>`, with `xdotool windowsize <id> 1920 1080`.
-// The bench waits up to 15 s for that, and the summary's `viewPx` records the
-// size it actually ran at.
+// The bench waits up to 15 s for that, and the summary's `viewPx` records
+// the size it actually ran at.
+//
+// The comparison frames that Phase 2 rendered here are made by
+// `tool/visualizer_frames/` now.
 import "dart:async";
 import "dart:convert";
 import "dart:io";
 import "dart:math" as math;
+import "dart:typed_data";
 import "dart:ui" as ui;
 
-import "package:flutter/foundation.dart";
 import "package:flutter/scheduler.dart";
 import "package:flutter/widgets.dart";
 import "package:toxen/visualizers/visualizer_input.dart";
 import "package:toxen/visualizers/visualizer_layer.dart";
-import "package:toxen/visualizers/visualizer_view.dart";
+
+import "../visualizer_frames/visualizer_case.dart";
 
 const _width = 1920;
 const _height = 1080;
-const _styles = ["bottom", "circle", "waveform"];
+
+/// The cases benchmarked when `--cases` isn't given. A newly ported style
+/// adds its case ids here.
+const _benchCases = [
+  "none-plain",
+  "bottom-plain",
+  "bottom-rainbow-glow",
+  "circle-plain",
+  "circle-rainbow-glow",
+  "waveform-plain",
+  "waveform-rainbow-glow",
+  "none-star-rush",
+  "none-star-rush-intense",
+  "none-rainfall",
+  "none-rainfall-heavy",
+  "none-rainfall-image",
+];
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
-  final options = _BenchOptions.parse(args);
   try {
-    final fixture = await _loadFixture(options.fixture);
-    final written = await _renderComparisonFrames(fixture, options.outDir);
+    final options = _BenchOptions.parse(args);
+    final file = await VisualizerCaseFile.load();
+    final cases = file.select(options.cases ?? _benchCases);
+    final spectrum = await file.loadSpectrum();
+    final images = await file.loadImages(cases);
     final summary = <String, Object?>{
       "renderer": options.renderer,
-      "frames": written,
+      ...await _runBenchmarks(cases, spectrum, images, options.seconds),
     };
-    if (!options.framesOnly) {
-      summary.addAll(await _runBenchmarks(fixture, options.seconds));
-    }
     stdout.writeln(jsonEncode(summary));
     await stdout.flush();
     exit(0);
@@ -54,18 +73,14 @@ Future<void> main(List<String> args) async {
 
 final class _BenchOptions {
   _BenchOptions({
-    required this.outDir,
-    required this.fixture,
+    required this.cases,
     required this.seconds,
-    required this.framesOnly,
     required this.renderer,
   });
 
   factory _BenchOptions.parse(List<String> args) {
-    var outDir = "docs/parity-screens/phase2";
-    var fixture = "tool/fixtures/fixed_spectrum.json";
+    List<String>? cases;
     var seconds = 10.0;
-    var framesOnly = false;
     var renderer = "unknown";
     for (var i = 0; i < args.length; i++) {
       final arg = args[i];
@@ -77,145 +92,61 @@ final class _BenchOptions {
       }
 
       switch (arg) {
-        case "--out":
-          outDir = next();
-        case "--fixture":
-          fixture = next();
+        case "--cases":
+          cases = [
+            for (final name in next().split(","))
+              if (name.trim().isNotEmpty) name.trim(),
+          ];
         case "--seconds":
           seconds = double.parse(next());
-        case "--frames-only":
-          framesOnly = true;
         case "--renderer":
           renderer = next();
         default:
           throw ArgumentError(
-            "Unknown argument $arg. Use --out, --fixture, --seconds, "
-            "--renderer or --frames-only.",
+            "Unknown argument $arg. Use --cases, --seconds or --renderer.",
           );
       }
     }
-    return _BenchOptions(
-      outDir: outDir,
-      fixture: fixture,
-      seconds: seconds,
-      framesOnly: framesOnly,
-      renderer: renderer,
-    );
+    return _BenchOptions(cases: cases, seconds: seconds, renderer: renderer);
   }
 
-  final String outDir;
-  final String fixture;
+  /// Case ids or styles to run, or null for [_benchCases].
+  final List<String>? cases;
+
   final double seconds;
-  final bool framesOnly;
 
   /// Label of the GPU or software rasteriser, recorded in the summary.
   final String renderer;
 }
 
-Future<Uint8List> _loadFixture(String path) async {
-  final json = jsonDecode(await File(path).readAsString());
-  if (json is! Map<String, Object?> || json["spectrum"] is! List<Object?>) {
-    throw FormatException("$path has no `spectrum` array.");
-  }
-  final values = (json["spectrum"]! as List<Object?>).cast<num>();
-  return Uint8List.fromList([for (final value in values) value.toInt()]);
-}
-
-//#region Comparison frames
-
-/// The fixed-frame variants: settings applied on top of the shared ones.
-final Map<String, VisualizerSettings Function(VisualizerSettings)> _variants = {
-  "plain": (base) => base,
-  "rainbow-glow": (base) => base.copyWith(isRainbow: true, isGlow: true),
-  "vol50-toxen3": (base) => base.copyWith(volume: 0.5),
-  "vol50-compensated": (base) => base.copyWith(
-    volume: 0.5,
-    barHeightMode: BarHeightMode.volumeCompensated,
-  ),
-};
-
-Future<List<String>> _renderComparisonFrames(
-  Uint8List spectrum,
-  String outDir,
-) async {
-  await Directory(outDir).create(recursive: true);
-  final layer = VisualizerLayer();
-  final written = <String>[];
-  for (final style in _styles) {
-    for (final MapEntry(key: variant, value: apply) in _variants.entries) {
-      final settings = apply(
-        VisualizerSettings(
-          styleId: style,
-          color: const Color(0xFFFFFFFF),
-          intensity: 1,
-          fftSize: 1024,
-          volume: 1,
-          options: const {"y": 50},
-        ),
-      );
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
-      const size = Size(_width + 0.0, _height + 0.0);
-      canvas.drawRect(
-        Offset.zero & size,
-        Paint()..color = const Color(0xFF000000),
-      );
-      layer.renderSpectrum(
-        canvas,
-        size,
-        spectrum,
-        settings,
-        timeMs: 10000,
-        songTime: const Duration(milliseconds: 12500),
-      );
-      final picture = recorder.endRecording();
-      final image = await picture.toImage(_width, _height);
-      picture.dispose();
-      final png = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      if (png == null) throw StateError("Could not encode $style $variant.");
-      final path = "$outDir/toxen4-$style-$variant.png";
-      await File(path).writeAsBytes(png.buffer.asUint8List());
-      written.add(path);
-    }
-  }
-  return written;
-}
-
-//#endregion
-
-//#region Benchmark
-
 Future<Map<String, Object?>> _runBenchmarks(
+  List<VisualizerCase> cases,
   Uint8List fixture,
+  CaseImages images,
   double seconds,
 ) async {
   final view = WidgetsBinding.instance.platformDispatcher.views.first;
-  final input = _AnimatedInput(fixture);
-  final settings = ValueNotifier(const VisualizerSettings(styleId: "bottom"));
-  runApp(_BenchApp(input: input, settings: settings));
+  final scene = _BenchScene(_AnimatedInput(fixture));
+  runApp(_BenchApp(scene: scene));
   await _waitForSize(view);
 
   final results = <String, Object?>{};
-  for (final style in _styles) {
-    final perVariant = <String, Object?>{};
-    for (final variant in const ["plain", "rainbow-glow"]) {
-      final rainbowGlow = variant == "rainbow-glow";
-      settings.value = VisualizerSettings(
-        styleId: style,
-        isRainbow: rainbowGlow,
-        isGlow: rainbowGlow,
-        options: const {"y": 50},
-      );
-      perVariant[variant] = await _measure(seconds);
-    }
-    results[style] = perVariant;
+  for (final entry in cases) {
+    scene.show(entry, images);
+    final timings = await _measure(seconds);
+    results[entry.id] = {
+      ...timings,
+      if (scene.layer.starRushCount > 0)
+        "starRushParticles": scene.layer.starRushCount,
+      if (scene.layer.rainfallCount > 0)
+        "rainfallDrops": scene.layer.rainfallCount,
+    };
   }
   final size = view.physicalSize;
   return {
     "viewPx": [size.width.round(), size.height.round()],
     "seconds": seconds,
-    "styles": results,
+    "cases": results,
   };
 }
 
@@ -228,7 +159,8 @@ Future<void> _waitForSize(ui.FlutterView view) async {
   }
 }
 
-/// Collects frame timings for [seconds] after a one-second warm-up.
+/// Collects frame timings for [seconds] after a one-second warm-up, which
+/// also lets particle cases fill the screen.
 Future<Map<String, Object?>> _measure(double seconds) async {
   await Future<void>.delayed(const Duration(seconds: 1));
   final build = <double>[];
@@ -287,11 +219,53 @@ final class _AnimatedInput implements VisualizerInput {
   bool get isPaused => false;
 }
 
-class _BenchApp extends StatelessWidget {
-  const _BenchApp({required this.input, required this.settings});
+/// The case being benchmarked, repainting on every tick.
+final class _BenchScene extends ChangeNotifier {
+  _BenchScene(this.input);
 
   final VisualizerInput input;
-  final ValueListenable<VisualizerSettings> settings;
+  final VisualizerLayerExtras extras = VisualizerLayerExtras();
+  VisualizerLayer layer = VisualizerLayer();
+  VisualizerSettings settings = const VisualizerSettings();
+  double timeMs = 0;
+
+  /// Switches to [entry] with fresh particles.
+  void show(VisualizerCase entry, CaseImages images) {
+    layer = VisualizerLayer();
+    settings = entry.settings;
+    entry.applyExtras(extras, images, spectrumLevel: 0);
+  }
+
+  void tick(Duration elapsed) {
+    timeMs = elapsed.inMicroseconds / Duration.microsecondsPerMillisecond;
+    notifyListeners();
+  }
+}
+
+class _BenchApp extends StatefulWidget {
+  const _BenchApp({required this.scene});
+
+  final _BenchScene scene;
+
+  @override
+  State<_BenchApp> createState() => _BenchAppState();
+}
+
+class _BenchAppState extends State<_BenchApp>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(widget.scene.tick)..start();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -299,14 +273,34 @@ class _BenchApp extends StatelessWidget {
       textDirection: TextDirection.ltr,
       child: ColoredBox(
         color: const Color(0xFF000000),
-        child: ValueListenableBuilder(
-          valueListenable: settings,
-          builder: (context, settings, _) =>
-              VisualizerView(input: input, settings: settings),
+        child: RepaintBoundary(
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: _BenchPainter(widget.scene),
+          ),
         ),
       ),
     );
   }
 }
 
-//#endregion
+class _BenchPainter extends CustomPainter {
+  _BenchPainter(this.scene) : super(repaint: scene);
+
+  final _BenchScene scene;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    scene.layer.render(
+      canvas,
+      size,
+      scene.input,
+      scene.settings,
+      timeMs: scene.timeMs,
+      extras: scene.extras,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BenchPainter oldDelegate) => false;
+}

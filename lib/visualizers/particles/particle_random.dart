@@ -16,15 +16,26 @@ final class Mulberry32 {
   /// Creates a generator seeded with [seed] (a 32-bit unsigned integer).
   Mulberry32(int seed) : _state = seed & 0xFFFFFFFF;
 
-  // ignore: prefer_final_fields
   int _state;
+
+  static const _mask = 0xFFFFFFFF;
 
   /// The next number in `[0, 1)`.
   double next() {
-    // TODO(builder): P3 Visualizer core. Port mulberry32 with explicit
-    // 32-bit wrap-around (Math.imul semantics), matching the harness's
-    // JavaScript, and check both print the same first 10 numbers.
-    throw UnimplementedError("Mulberry32 isn't ported yet (seed $_state).");
+    _state = (_state + 0x6D2B79F5) & _mask;
+    var t = _state;
+    t = _imul(t ^ (t >>> 15), t | 1);
+    t = (t ^ (t + _imul(t ^ (t >>> 7), t | 61))) & _mask;
+    return ((t ^ (t >>> 14)) & _mask) / 4294967296;
+  }
+
+  /// JavaScript's `Math.imul` on unsigned 32-bit values. The 16-bit split
+  /// keeps every intermediate product below 2^53, so it is exact on the web
+  /// too, where integers are doubles.
+  static int _imul(int a, int b) {
+    final low = (a & 0xFFFF) * b;
+    final high = ((a >>> 16) * b) & 0xFFFF;
+    return (low + (high << 16)) & _mask;
   }
 
   /// [next] as a [ParticleRandom].

@@ -52,3 +52,7 @@ app.*.map.json
 
 # Claude Code worktrees and local state
 .claude/
+
+# Visualizer parity halves; only the joined side-by-side images are committed
+docs/parity-screens/phase4/visualizers/*-toxen3.png
+docs/parity-screens/phase4/visualizers/*-toxen4.png

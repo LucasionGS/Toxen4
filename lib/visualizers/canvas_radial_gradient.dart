@@ -1,7 +1,8 @@
 import "dart:ui";
 
 /// A radial gradient as HTML canvas's `createRadialGradient` makes it, for
-/// [Canvas2D.fillPath] only (Star Rush sprites, Waveform Circle).
+/// paths only: [Canvas2D.fillRadialGradient] and
+/// [Canvas2D.strokeRadialGradient] (Waveform Circle).
 ///
 /// Unlike `CanvasGradient` it is never sampled per vertex, so `fillRect`
 /// ignores it.
@@ -37,10 +38,26 @@ final class CanvasRadialGradient {
 
   Shader? _shader;
 
+  /// Whether both circles are the same, which paints nothing in HTML canvas.
+  bool get isDegenerate => c0 == c1 && r0 == r1;
+
   /// The gradient as a Flutter shader, made on first use.
+  ///
+  /// HTML canvas interpolates between the start and end circles, which is
+  /// Flutter's two-point conical gradient (`focal` and `focalRadius` are the
+  /// start circle). Positions inside the start circle take the first colour
+  /// and positions outside the end circle the last, as `TileMode.clamp` does.
   Shader get shader {
-    // TODO(builder): P3 Visualizer core. Map to `Gradient.radial` with
-    // `focal`/`focalRadius` for two-circle gradients, matching canvas.
-    return _shader ??= Gradient.radial(c1, r1, colors, stops);
+    final isPlainRadial = r0 == 0 && c0 == c1;
+    return _shader ??= Gradient.radial(
+      c1,
+      r1,
+      colors,
+      stops,
+      TileMode.clamp,
+      null,
+      isPlainRadial ? null : c0,
+      r0,
+    );
   }
 }

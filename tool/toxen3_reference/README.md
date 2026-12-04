@@ -31,9 +31,11 @@ The analyser has to be read through the settling time as well, because it only s
 
 ## `render_styles.ts`
 
-Draws Toxen3's `bottom`, `circle` and `waveform` styles on a 1920x1080 canvas over opaque black, from the frame in `tool/fixtures/fixed_spectrum.json` (256 bins, time 10000, song time 12.5, white, opacity 0.7, no particles, logo or title cutout), as `plain` and `rainbow-glow` variants. Output goes to `docs/parity-screens/phase2/toxen3-<style>-<variant>.png`.
+Draws the cases of `tool/fixtures/visualizer_cases.json` on a 1920x1080 canvas, from the frame in `tool/fixtures/fixed_spectrum.json` (256 bins). Output goes to `docs/parity-screens/phase4/visualizers/<id>-toxen3.png`; `--cases` limits the run to the listed styles or case ids, and `--out` changes the folder. `tool/visualizer_frames/README.md` explains the case fields and renders the Toxen4 side.
 
-With `--volume V` it renders `power = 1 / V` instead and compares the result with the plain render pixel by pixel. Toxen3 computes bar heights as `x ^ power ^ power`, where `^` is XOR rather than a power, so the picture must not change. The script exits with an error if any pixel differs.
+Each case gets a fresh canvas and a fresh `VisualizerLayer`. The logo is Toxen3's own `src/icons/toxen.png`, and images named by a case are loaded from `tool/fixtures/`, both as `<img>` elements as Toxen3's `VisualizerImages` hands them over. Style `none` is sent as no style at all, as Toxen3's `Visualizer.tsx` does (an unknown id would fall back to Progress Bar). Particle cases replace `Math.random` with `mulberry32(seed)` (the harness defines it; `lib/visualizers/particles/particle_random.dart` ports it bit for bit) and draw their warm-up frames on the same canvas before the kept one. The `plain` and `rainbow-glow` cases of `bottom`, `circle` and `waveform` are pixel-identical to the Phase 2 renders in `docs/parity-screens/phase2/`.
+
+With `--volume V` it renders the Phase 2 styles with `power = 1 / V` instead, into `docs/parity-screens/phase2/`, and compares the result with the plain render pixel by pixel. Toxen3 computes bar heights as `x ^ power ^ power`, where `^` is XOR rather than a power, so the picture must not change. The script exits with an error if any pixel differs.
 
 The harness (`harness/harness.ts`) imports `layer.ts` from the Toxen3 checkout (`TOXEN3`, default `../Toxen3` next to this repository) through an esbuild alias and bundles the lot into one script, so Toxen3 is only read. The files bundled are the ones `layer.ts` imports: `frame.ts`, `registry.ts`, `types.ts`, `scratch.ts`, `logo.ts`, the style files and `particles/`. The harness is not type-checked on its own, since `toxen3-layer` only exists inside that bundle.
 

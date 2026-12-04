@@ -487,6 +487,25 @@ final class Affine2D {
     this.f = f;
   }
 
+  /// Copies [other] into this transform.
+  void copyFrom(Affine2D other) =>
+      set(other.a, other.b, other.c, other.d, other.e, other.f);
+
+  /// Moves the origin by ([dx], [dy]) in the current transform, as
+  /// `ctx.translate`.
+  void translate(double dx, double dy) {
+    e += a * dx + c * dy;
+    f += b * dx + d * dy;
+  }
+
+  /// Scales by ([sx], [sy]) after the current transform, as `ctx.scale`.
+  void scale(double sx, double sy) {
+    a *= sx;
+    b *= sx;
+    c *= sy;
+    d *= sy;
+  }
+
   /// Rotates by [radians] after the current transform, as `ctx.rotate`.
   void rotate(double radians) {
     final cos = math.cos(radians);
