@@ -9,6 +9,8 @@
 // build/playback_check/, and it refuses any other folder. The five library
 // songs are 8 second tones at different pitches, so the spectrum tells which
 // one is audible; the fifth is a WebM, which plays through the ffmpeg route.
+// The last check turns Tone 1's `tone.mp3` into a WebM, as yt-dlp downloads
+// saved under the wrong extension are, which falls back to the ffmpeg route.
 import "dart:async";
 import "dart:convert";
 import "dart:io";
@@ -134,6 +136,7 @@ Future<void> _run() async {
   await _checkSeekCost(media);
   await _checkEffects(media);
   await _checkRateVolumeAndRawMode();
+  await _checkMislabelledMedia(library, tools);
 
   final unexpected = errors
       .where((error) => !error.contains("No more songs"))
@@ -307,6 +310,45 @@ Future<void> _stopPlayer() async {
 //#endregion
 
 //#region Checks
+
+Future<void> _checkMislabelledMedia(
+  String library,
+  ProcessMediaTools tools,
+) async {
+  // Tone 1 mustn't be the loaded song, or playSong keeps its track
+  await _player.playSong(_song(2));
+  final mp3 = p.join(library, "tone-1", "tone.mp3");
+  final webm = p.join(_root, "tone-1.webm");
+  await _ffmpegRun([
+    "-f",
+    "lavfi",
+    "-i",
+    _sine(_songHz[0], _songSeconds),
+    "-ac",
+    "2",
+    "-c:a",
+    "libopus",
+    "-f",
+    "webm",
+    webm,
+  ]);
+  await File(webm).rename(mp3);
+  final errors = <String>[];
+  final subscription = _player.events.error.listen(errors.add);
+  await _player.playSong(_song(1));
+  final heard = _audibleTone(
+    await _readSpectrumFor(const Duration(milliseconds: 400)),
+  );
+  await subscription.cancel();
+  final transcoded = Directory(tools.tempFolder).listSync().length;
+  _report(
+    "WebM saved as .mp3 plays through ffmpeg",
+    _player.isPlaying && heard == 1 && transcoded == 1 && errors.isEmpty,
+    "playing ${_player.isPlaying}, heard Tone $heard, $transcoded transcoded "
+        "file, errors: ${errors.isEmpty ? "none" : errors.join(" | ")}",
+  );
+  await _stopPlayer();
+}
 
 Future<void> _checkNextAndWrap() async {
   await _player.playSong(_song(1));

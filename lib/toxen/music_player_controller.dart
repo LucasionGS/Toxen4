@@ -209,29 +209,18 @@ class MusicPlayerController extends ChangeNotifier {
       return null;
     }
 
+    final route = MediaPlaybackRoute.of(media, canTranscode: true);
     TranscodedMedia? transcode;
     AudioSource? source;
     try {
-      switch (MediaPlaybackRoute.of(media, canTranscode: true)) {
+      switch (route) {
         case MediaPlaybackRoute.native:
           source = await storage.audioSource(song, media);
         case MediaPlaybackRoute.transcode:
           final path = storage.fileLocation(song, media);
           if (path == null) break;
-          _setTranscodeProgress(0, isStale);
-          try {
-            transcode = await mediaTools.transcodeForPlayback(
-              path,
-              onProgress: (fraction) =>
-                  _setTranscodeProgress(fraction, isStale),
-            );
-          } finally {
-            if (!isStale()) _setTranscodeProgress(null, isStale);
-          }
-          if (isStale()) {
-            await mediaTools.release(transcode);
-            return null;
-          }
+          transcode = await _transcodeFile(path, isStale);
+          if (transcode == null) return null;
           source = AudioSource.file(transcode.path);
         case MediaPlaybackRoute.unsupported:
           _error(
@@ -261,9 +250,61 @@ class MusicPlayerController extends ChangeNotifier {
       return (track, transcode);
     } on AudioEngineException catch (error) {
       if (transcode != null) await mediaTools.release(transcode);
-      if (!isStale()) _error(error.message);
+      if (isStale()) return null;
+      // A file whose extension doesn't match its contents (yt-dlp WebM saved
+      // as `audio.mp3`) fails natively; Toxen3's browser sniffed the format.
+      final path = storage.fileLocation(song, media);
+      if (route != MediaPlaybackRoute.native ||
+          path == null ||
+          !mediaTools.canTranscode) {
+        _error(error.message);
+        return null;
+      }
+      return _loadTranscoded(path, isStale, error);
+    }
+  }
+
+  /// Transcodes [path] and loads the result, after a native load failed with
+  /// [nativeError]. Reports [nativeError] when the transcode fails too.
+  Future<(AudioTrack, TranscodedMedia?)?> _loadTranscoded(
+    String path,
+    bool Function() isStale,
+    AudioEngineException nativeError,
+  ) async {
+    TranscodedMedia? transcode;
+    try {
+      transcode = await _transcodeFile(path, isStale);
+      if (transcode == null) return null;
+      final track = await engine.load(AudioSource.file(transcode.path));
+      return (track, transcode);
+    } on ToxenException {
+      if (transcode != null) await mediaTools.release(transcode);
+      if (!isStale()) _error(nativeError.message);
       return null;
     }
+  }
+
+  /// Transcodes [path] for playback, reporting progress. Returns `null`, with
+  /// the transcode released, when [isStale] turned true meanwhile.
+  Future<TranscodedMedia?> _transcodeFile(
+    String path,
+    bool Function() isStale,
+  ) async {
+    _setTranscodeProgress(0, isStale);
+    final TranscodedMedia transcode;
+    try {
+      transcode = await mediaTools.transcodeForPlayback(
+        path,
+        onProgress: (fraction) => _setTranscodeProgress(fraction, isStale),
+      );
+    } finally {
+      if (!isStale()) _setTranscodeProgress(null, isStale);
+    }
+    if (isStale()) {
+      await mediaTools.release(transcode);
+      return null;
+    }
+    return transcode;
   }
 
   /// Makes [song] current and starts [track], crossfading when a song is
