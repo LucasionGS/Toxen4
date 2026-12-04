@@ -1,0 +1,74 @@
+// Contract of the Phase 4 side-by-side screenshots (PLAN §4.3).
+//
+// Toxen3 side: `tool/toxen3_reference/capture_screens.ts` drives Toxen3's
+// web build to each id in `tool/fixtures/parity_screens.json` and writes
+// `docs/parity-screens/phase4/<id>-toxen3.png`.
+// Toxen4 side: `tool/parity_screens/parity_screens.dart` (a Linux target)
+// renders `ToxenRoot` with a silent engine, a fixed spectrum and the fixture
+// library, runs each id's [ParitySetUp] and writes `<id>-toxen4.png`.
+// `side_by_side.sh` joins each pair into `<id>.png`.
+//
+// Extension point: a screen is one entry in the JSON and one entry in the
+// owning parcel's `screens/<area>_screens.dart` map.
+import "package:flutter/widgets.dart";
+import "package:toxen/components/shell/toxen_scope.dart";
+
+/// Puts the app into the state of one screen.
+typedef ParitySetUp = Future<void> Function(ParityContext context);
+
+/// What a [ParitySetUp] can drive. Setups change state through controllers
+/// and `Settings`, never through simulated taps, so every run is the same.
+abstract interface class ParityContext {
+  /// The app's services (silent engine, fixture library).
+  ToxenServices get services;
+
+  /// A context below the navigator, for modals and menus.
+  BuildContext get context;
+
+  /// Changes a setting for this screen only; restored before the next one.
+  void setSetting(String key, Object? value);
+
+  /// Plays the fixture song [uid] at [position] (silent, paused visualizer
+  /// clock frozen at the same time as the Toxen3 side).
+  Future<void> playFixture(String uid, {Duration position});
+
+  /// Lets animations finish: pumps frames until idle, at most [timeout].
+  Future<void> settle({Duration timeout});
+}
+
+/// One entry of `tool/fixtures/parity_screens.json`.
+final class ParityScreenSpec {
+  /// Creates a spec.
+  const ParityScreenSpec({
+    required this.id,
+    required this.title,
+    required this.design,
+    required this.size,
+    this.mobile = false,
+  });
+
+  /// Reads one JSON entry.
+  factory ParityScreenSpec.fromJson(Map<String, dynamic> json) {
+    final size = json["size"] as List<dynamic>;
+    return ParityScreenSpec(
+      id: json["id"] as String,
+      title: json["title"] as String,
+      design: json["design"] as String,
+      size: Size((size[0] as num).toDouble(), (size[1] as num).toDouble()),
+      mobile: json["mobile"] as bool? ?? false,
+    );
+  }
+
+  /// File stem: `d-settings-general`.
+  final String id;
+  final String title;
+
+  /// Where `docs/toxen3-design.md` describes it: `§1.3 D`.
+  final String design;
+
+  /// Logical size of both captures, scale 1.
+  final Size size;
+
+  /// Whether Toxen4 renders the mobile layout (Toxen3: web under 768 px).
+  final bool mobile;
+}

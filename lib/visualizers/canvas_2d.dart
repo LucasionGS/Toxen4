@@ -3,6 +3,7 @@ import "dart:typed_data";
 import "dart:ui";
 
 import "canvas_gradient.dart";
+import "canvas_radial_gradient.dart";
 import "vertex_batch.dart";
 
 /// The slice of the HTML `CanvasRenderingContext2D` state machine that
@@ -71,6 +72,71 @@ final class Canvas2D {
 
   /// Dash pattern as `(on, off)` lengths in pixels, or null for solid lines.
   (double, double)? lineDash;
+
+  /// Radial gradient fill for [fillPath], or null. Takes precedence over
+  /// [fillGradient] and [fillColor] for paths; [fillRect] ignores it.
+  CanvasRadialGradient? fillRadialGradient;
+
+  /// Font for [fillText], as `ctx.font`.
+  CanvasFont font = const CanvasFont(size: 10, family: "sans-serif");
+
+  /// Horizontal anchor of [fillText], as `ctx.textAlign`.
+  CanvasTextAlign textAlign = CanvasTextAlign.start;
+
+  /// Vertical anchor of [fillText], as `ctx.textBaseline`.
+  CanvasTextBaseline textBaseline = CanvasTextBaseline.alphabetic;
+
+  //#endregion
+
+  //#region Phase 4 additions (Toxen3 styles beyond fillRect and paths)
+
+  /// Pushes the whole drawing state (colours, gradients, alpha, shadow, line
+  /// style, font, transform) and the canvas clip, as `ctx.save()`.
+  void save() {
+    // TODO(builder): P3 Visualizer core. Flush the batch first.
+    throw UnimplementedError();
+  }
+
+  /// Pops the state pushed by [save], as `ctx.restore()`.
+  void restore() {
+    // TODO(builder): P3 Visualizer core.
+    throw UnimplementedError();
+  }
+
+  /// Moves the transform's origin, as `ctx.translate`.
+  void translate(double dx, double dy) {
+    // TODO(builder): P3 Visualizer core. Add `translate` to Affine2D.
+    throw UnimplementedError();
+  }
+
+  /// Scales the transform, as `ctx.scale`.
+  void scale(double sx, double sy) {
+    // TODO(builder): P3 Visualizer core.
+    throw UnimplementedError();
+  }
+
+  /// Intersects the clip with [path] in the current transform, as
+  /// `ctx.clip()`. Undone by [restore].
+  void clipPath(Path path) {
+    // TODO(builder): P3 Visualizer core.
+    throw UnimplementedError();
+  }
+
+  /// Draws the [src] part of [image] into [dst] in the current transform at
+  /// [globalAlpha], with its shadow, as `ctx.drawImage(img, sx, sy, sw, sh,
+  /// dx, dy, dw, dh)`.
+  void drawImage(Image image, Rect src, Rect dst) {
+    // TODO(builder): P3 Visualizer core. Flush the batch first.
+    throw UnimplementedError();
+  }
+
+  /// Fills [text] at ([x], [y]) with [font], [textAlign] and [textBaseline],
+  /// as `ctx.fillText`.
+  void fillText(String text, double x, double y) {
+    // TODO(builder): P3 Visualizer core. Cache the laid-out paragraph per
+    // (text, font) between frames.
+    throw UnimplementedError();
+  }
 
   //#endregion
 
@@ -269,4 +335,54 @@ final class Canvas2D {
     final alpha = _alpha;
     return alpha == 1 ? color : color.withValues(alpha: color.a * alpha);
   }
+}
+
+/// A canvas font, as the parts of a CSS `font` string Toxen3 uses
+/// (`"bold 24px Arial"`).
+final class CanvasFont {
+  /// Creates a font of [size] pixels in [family].
+  const CanvasFont({
+    required this.size,
+    required this.family,
+    this.weight = FontWeight.normal,
+  });
+
+  /// Size in pixels.
+  final double size;
+
+  /// Font family, mapped to a bundled font where the system lacks it.
+  final String family;
+
+  /// Weight.
+  final FontWeight weight;
+}
+
+/// `ctx.textAlign` values.
+enum CanvasTextAlign {
+  /// The default: left in left-to-right text.
+  start,
+
+  /// Text starts at x.
+  left,
+
+  /// Text is centred on x.
+  center,
+
+  /// Text ends at x.
+  right,
+}
+
+/// `ctx.textBaseline` values.
+enum CanvasTextBaseline {
+  /// y is the alphabetic baseline (the default).
+  alphabetic,
+
+  /// y is the top of the em box.
+  top,
+
+  /// y is the middle of the em box.
+  middle,
+
+  /// y is the bottom of the em box.
+  bottom,
 }

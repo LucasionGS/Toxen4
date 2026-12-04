@@ -3,6 +3,7 @@ import "dart:ui";
 
 import "../visualizer_frame.dart";
 import "../visualizer_style.dart";
+import "../visualizer_style_option.dart";
 
 /// Bars radiating from the centre, slowly turning (Toxen3 `Singularity.ts`,
 /// id `circle`).
@@ -20,6 +21,9 @@ final class SingularityVisualizer implements VisualizerStyle {
 
   @override
   String get name => "Singularity";
+
+  @override
+  List<VisualizerStyleOption> get options => const [];
 
   @override
   void draw(VisualizerFrame frame) {

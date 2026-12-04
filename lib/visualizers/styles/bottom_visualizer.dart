@@ -2,6 +2,7 @@ import "dart:ui";
 
 import "../visualizer_frame.dart";
 import "../visualizer_style.dart";
+import "../visualizer_style_option.dart";
 
 /// Bars along the bottom edge, low frequencies on the right (Toxen3
 /// `Bottom.ts`).
@@ -14,6 +15,9 @@ final class BottomVisualizer implements VisualizerStyle {
 
   @override
   String get name => "Bottom";
+
+  @override
+  List<VisualizerStyleOption> get options => const [];
 
   @override
   void draw(VisualizerFrame frame) {

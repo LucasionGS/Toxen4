@@ -6,6 +6,7 @@ import "../canvas_gradient.dart";
 import "../css_color.dart";
 import "../visualizer_frame.dart";
 import "../visualizer_style.dart";
+import "../visualizer_style_option.dart";
 
 /// A smoothed wave across the width with a faint fill to its centre line
 /// and two dashed harmonics on each side (Toxen3 `Waveform.ts`).
@@ -35,6 +36,9 @@ final class WaveformVisualizer implements VisualizerStyle {
 
   @override
   String get name => "Waveform";
+
+  @override
+  List<VisualizerStyleOption> get options => const [CommonStyleOptions.y];
 
   @override
   void draw(VisualizerFrame frame) {

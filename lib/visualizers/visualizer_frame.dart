@@ -68,6 +68,55 @@ final class VisualizerFrame {
   /// Style options of the current style.
   Map<String, Object?> options = const {};
 
+  //#region Phase 4 frame fields (Toxen3 `types.ts` `VisualizerFrame`)
+
+  /// Left edge of the drawing area in the window, in logical pixels.
+  double vLeft = 0;
+
+  /// Top edge of the drawing area in the window, in logical pixels.
+  double vTop = 0;
+
+  /// Audio level of this frame (`spectrum_processing.dart`
+  /// `dynamicLight`), 0 when silent. Centred styles grow with it.
+  double dynLight = 0;
+
+  /// Whether background pulse is on (`VIS-13`): centred styles push their
+  /// centre outward with [dynLight].
+  bool pulseEnabled = false;
+
+  /// Top of the progress bar in drawing-area pixels, for the Progress Bar
+  /// style (`VIS-15`).
+  double progressBarTop = 0;
+
+  /// Left of the progress bar in drawing-area pixels.
+  double progressBarLeft = 0;
+
+  /// The Toxen logo, once loaded, for the "With Logo" styles. Null until
+  /// then; styles skip it.
+  Image? logo;
+
+  /// Resolves an image named by a `songImage` option (relative to the song
+  /// folder) to a decoded image, or null while it loads or when missing.
+  /// Set by the layer each frame.
+  Image? Function(String name)? imageResolver;
+
+  /// The decoded image for the `songImage` option value [name], or null.
+  Image? getImage(String name) => imageResolver?.call(name);
+
+  /// Runs [draw] with [Canvas2D.globalAlpha] set to [alpha], then restores
+  /// it (Toxen3 `useAlpha`).
+  void useAlpha(double alpha, void Function(Canvas2D ctx) draw) {
+    final old = ctx.globalAlpha;
+    ctx.globalAlpha = alpha;
+    try {
+      draw(ctx);
+    } finally {
+      ctx.globalAlpha = old;
+    }
+  }
+
+  //#endregion
+
   /// Lowest volume [BarHeightMode.volumeCompensated] divides by, one step
   /// of Toxen3's 0 to 100 volume slider, so muted playback stays finite.
   static const minCompensatedVolume = 0.01;

@@ -1,0 +1,62 @@
+import "package:flutter/foundation.dart";
+
+/// The app window on desktop (PLAN §2.3, `NAV-11`, `NAV-13`, `NAV-14`,
+/// `SET-11`-`13`): frameless chrome, fullscreen, mini-player.
+///
+/// `DesktopWindowController` (`window_manager`, P6) on Linux, Windows and
+/// macOS; [NoWindowController] elsewhere. Exposed as `ToxenPlatform.window`
+/// (added by P6). UI checks [isAvailable], never the platform name.
+abstract interface class WindowController implements Listenable {
+  /// Whether window control exists on this platform.
+  bool get isAvailable;
+
+  bool get isFullscreen;
+  bool get isMiniplayer;
+  bool get isMaximized;
+
+  /// Prepares the frameless window and restores the saved size when
+  /// `restoreWindowSize` is on. Called from `main.dart` before `runApp`.
+  Future<void> init();
+
+  Future<void> minimize();
+  Future<void> toggleMaximize();
+  Future<void> close();
+
+  /// Toggles fullscreen, leaving the mini-player first (`NAV-13`).
+  Future<void> toggleFullscreen();
+
+  /// Toggles the 300x168 always-on-top mini-player in the bottom-right
+  /// corner, restoring size, position and maximized state on exit
+  /// (`NAV-14`).
+  Future<void> toggleMiniplayer();
+
+  /// Starts a window drag from the app bar or the mini-player handle.
+  Future<void> startDragging();
+}
+
+/// [WindowController] for mobile and web: nothing is available.
+final class NoWindowController extends ChangeNotifier
+    implements WindowController {
+  @override
+  bool get isAvailable => false;
+  @override
+  bool get isFullscreen => false;
+  @override
+  bool get isMiniplayer => false;
+  @override
+  bool get isMaximized => false;
+  @override
+  Future<void> init() async {}
+  @override
+  Future<void> minimize() async {}
+  @override
+  Future<void> toggleMaximize() async {}
+  @override
+  Future<void> close() async {}
+  @override
+  Future<void> toggleFullscreen() async {}
+  @override
+  Future<void> toggleMiniplayer() async {}
+  @override
+  Future<void> startDragging() async {}
+}
