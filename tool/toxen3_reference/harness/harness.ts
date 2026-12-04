@@ -13,10 +13,6 @@ interface PixelDiff {
   maxChannelDifference: number;
 }
 
-const canvas = document.createElement("canvas");
-const context = canvas.getContext("2d", { willReadFrequently: true })!;
-document.body.append(canvas);
-
 const snapshots = new Map<string, ImageData>();
 
 /**
@@ -24,12 +20,18 @@ const snapshots = new Map<string, ImageData>();
  * The pixels are kept under `key` so `diff` can compare two renders.
  */
 function render(key: string, payload: Record<string, unknown> & { spectrum: number[]; width: number; height: number }): string {
+  // A plain context, as Toxen3's `Visualizer.tsx` and `VisualizerWorker.ts` create it. `willReadFrequently`, or
+  // readbacks piling up on one canvas, make Chromium draw in software, which loses most of Singularity's faint glow.
+  // A fresh canvas per render keeps the readbacks of earlier renders from demoting this one.
+  const canvas = document.createElement("canvas");
   canvas.width = payload.width;
   canvas.height = payload.height;
+  const context = canvas.getContext("2d")!;
   const frame = { ...payload, spectrum: Uint8Array.from(payload.spectrum) };
   new VisualizerLayer().render(context, frame as never, () => null);
+  const png = canvas.toDataURL("image/png");
   snapshots.set(key, context.getImageData(0, 0, canvas.width, canvas.height));
-  return canvas.toDataURL("image/png");
+  return png;
 }
 
 /**
