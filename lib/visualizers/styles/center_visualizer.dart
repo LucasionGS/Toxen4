@@ -1,3 +1,5 @@
+import "dart:ui";
+
 import "../visualizer_frame.dart";
 import "../visualizer_style.dart";
 import "../visualizer_style_option.dart";
@@ -20,7 +22,26 @@ final class CenterVisualizer implements VisualizerStyle {
 
   @override
   void draw(VisualizerFrame frame) {
-    // TODO(builder): P9 Bar styles. Port `Center.ts` through `frame.ctx`, as
-    // `bottom_visualizer.dart` does.
+    final ctx = frame.ctx;
+    final spectrum = frame.spectrum;
+    final len = frame.len;
+    final maxHeight = frame.getMaxHeight(0.25);
+    final unitW = frame.vWidth / len;
+    final unitH = maxHeight / VisualizerFrame.dataSize;
+    final centerY = frame.vHeight / 2;
+
+    final oldAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = frame.opacity;
+    for (var i = 0; i < len; i++) {
+      final halfHeight = spectrum[i] * unitH;
+      final barX = i * unitW;
+      final barY = centerY - halfHeight;
+      final barHeight = halfHeight * 2;
+
+      frame.setBarShadowBlur(barHeight);
+      frame.setRainbowIfEnabled(barX, barY, unitW, barHeight, i);
+      ctx.fillRect(Rect.fromLTWH(barX, barY, unitW, barHeight));
+    }
+    ctx.globalAlpha = oldAlpha;
   }
 }

@@ -1,10 +1,14 @@
+import "../logo.dart";
 import "../visualizer_frame.dart";
 import "../visualizer_style.dart";
 import "../visualizer_style_option.dart";
+import "mirrored_singularity_visualizer.dart";
 
 /// Mirrored Singularity plus the centre logo.
 ///
 /// Port of Toxen3 `MirroredSingularity.ts` (`VIS-24`), id `mirroredsingularitywithlogo`.
+/// The logo's size averages over the non-zero bins the bars drew, so it
+/// passes `size:` to `drawLogo` instead of using the default.
 final class MirroredSingularityWithLogoVisualizer implements VisualizerStyle {
   /// Creates the style.
   const MirroredSingularityWithLogoVisualizer();
@@ -20,7 +24,8 @@ final class MirroredSingularityWithLogoVisualizer implements VisualizerStyle {
 
   @override
   void draw(VisualizerFrame frame) {
-    // TODO(builder): P9 Bar styles. Port `MirroredSingularity.ts` through `frame.ctx`, as
-    // `bottom_visualizer.dart` does.
+    final size = drawMirroredSingularity(frame);
+    if (size == null) return;
+    drawLogo(frame, size: size);
   }
 }

@@ -1,3 +1,5 @@
+import "dart:ui";
+
 import "../visualizer_frame.dart";
 import "../visualizer_style.dart";
 import "../visualizer_style_option.dart";
@@ -20,7 +22,45 @@ final class TopAndBottomVisualizer implements VisualizerStyle {
 
   @override
   void draw(VisualizerFrame frame) {
-    // TODO(builder): P9 Bar styles. Port `TopAndBottom.ts` through `frame.ctx`, as
-    // `bottom_visualizer.dart` does.
+    final ctx = frame.ctx;
+    final spectrum = frame.spectrum;
+    final len = frame.len;
+    final vHeight = frame.vHeight;
+    final maxHeight = frame.getMaxHeight(0.30);
+    final unitW = frame.vWidth / len;
+    final unitH = maxHeight / VisualizerFrame.dataSize;
+
+    final oldAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = frame.opacity;
+    for (var i = 0; i < len; i++) {
+      final barHeight = spectrum[i] * unitH;
+      final barX = i * unitW;
+      final barY = vHeight - barHeight;
+
+      frame.setBarShadowBlur(barHeight);
+
+      // Top
+      frame.setRainbowIfEnabled(
+        barX,
+        0,
+        unitW,
+        barHeight,
+        i,
+        edges: RainbowEdges.top,
+      );
+      ctx.fillRect(Rect.fromLTWH(barX, 0, unitW, barHeight));
+
+      // Bottom
+      frame.setRainbowIfEnabled(
+        barX,
+        barY,
+        unitW,
+        barHeight,
+        i,
+        edges: RainbowEdges.bottom,
+      );
+      ctx.fillRect(Rect.fromLTWH(barX, barY, unitW, barHeight));
+    }
+    ctx.globalAlpha = oldAlpha;
   }
 }
