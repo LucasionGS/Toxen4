@@ -1,6 +1,7 @@
 import "package:material_ui/material_ui.dart";
 
 import "../../toxen/import/toxen3_importer.dart";
+import "../../toxen/toxen3_import_gate.dart";
 import "../../toxen/toxen_exception.dart";
 import "../notifications/notify.dart";
 
@@ -9,13 +10,17 @@ const _problemsShownPerKind = 3;
 
 /// Imports a Toxen3 installation: locates it, runs the dry run, shows the
 /// [ImportReport] (counts and problems by kind), and applies it when the
-/// user confirms.
+/// user confirms. Closing it never stops an import that is running.
 class Toxen3ImportPanel extends StatefulWidget {
   /// Creates the panel for [importer].
-  const Toxen3ImportPanel({super.key, required this.importer});
+  const Toxen3ImportPanel({super.key, required this.importer, this.onClose});
 
   /// Plans and applies the import.
   final Toxen3Importer importer;
+
+  /// Closes the panel, shown as a button when set. While the library is
+  /// held for the import (`Toxen3ImportGate`), the button skips the import.
+  final VoidCallback? onClose;
 
   @override
   State<Toxen3ImportPanel> createState() => _Toxen3ImportPanelState();
@@ -37,6 +42,7 @@ class _Toxen3ImportPanelState extends State<Toxen3ImportPanel> {
     await _run(() async {
       final folder = await widget.importer.locate();
       if (folder == null) {
+        if (!mounted) return;
         setState(() => _status = "No Toxen3 data folder was found.");
         return;
       }
@@ -54,8 +60,9 @@ class _Toxen3ImportPanelState extends State<Toxen3ImportPanel> {
   }
 
   Future<void> _readPlan(String folder) async {
-    setState(() => _status = "Reading $folder...");
+    if (mounted) setState(() => _status = "Reading $folder...");
     final plan = await widget.importer.dryRun(folder);
+    if (!mounted) return;
     setState(() {
       _plan = plan;
       _status = "Found $folder";
@@ -68,21 +75,24 @@ class _Toxen3ImportPanelState extends State<Toxen3ImportPanel> {
     await _run(() async {
       final result = await widget.importer.apply(
         plan,
-        onStep: (step) => setState(() => _status = "Importing: $step..."),
+        onStep: (step) {
+          if (mounted) setState(() => _status = "Importing: $step...");
+        },
       );
+      Notify.log("Toxen3 import finished.");
+      if (!mounted) return;
       setState(() {
         _result = result;
         _plan = null;
         _status = "Imported";
       });
-      Notify.log("Toxen3 import finished.");
     });
   }
 
   /// Runs [action] with the buttons disabled, showing a thrown
   /// [ToxenException] as an error.
   Future<void> _run(Future<void> Function() action) async {
-    setState(() => _isBusy = true);
+    if (mounted) setState(() => _isBusy = true);
     try {
       await action();
     } on ToxenException catch (error) {
@@ -96,6 +106,8 @@ class _Toxen3ImportPanelState extends State<Toxen3ImportPanel> {
   @override
   Widget build(BuildContext context) {
     final report = _result ?? _plan?.report;
+    final isHeld = Toxen3ImportGate.isHeld;
+    final onClose = widget.onClose;
     return SingleChildScrollView(
       padding: _panelPadding,
       child: Column(
@@ -106,6 +118,14 @@ class _Toxen3ImportPanelState extends State<Toxen3ImportPanel> {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
+          if (isHeld)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text(
+                "Toxen found Toxen3 on this computer. Your library is open "
+                "read-only, and nothing is written until you import or skip.",
+              ),
+            ),
           Text(_status),
           if (_isBusy) const LinearProgressIndicator(),
           const SizedBox(height: 8),
@@ -125,6 +145,11 @@ class _Toxen3ImportPanelState extends State<Toxen3ImportPanel> {
                 FilledButton(
                   onPressed: _isBusy ? null : _apply,
                   child: const Text("Import"),
+                ),
+              if (onClose != null)
+                TextButton(
+                  onPressed: onClose,
+                  child: Text(isHeld ? "Skip import" : "Close"),
                 ),
             ],
           ),

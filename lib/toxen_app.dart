@@ -71,6 +71,7 @@ class _ToxenAppState extends State<ToxenApp> {
           player: startup.player,
           platform: startup.platform,
           importer: startup.importer,
+          autoplay: startup.autoplay,
         ),
       ),
     );

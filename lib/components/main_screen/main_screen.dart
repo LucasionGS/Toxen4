@@ -8,6 +8,7 @@ import "../../toxen/music_player_controller.dart";
 import "../../toxen/platform/toxen_platform.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/song_library.dart";
+import "../../toxen/toxen3_import_gate.dart";
 import "../../toxen/toxen_exception.dart";
 import "../background/visualizer_background.dart";
 import "../effects_panel/effects_panel.dart";
@@ -30,12 +31,14 @@ const _noticeSongsShown = 3;
 /// checked.
 class MainScreen extends StatefulWidget {
   /// Creates the screen for [player], with [platform] for folder actions and
-  /// [importer] for the Toxen3 import panel.
+  /// [importer] for the Toxen3 import panel. With [autoplay], a random song
+  /// starts after the first frame.
   const MainScreen({
     super.key,
     required this.player,
     required this.platform,
     required this.importer,
+    this.autoplay = false,
   });
 
   /// The app's player.
@@ -44,8 +47,13 @@ class MainScreen extends StatefulWidget {
   /// Folder picking and capabilities.
   final ToxenPlatform platform;
 
-  /// Toxen3 import, shown from a button.
+  /// Toxen3 import, shown from a button, and on its own while the library is
+  /// held for it.
   final Toxen3Importer importer;
+
+  /// Whether to start a random song once the screen shows. Started here, not
+  /// in `bootstrap`, so its errors reach [Notify].
+  final bool autoplay;
 
   @override
   State<MainScreen> createState() => _MainScreenState();
@@ -53,6 +61,7 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   final _subscriptions = <StreamSubscription<Object?>>[];
+  LibraryLoadReport? _shownReport;
 
   @override
   void initState() {
@@ -61,6 +70,22 @@ class _MainScreenState extends State<MainScreen> {
       ..add(widget.player.events.error.listen(Notify.error))
       ..add(Settings.events.saveFailed.listen(Notify.error))
       ..add(SongLibrary.events.loaded.listen(_onLibraryLoaded));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onFirstFrame());
+  }
+
+  /// Shows what the startup load reported before this screen listened, then
+  /// starts the autoplay or, while the library is held, the Toxen3 import.
+  void _onFirstFrame() {
+    if (!mounted) return;
+    final report = SongLibrary.lastReport;
+    if (report != null && !identical(report, _shownReport)) {
+      _onLibraryLoaded(report);
+    }
+    if (Toxen3ImportGate.isHeld) {
+      unawaited(_showImport());
+    } else if (widget.autoplay) {
+      unawaited(widget.player.playRandom());
+    }
   }
 
   @override
@@ -73,6 +98,7 @@ class _MainScreenState extends State<MainScreen> {
 
   /// Tells the user what a library load couldn't read or save (`NTF-07`).
   void _onLibraryLoaded(LibraryLoadReport report) {
+    _shownReport = report;
     final skipped = report.skipped;
     if (skipped.isNotEmpty) {
       final names = skipped
@@ -108,23 +134,37 @@ class _MainScreenState extends State<MainScreen> {
       if (folder == null) return;
       Settings.set(SettingKeys.libraryDirectory, folder);
       await Settings.save();
-      await SongLibrary.load(widget.platform.openLibrary(folder));
+      await Toxen3ImportGate.loadLibrary(widget.platform, folder);
     } on ToxenException catch (error) {
       Notify.error(error.message);
     }
   }
 
-  Future<void> _showImport() {
-    return showDialog<void>(
+  /// Shows the Toxen3 import. While the library is held for it, closing the
+  /// dialog without importing skips the import, and the library is reloaded
+  /// writable.
+  Future<void> _showImport() async {
+    final isHeld = Toxen3ImportGate.isHeld;
+    await showDialog<void>(
       context: context,
+      barrierDismissible: !isHeld,
       builder: (context) => Dialog(
         backgroundColor: ToxenColors.background,
         child: SizedBox.fromSize(
           size: _importDialogSize,
-          child: Toxen3ImportPanel(importer: widget.importer),
+          child: Toxen3ImportPanel(
+            importer: widget.importer,
+            onClose: () => Navigator.of(context).pop(),
+          ),
         ),
       ),
     );
+    if (!isHeld) return;
+    try {
+      await Toxen3ImportGate.release(widget.platform);
+    } on ToxenException catch (error) {
+      Notify.error(error.message);
+    }
   }
 
   @override

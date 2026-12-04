@@ -1,5 +1,3 @@
-import "dart:async";
-
 import "package:flutter/foundation.dart";
 
 import "src/rust/api/ping.dart" as native;
@@ -14,6 +12,7 @@ import "toxen/settings.dart";
 import "toxen/settings_resolver.dart";
 import "toxen/song_library.dart";
 import "toxen/statistics.dart";
+import "toxen/toxen3_import_gate.dart";
 
 /// Result of one startup step, shown on the loading screen and in diagnostics.
 class StartupStep {
@@ -42,6 +41,7 @@ class StartupResult {
     required this.player,
     required this.importer,
     required this.steps,
+    required this.autoplay,
   });
 
   /// What this platform can do, and its folders and media tools.
@@ -55,6 +55,10 @@ class StartupResult {
 
   /// Outcome of each startup step, in the order they ran.
   final List<StartupStep> steps;
+
+  /// Whether the main screen starts a random song once it shows: on desktop,
+  /// when songs loaded and the library isn't held for the Toxen3 import.
+  final bool autoplay;
 }
 
 /// Runs the startup steps in dependency order. Each step after the settings
@@ -119,24 +123,33 @@ Future<StartupResult> bootstrap() async {
     }),
   );
 
+  // Toxen3's default library is also Toxen4's, so on a first run next to
+  // Toxen3 nothing may be written before the import is shown.
+  steps.add(
+    await _runStep("Toxen3", () => Toxen3ImportGate.holdOnFirstRun(platform)),
+  );
+
   steps.add(
     await _runStep("Library", () async {
       final folder =
           Settings.get(SettingKeys.libraryDirectory) ??
           platform.defaultLibraryFolder;
       if (folder == null) return "no library folder";
-      final report = await SongLibrary.load(platform.openLibrary(folder));
-      return "${report.songCount} songs in $folder";
+      final report = await Toxen3ImportGate.loadLibrary(platform, folder);
+      final mode = SongLibrary.isReadOnly ? " (read-only)" : "";
+      return "${report.songCount} songs in $folder$mode";
     }),
   );
-
-  if (platform.isDesktop) unawaited(player.playRandom());
 
   return StartupResult(
     platform: platform,
     player: player,
     importer: Toxen3Importer(platform),
     steps: steps,
+    autoplay:
+        platform.isDesktop &&
+        !Toxen3ImportGate.isHeld &&
+        SongLibrary.songs.isNotEmpty,
   );
 }
 

@@ -1,0 +1,141 @@
+import "dart:convert";
+import "dart:io";
+
+import "package:flutter_test/flutter_test.dart";
+import "package:path/path.dart" as p;
+import "package:toxen/toxen/playlists.dart";
+import "package:toxen/toxen/song_library.dart";
+import "package:toxen/toxen/storage/local_song_storage.dart";
+import "package:toxen/toxen/toxen_exception.dart";
+
+void main() {
+  late Directory temp;
+  late String library;
+
+  void writeFile(String relPath, String text) {
+    File(p.join(library, relPath))
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(text);
+  }
+
+  void writeSong(String folder, String uid) {
+    writeFile(
+      "$folder/info.json",
+      jsonEncode({
+        "uid": uid,
+        "artist": folder,
+        "paths": {"dirname": folder, "media": "a.mp3"},
+      }),
+    );
+    writeFile("$folder/a.mp3", "x");
+  }
+
+  /// Every file under the library with its content, to prove nothing changed.
+  Map<String, String> snapshot() => {
+    for (final entity in Directory(library).listSync(recursive: true))
+      if (entity is File)
+        p.relative(entity.path, from: library): entity.readAsStringSync(),
+  };
+
+  setUp(() {
+    temp = Directory.systemTemp.createTempSync("toxen_library_test");
+    library = p.join(temp.path, "library");
+    Directory(library).createSync();
+  });
+
+  tearDown(() => temp.deleteSync(recursive: true));
+
+  test("playlists keep uids of songs that aren't loaded", () async {
+    writeSong("A", "song-a");
+    writeSong("B", "song-b");
+    writeFile(
+      Playlists.fileName,
+      jsonEncode([
+        {
+          "id": "mix",
+          "name": "Mix",
+          "songList": ["song-a", "cloud-only"],
+        },
+      ]),
+    );
+
+    await SongLibrary.load(LocalSongStorage(library));
+    final mix = Playlists.byId("mix")!;
+    expect(mix.songList, ["song-a", "cloud-only"]);
+    expect(Playlists.songsOf(mix, SongLibrary.getSong).map((s) => s.uid), [
+      "song-a",
+    ]);
+
+    await Playlists.addSong(mix, SongLibrary.getSong("song-b")!);
+    final saved = jsonDecode(
+      File(p.join(library, Playlists.fileName)).readAsStringSync(),
+    ) as List<Object?>;
+    expect((saved.single as Map<String, Object?>)["songList"], [
+      "song-a",
+      "song-b",
+      "cloud-only",
+    ]);
+  });
+
+  test("a read-only load writes nothing and refuses changes", () async {
+    writeSong("A", "song-a");
+    writeFile("Broken/info.json", "{not json");
+    writeFile("Broken/b.mp3", "x");
+    writeFile("NoUid/info.json", jsonEncode({"title": "No uid"}));
+    writeFile("NoUid/c.mp3", "x");
+    writeFile(
+      Playlists.fileName,
+      jsonEncode([
+        {
+          "name": "No id",
+          "songList": ["song-a"],
+        },
+      ]),
+    );
+    final before = snapshot();
+
+    final report = await SongLibrary.load(
+      LocalSongStorage(library, isReadOnly: true),
+    );
+    expect(report.songCount, 3);
+    expect(report.repairedCount, greaterThan(0));
+    expect(report.saveFailures, isEmpty);
+    expect(SongLibrary.isReadOnly, isTrue);
+    expect(SongLibrary.lastReport, same(report));
+
+    final song = SongLibrary.getSong("song-a")!;
+    song.duration = const Duration(seconds: 90);
+    await SongLibrary.saveSong(song);
+
+    final playlistCount = Playlists.all.length;
+    await expectLater(
+      Playlists.create("New"),
+      throwsA(isA<SongStorageException>()),
+    );
+    expect(Playlists.all, hasLength(playlistCount));
+    await expectLater(
+      Playlists.removeSong(Playlists.all.single, song),
+      throwsA(isA<SongStorageException>()),
+    );
+    expect(Playlists.all.single.songList, ["song-a"]);
+
+    expect(snapshot(), before);
+  });
+
+  test("loads run one after another", () async {
+    writeSong("A", "song-a");
+    final storage = LocalSongStorage(library);
+    final order = <String>[];
+    await Future.wait([
+      SongLibrary.load(
+        storage,
+        onProgress: (_, _) => order.add("first"),
+      ).then((_) => order.add("first done")),
+      SongLibrary.load(
+        storage,
+        onProgress: (_, _) => order.add("second"),
+      ).then((_) => order.add("second done")),
+    ]);
+    expect(order, ["first", "first done", "second", "second done"]);
+  });
+}

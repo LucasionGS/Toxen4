@@ -92,6 +92,84 @@ void main() {
       );
     });
 
+    test("a damaged info is kept as info.json.corrupt before its first save, "
+        "once", () async {
+      writeFile("Broken/info.json", "{not json");
+      writeFile("Broken/Some Artist - Some Title.mp3", "x");
+      writeFile("Array/info.json", "[1, 2]");
+      writeFile("Array/a.mp3", "x");
+      final storage = open();
+      final listing = await storage.listSongs();
+      expect(
+        File(p.join(library, "Broken", "info.json.corrupt")).existsSync(),
+        isFalse,
+      );
+
+      for (final listed in listing.songs) {
+        final song = Song.fromJson(listed.info);
+        await storage.saveInfo(song);
+        song.title = "Edited";
+        await storage.saveInfo(song);
+      }
+
+      expect(
+        File(p.join(library, "Broken", "info.json.corrupt")).readAsStringSync(),
+        "{not json",
+      );
+      expect(
+        File(p.join(library, "Array", "info.json.corrupt")).readAsStringSync(),
+        "[1, 2]",
+      );
+      final saved = jsonDecode(
+        File(p.join(library, "Broken", "info.json")).readAsStringSync(),
+      ) as Map<String, Object?>;
+      expect(saved["title"], "Edited");
+    });
+
+    test("a missing or valid info gets no .corrupt copy", () async {
+      writeFile("Missing/a.mp3", "x");
+      writeFile(
+        "Good/info.json",
+        jsonEncode({
+          "uid": "good",
+          "paths": {"dirname": "Good"},
+        }),
+      );
+      final storage = open();
+      for (final listed in (await storage.listSongs()).songs) {
+        await storage.saveInfo(Song.fromJson(listed.info));
+      }
+      expect(
+        File(p.join(library, "Missing", "info.json")).existsSync(),
+        isTrue,
+      );
+      expect(
+        File(p.join(library, "Missing", "info.json.corrupt")).existsSync(),
+        isFalse,
+      );
+      expect(
+        File(p.join(library, "Good", "info.json.corrupt")).existsSync(),
+        isFalse,
+      );
+    });
+
+    test("a read-only library never copies a damaged info", () async {
+      writeFile("Broken/info.json", "{not json");
+      writeFile("Broken/a.mp3", "x");
+      final storage = open(readOnly: true);
+      final listing = await storage.listSongs();
+      await expectLater(
+        storage.saveInfo(Song.fromJson(listing.songs.single.info)),
+        throwsA(isA<SongStorageException>()),
+      );
+      expect(
+        Directory(p.join(library, "Broken"))
+            .listSync()
+            .map((entity) => p.basename(entity.path)),
+        unorderedEquals(["info.json", "a.mp3"]),
+      );
+    });
+
     test("reports progress", () async {
       writeFile("A/info.json", "{}");
       writeFile("B/info.json", "{}");

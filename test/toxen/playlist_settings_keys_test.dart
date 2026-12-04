@@ -28,24 +28,73 @@ void main() {
       expect(result.changed, isFalse);
     });
 
-    test("the id entry wins over the name entry of the same playlist", () {
+    test("an equal name entry is dropped as the id entry's mirror", () {
+      final result = splitPlaylistSettings({
+        "Chill": {
+          "backgroundDim": 20,
+          "visualizerStyleOptions": {
+            "bars": {"count": 64},
+          },
+        },
+        chill.id: {
+          "backgroundDim": 20,
+          "visualizerStyleOptions": {
+            "bars": {"count": 64},
+          },
+        },
+      }, playlists);
+      expect(result.byId.keys, [chill.id]);
+      expect(result.unmatched, isEmpty);
+      expect(result.changed, isFalse);
+    });
+
+    test("a differing name entry is a Toxen3 edit and wins", () {
       final result = splitPlaylistSettings({
         "Chill": {"backgroundDim": 10},
         chill.id: {"backgroundDim": 20},
       }, playlists);
       expect(result.byId, {
-        chill.id: {"backgroundDim": 20},
+        chill.id: {"backgroundDim": 10},
       });
       expect(result.unmatched, isEmpty);
-      expect(result.changed, isFalse);
+      expect(result.changed, isTrue);
     });
 
-    test("the id wins whichever key comes first", () {
+    test("the name entry wins whichever key comes first", () {
       final result = splitPlaylistSettings({
         chill.id: {"backgroundDim": 20},
         "Chill": {"backgroundDim": 10},
       }, playlists);
-      expect(result.byId[chill.id], {"backgroundDim": 20});
+      expect(result.byId[chill.id], {"backgroundDim": 10});
+      expect(result.changed, isTrue);
+    });
+
+    test("a key added or removed in Toxen3 counts as a difference", () {
+      final added = splitPlaylistSettings({
+        chill.id: {"backgroundDim": 20},
+        "Chill": {"backgroundDim": 20, "rainfallEffect": true},
+      }, playlists);
+      expect(added.byId[chill.id], {
+        "backgroundDim": 20,
+        "rainfallEffect": true,
+      });
+      final removed = splitPlaylistSettings({
+        chill.id: {"backgroundDim": 20, "rainfallEffect": true},
+        "Chill": {"backgroundDim": 20},
+      }, playlists);
+      expect(removed.byId[chill.id], {"backgroundDim": 20});
+      expect(removed.changed, isTrue);
+    });
+
+    test("a Toxen3 edit survives the next join as both keys", () {
+      final split = splitPlaylistSettings({
+        chill.id: {"backgroundDim": 20},
+        "Chill": {"backgroundDim": 10},
+      }, playlists);
+      expect(joinPlaylistSettings(split.byId, split.unmatched, playlists), {
+        chill.id: {"backgroundDim": 10},
+        "Chill": {"backgroundDim": 10},
+      });
     });
 
     test("unknown keys are kept verbatim", () {

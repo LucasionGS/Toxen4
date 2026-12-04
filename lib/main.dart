@@ -7,11 +7,27 @@ import "toxen_app.dart";
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final StartupResult startup;
   try {
-    runApp(ToxenApp(startup: await bootstrap()));
+    startup = await bootstrap();
   } on ToxenException catch (error) {
     runApp(_StartupFailedApp(message: error.message));
+    return;
+  } catch (error, stack) {
+    // Plugin and platform failures (PlatformException,
+    // MissingPluginException) aren't ToxenExceptions
+    debugPrint("Startup failed: $error\n$stack");
+    runApp(
+      _StartupFailedApp(
+        message:
+            "Toxen couldn't start because of an unexpected error: $error\n\n"
+            "Start Toxen again. If this keeps happening, report it with this "
+            "message.",
+      ),
+    );
+    return;
   }
+  runApp(ToxenApp(startup: startup));
 }
 
 /// Shown when startup stops before the app can open, such as when

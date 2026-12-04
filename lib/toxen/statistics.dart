@@ -12,7 +12,10 @@ import "toxen_exception.dart";
 ///
 /// Static manager: [load] at startup, then [start] counts playing time once
 /// a second and saves every [saveInterval]. A damaged file is copied to
-/// `statistics.json.corrupt` and counting starts from zero.
+/// `statistics.json.corrupt` and counting starts from zero. A file that
+/// can't be read at all, or a damaged one that can't be copied, blocks
+/// saving until the next successful [load], so the counters are never
+/// replaced by zeros (as `SET-78` does for settings).
 abstract final class Statistics {
   /// File name in the app data folder.
   static const fileName = "statistics.json";
@@ -27,6 +30,9 @@ abstract final class Statistics {
   static final _extra = <String, Object?>{};
   static Timer? _countTimer;
   static Timer? _saveTimer;
+
+  // Why the last load failed, which blocks saving; null = loaded
+  static String? _loadFailure;
 
   /// Number of launches (`timesOpened`).
   static int get timesOpened => _timesOpened;
@@ -47,12 +53,13 @@ abstract final class Statistics {
     _songsPlayed = 0;
     _secondsPlayed = 0;
     _extra.clear();
+    _loadFailure = null;
 
     final String? text;
     try {
       text = await appData.readText(fileName);
     } catch (error) {
-      debugPrint("Unable to read $fileName: $error");
+      _failLoad("Toxen couldn't read $fileName in ${appData.path}: $error");
       return;
     }
     if (text == null) return;
@@ -68,7 +75,10 @@ abstract final class Statistics {
       try {
         await appData.copy(fileName, "$fileName.corrupt");
       } catch (error) {
-        debugPrint("Unable to keep a copy of the damaged $fileName: $error");
+        _failLoad(
+          "$fileName in ${appData.path} isn't valid JSON, and Toxen couldn't "
+          "keep a copy of it as $fileName.corrupt: $error",
+        );
       }
       return;
     }
@@ -82,6 +92,14 @@ abstract final class Statistics {
   }
 
   static const _counterKeys = {"timesOpened", "songsPlayed", "secondsPlayed"};
+
+  static void _failLoad(String reason) {
+    _loadFailure =
+        "$reason Toxen won't save statistics until the file can be read, so "
+        "your counters aren't replaced. Fix the file or its permissions, then "
+        "restart Toxen.";
+    debugPrint(_loadFailure);
+  }
 
   /// Counts one launch, then adds a second to [timePlayed] for every second
   /// [isPlaying] returns true, and saves every [saveInterval].
@@ -117,7 +135,8 @@ abstract final class Statistics {
 
   /// Writes `statistics.json` atomically (2-space JSON).
   ///
-  /// Throws a [ToxenException] when it can't be written.
+  /// Throws a [ToxenException] when it can't be written, or when the last
+  /// [load] couldn't read the existing file.
   static Future<void> save() async {
     final appData = _appData;
     if (appData == null) {
@@ -125,6 +144,8 @@ abstract final class Statistics {
         "Statistics can't be saved before they are loaded.",
       );
     }
+    final failure = _loadFailure;
+    if (failure != null) throw ToxenException(failure);
     try {
       await appData.writeText(
         fileName,

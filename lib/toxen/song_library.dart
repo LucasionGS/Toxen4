@@ -22,7 +22,11 @@ import "toxen_exception.dart";
 /// index (duplicate uids get new ones), loads [Playlists], moves Toxen3's
 /// name-keyed playlist settings to playlist ids, and saves every song whose
 /// info was repaired (`B-08`, `B-11`). Songs without media are kept and
-/// flagged (`LIB-06`, `docs/PLAN.md` §6.2).
+/// flagged (`LIB-06`, `docs/PLAN.md` §6.2). Loads run one at a time.
+///
+/// A library opened read-only (Toxen3's library before the Toxen3 import is
+/// applied or skipped, see `Toxen3ImportGate`) is never written: repairs stay
+/// in memory and [saveSong] keeps changes in memory only.
 ///
 /// Never shows UI: problems go out on [events], and the UI notifies
 /// (`NTF-07`).
@@ -43,6 +47,10 @@ abstract final class SongLibrary {
   static bool _isLoaded = false;
   static bool _isComplete = true;
   static SongSort _sortOrder = SongSort.artist;
+  static LibraryLoadReport? _lastReport;
+
+  // Completes when the running load ends, or `null` when none runs.
+  static Future<void>? _running;
 
   /// Every loaded song, in [sortOrder]. Includes songs flagged
   /// [Song.isMissingMedia].
@@ -54,9 +62,15 @@ abstract final class SongLibrary {
   /// Whether [load] completed at least once.
   static bool get isLoaded => _isLoaded;
 
-  /// Whether the last [load] read every folder. When `false`, playlists keep
-  /// uids that weren't found (`PL-08`).
+  /// Whether the last [load] read every folder.
   static bool get isComplete => _isComplete;
+
+  /// Whether the library is open read-only, so nothing is written to it.
+  static bool get isReadOnly => _storage?.isReadOnly ?? false;
+
+  /// The report of the last [load], or `null` before the first. The UI shows
+  /// it when it starts listening after the startup load (`NTF-07`).
+  static LibraryLoadReport? get lastReport => _lastReport;
 
   /// The order of [songs]. Artist by default (`LIB-10`).
   static SongSort get sortOrder => _sortOrder;
@@ -67,13 +81,39 @@ abstract final class SongLibrary {
   /// Loads the library from [storage], replacing the loaded songs.
   ///
   /// [onProgress] gets folders read and the total, for the loading screen.
-  /// With [persistRepairs] false nothing is written, which the import dry
-  /// run relies on. Throws a [SongStorageException] when the library folder
-  /// can't be listed; single unreadable folders are reported instead.
+  /// With [persistRepairs] false, or a read-only [storage], nothing is
+  /// written. A load waits for the one running before it, so two loads never
+  /// save repairs at the same time. Throws a [SongStorageException] when the
+  /// library folder can't be listed; single unreadable folders are reported
+  /// instead.
   static Future<LibraryLoadReport> load(
     SongStorage storage, {
     void Function(int done, int total)? onProgress,
     bool persistRepairs = true,
+  }) async {
+    while (true) {
+      final running = _running;
+      if (running == null) break;
+      await running;
+    }
+    final done = Completer<void>();
+    _running = done.future;
+    try {
+      return await _load(
+        storage,
+        onProgress: onProgress,
+        persist: persistRepairs && !storage.isReadOnly,
+      );
+    } finally {
+      _running = null;
+      done.complete();
+    }
+  }
+
+  static Future<LibraryLoadReport> _load(
+    SongStorage storage, {
+    required void Function(int done, int total)? onProgress,
+    required bool persist,
   }) async {
     final listing = await storage.listSongs(onProgress: onProgress);
     final index = buildLibraryIndex(
@@ -95,12 +135,7 @@ abstract final class SongLibrary {
       }
     }
 
-    final playlistsProblem = await _loadPlaylists(
-      storage,
-      knownUids: {for (final song in songs) song.uid},
-      keepMissingSongs: skipped.isNotEmpty,
-      persist: persistRepairs,
-    );
+    final playlistsProblem = await _loadPlaylists(storage, persist: persist);
     var playlistsChanged = false;
     for (final change in index.reassigned) {
       if (Playlists.addAlias(change.oldUid, change.newUid)) {
@@ -132,7 +167,7 @@ abstract final class SongLibrary {
     }
 
     final saveFailures = <SkippedSongFolder>[];
-    if (persistRepairs) {
+    if (persist) {
       await _mapLimit(repaired, saveConcurrency, (song) async {
         try {
           await storage.saveInfo(song);
@@ -172,6 +207,7 @@ abstract final class SongLibrary {
       saveFailures: saveFailures,
       playlistsProblem: playlistsProblem,
     );
+    _lastReport = report;
     events._loaded.add(report);
     return report;
   }
@@ -180,17 +216,10 @@ abstract final class SongLibrary {
   /// couldn't be read.
   static Future<String?> _loadPlaylists(
     SongStorage storage, {
-    required Set<String> knownUids,
-    required bool keepMissingSongs,
     required bool persist,
   }) async {
     try {
-      await Playlists.load(
-        storage,
-        knownUids: knownUids,
-        keepMissingSongs: keepMissingSongs,
-        persist: persist,
-      );
+      await Playlists.load(storage, persist: persist);
       return null;
     } on SongStorageException catch (error) {
       return error.message;
@@ -271,6 +300,11 @@ abstract final class SongLibrary {
 
   /// Saves [song]'s info through its storage. Throws a
   /// [SongStorageException] when it can't be written.
+  ///
+  /// While the library is read-only ([isReadOnly]) nothing is written and
+  /// nothing is thrown: the change stays in memory until the next [load].
+  /// This covers cached values such as the measured `duration` (`PB-19`);
+  /// a UI that edits songs checks [isReadOnly] first.
   static Future<void> saveSong(Song song) async {
     final storage = song.storage;
     if (storage == null) {
@@ -279,6 +313,7 @@ abstract final class SongLibrary {
         "saved.",
       );
     }
+    if (storage.isReadOnly) return;
     await storage.saveInfo(song);
     events._saved.add(song);
   }

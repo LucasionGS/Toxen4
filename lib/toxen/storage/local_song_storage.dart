@@ -23,6 +23,11 @@ import "utf8_text.dart";
 /// song's `paths`, and `paths.dirname` names its folder. Toxen3 may share the
 /// same folder, so writes keep `info.json` Toxen3-compatible and never rename
 /// or move song folders (`docs/PLAN.md` §6.3).
+///
+/// An `info.json` that exists but isn't a JSON object is rebuilt in memory
+/// when listed. The first [saveInfo] of that song copies the original to
+/// `info.json.corrupt` before replacing it, as `Settings` does for
+/// `settings.json`; a read-only storage never copies or writes.
 final class LocalSongStorage implements SongStorage {
   /// Opens the library at [libraryPath]. With [isReadOnly], every write
   /// throws a [SongStorageException]. [newUid] makes the uid of an info that
@@ -49,6 +54,11 @@ final class LocalSongStorage implements SongStorage {
   final String _root;
   final String Function() _newUid;
   final _changes = StreamController<SongStorageChange>.broadcast();
+
+  // Song folders whose info.json was damaged when last listed, and the
+  // running backup copy of each
+  final _damagedInfoFolders = <String>{};
+  final _damagedInfoCopies = <String, Future<void>>{};
 
   @override
   SongStorageKind get kind => SongStorageKind.local;
@@ -205,10 +215,44 @@ final class LocalSongStorage implements SongStorage {
   Future<void> saveInfo(Song song) async {
     final target = p.join(_songDir(song), SongStorage.infoFile);
     _checkWritable("the info of \"${song.uid}\"");
+    final dirname = song.paths.dirname;
+    if (dirname != null && _damagedInfoFolders.contains(dirname)) {
+      await _keepDamagedInfo(dirname, target);
+    }
     song.hash = Song.randomHash();
     final json = song.toJson(playlists: Playlists.keys);
     await AtomicFileWriter.write(target, utf8.encode(jsonEncode(json)));
     _changes.add(SongStorageChange(song.uid, SongStorageAction.info));
+  }
+
+  /// Copies the damaged `info.json` of [dirname] at [target] to
+  /// `info.json.corrupt`, once, before it is replaced. Throws a
+  /// [SongStorageException] when the copy fails, so the original stays.
+  Future<void> _keepDamagedInfo(String dirname, String target) async {
+    final copy = _damagedInfoCopies.putIfAbsent(
+      dirname,
+      () => _copyDamagedInfo(target),
+    );
+    try {
+      await copy;
+      _damagedInfoFolders.remove(dirname);
+    } finally {
+      _damagedInfoCopies.removeWhere((folder, _) => folder == dirname);
+    }
+  }
+
+  Future<void> _copyDamagedInfo(String target) async {
+    if (!await File(target).exists()) return;
+    try {
+      await AtomicFileWriter.copy(target, "$target.corrupt");
+    } on SongStorageException catch (error) {
+      throw SongStorageException(
+        "\"$target\" isn't valid JSON, and Toxen couldn't keep a copy of it "
+        "as ${SongStorage.infoFile}.corrupt, so it wasn't replaced: "
+        "${error.message}",
+        cause: error,
+      );
+    }
   }
 
   @override
@@ -290,9 +334,10 @@ final class LocalSongStorage implements SongStorage {
     var done = 0;
     final listed = <ListedSong>[];
     final skipped = <SkippedSongFolder>[];
+    final damaged = <String>{};
     await _mapLimit(folders, listConcurrency, (folder) async {
       try {
-        listed.add(await _loadFolder(folder));
+        listed.add(await _loadFolder(folder, damaged));
       } on SongStorageException catch (error) {
         skipped.add(SkippedSongFolder(folder, error.message));
       } on FileSystemException catch (error) {
@@ -305,13 +350,19 @@ final class LocalSongStorage implements SongStorage {
       }
       onProgress?.call(++done, folders.length);
     });
+    _damagedInfoFolders
+      ..clear()
+      ..addAll(damaged);
     return SongListing(songs: listed, skipped: skipped);
   }
 
-  /// Reads and repairs the info of one song folder, in memory.
-  Future<ListedSong> _loadFolder(String folder) async {
+  /// Reads and repairs the info of one song folder, in memory. Adds [folder]
+  /// to [damaged] when its `info.json` exists but isn't a JSON object.
+  Future<ListedSong> _loadFolder(String folder, Set<String> damaged) async {
     final dir = p.join(_root, folder);
-    final info = await _readInfo(p.join(dir, SongStorage.infoFile));
+    final read = await _readInfo(p.join(dir, SongStorage.infoFile));
+    if (read.isDamaged) damaged.add(folder);
+    final info = read.info;
     final files = [
       for (final file in await _walk(dir, withStats: false))
         if (file.relPath != SongStorage.infoFile) file.relPath,
@@ -337,18 +388,24 @@ final class LocalSongStorage implements SongStorage {
     );
   }
 
-  /// The parsed `info.json` at [path], or `null` when it is missing or isn't
-  /// a JSON object. A file that exists but can't be read throws, so an
-  /// unreadable info is never replaced by a rebuilt one.
-  Future<Map<String, Object?>?> _readInfo(String path) async {
+  /// The parsed `info.json` at [path], or a `null` info when it is missing
+  /// or isn't a JSON object; `isDamaged` tells the two apart. A file that
+  /// exists but can't be read throws, so an unreadable info is never
+  /// replaced by a rebuilt one.
+  Future<({Map<String, Object?>? info, bool isDamaged})> _readInfo(
+    String path,
+  ) async {
     final bytes = await _readOrNull(path);
-    if (bytes == null) return null;
+    if (bytes == null) return (info: null, isDamaged: false);
+    Object? parsed;
     try {
-      final parsed = jsonDecode(decodeUtf8WithoutBom(bytes));
-      return parsed is Map<String, Object?> ? parsed : null;
+      parsed = jsonDecode(decodeUtf8WithoutBom(bytes));
     } on FormatException {
-      return null;
+      parsed = null;
     }
+    return parsed is Map<String, Object?>
+        ? (info: parsed, isDamaged: false)
+        : (info: null, isDamaged: true);
   }
 
   @override

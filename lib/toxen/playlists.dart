@@ -64,17 +64,15 @@ abstract final class Playlists {
 
   /// Loads `playlists.json` from [storage], replacing [all].
   ///
-  /// Uids not in [knownUids] are dropped unless [keepMissingSongs] (`PL-08`).
-  /// A missing file means no playlists. When loading filled in missing data
-  /// and [persist] is true, the file is saved. Throws a
-  /// [SongStorageException] when the file exists but isn't a JSON array of
-  /// playlists; saving then throws too, until the next successful load.
-  static Future<void> load(
-    SongStorage storage, {
-    required Set<String> knownUids,
-    required bool keepMissingSongs,
-    bool persist = true,
-  }) async {
+  /// Uids of songs that aren't loaded are always kept and written back, as
+  /// Toxen3's `_missingSongUids` does (`PL-08`): they may be cloud-only
+  /// songs, songs in a folder that couldn't be read, or songs Toxen3 knows
+  /// and Toxen4 doesn't yet. [songsOf] skips them. A missing file means no
+  /// playlists. When loading filled in missing data and [persist] is true,
+  /// the file is saved. Throws a [SongStorageException] when the file exists
+  /// but isn't a JSON array of playlists; saving then throws too, until the
+  /// next successful load.
+  static Future<void> load(SongStorage storage, {bool persist = true}) async {
     _storage = storage;
     final text = await storage.readLibraryText(fileName);
     final playlists = <Playlist>[];
@@ -98,11 +96,6 @@ abstract final class Playlists {
     }
     _loadFailure = null;
 
-    if (!keepMissingSongs) {
-      for (final playlist in playlists) {
-        playlist.songList.removeWhere((uid) => !knownUids.contains(uid));
-      }
-    }
     _sortByName(playlists);
     _all = playlists;
     final activeId = _active?.id;
@@ -143,8 +136,21 @@ abstract final class Playlists {
     }
   }
 
+  /// Throws a [SongStorageException] before anything changes in memory when
+  /// the library is open read-only, so a change that can't be saved isn't
+  /// shown as made.
+  static void _checkWritable() {
+    if (!(_storage?.isReadOnly ?? false)) return;
+    throw const SongStorageException(
+      "The library is open read-only until the Toxen3 import is done or "
+      "skipped, so playlists can't be changed yet. Import from Toxen3 or "
+      "skip the import first.",
+    );
+  }
+
   /// Creates, adds and saves a playlist named [name].
   static Future<Playlist> create(String name) async {
+    _checkWritable();
     final playlist = Playlist(id: Playlist.generateId(), name: name);
     _all = [..._all, playlist];
     _sortByName(_all);
@@ -155,6 +161,7 @@ abstract final class Playlists {
 
   /// Removes [playlist] and saves. Clears [active] if it was active.
   static Future<void> delete(Playlist playlist) async {
+    _checkWritable();
     _all = [
       for (final other in _all)
         if (!identical(other, playlist)) other,
@@ -168,6 +175,7 @@ abstract final class Playlists {
   /// artist as Toxen3 does (`Playlist.tsx:276-282`), and saves.
   static Future<void> addSong(Playlist playlist, Song song) async {
     if (playlist.contains(song.uid)) return;
+    _checkWritable();
     playlist.songList.add(song.uid);
     final loaded = <Song>[];
     final unloaded = <String>[];
@@ -193,7 +201,9 @@ abstract final class Playlists {
 
   /// Removes [song] from [playlist] and saves.
   static Future<void> removeSong(Playlist playlist, Song song) async {
-    if (!playlist.songList.remove(song.uid)) return;
+    if (!playlist.contains(song.uid)) return;
+    _checkWritable();
+    playlist.songList.remove(song.uid);
     _touch(playlist);
     await save();
   }
