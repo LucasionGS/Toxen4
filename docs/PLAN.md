@@ -221,6 +221,8 @@ The Phase 3 rule: start with soloud alone and add `toxen_decode` only for format
 
 **Effects** (`AFX-01`–`AFX-06`) map to soloud filters: bass boost → parametric EQ low shelf, echo → echo filter, reverb → freeverb, 3D audio → soloud 3D source position orbiting the listener. They won't be bit-identical to Web Audio; Phase 3 tunes them by ear against Toxen3. Raw audio mode (`SET-72`) exists only because Web Audio broke background playback on mobile. Toxen4 keeps the setting for import, but it only turns off effects.
 
+**Loading (measured in Phase 2).** Tracks load with soloud's `LoadMode.disk`, which streams and decodes on the fly: a 5-minute MP3 loads in 1–2 ms with about 10 MB more memory, against 117 ms and +101 MB fully decoded (`LoadMode.memory`, which loading from bytes also does). The cost is MP3 seeking, which decodes forward from the start and blocks the calling isolate for about 0.35 ms per second of target (86 ms to reach 250 s, about 1.2 s into a one-hour mix). Phase 3 revisits this with real libraries: seeking off the UI isolate, or memory mode for short files.
+
 **Crossfade** (`PB-14`): two soloud voices with `fadeVolume`. Gapless isn't a Toxen3 feature.
 
 **Video** (`PB-16`, `BG-07`): soloud is audio-only. Proposed: audio through soloud as usual, and the picture from `media_kit`, muted and kept in sync with the soloud position. Video is a background layer, so small drift is acceptable. Desktop and Android first, then iOS and web (decided: videos play video).

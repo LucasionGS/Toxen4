@@ -37,7 +37,7 @@ Folders are created when the first file goes into them. Folders with no files ye
 | Module | May import | Must not import |
 |---|---|---|
 | `toxen/` | `toxen/**`, `package:flutter/foundation.dart` | `components/`, widgets, `dart:io`, `dart:js_interop`, `src/rust` |
-| `toxen/platform/` | `dart:io` or `package:web` in the matching implementation file only, `src/rust` | `components/` |
+| `toxen/platform/` | `dart:io` or `package:web` in the matching implementation file only, `src/rust`, platform plugins (`file_picker`, later `window_manager`…) | `components/` |
 | `toxen/sync/` merge, `toxen/storyboard/` parser, `toxen/subtitles/` | `dart:core` and each other's types | anything that does IO |
 | `visualizers/` | `toxen/audio/`, `toxen/settings_resolver.dart`, `dart:ui` | `components/` |
 | `components/` | `toxen/`, `visualizers/`, `theme/`, `helpers/` | `dart:io`, platform channels, `src/rust` |
