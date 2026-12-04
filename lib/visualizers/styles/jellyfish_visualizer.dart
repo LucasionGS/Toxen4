@@ -1,6 +1,7 @@
 import "dart:math" as math;
 import "dart:ui";
 
+import "../center_image.dart";
 import "../css_color.dart";
 import "../visualizer_frame.dart";
 import "../visualizer_style.dart";
@@ -253,9 +254,8 @@ final class JellyfishVisualizer implements VisualizerStyle {
       final dy = centerY - bh * 0.08 * math.sin(angle);
       final dataIdx = math.min((t * len).floor(), len - 1);
       final dotSize = 1.5 + (spectrum[dataIdx] / dataSize) * 3;
-      path
-        ..reset()
-        ..addOval(Rect.fromCircle(center: Offset(dx, dy), radius: dotSize));
+      path.reset();
+      addCircle(path, Offset(dx, dy), dotSize);
       ctx.fillPath(path);
     }
 

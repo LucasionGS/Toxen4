@@ -234,7 +234,9 @@ const browser = await chromium.launch({
   ],
 });
 try {
-  const page = await browser.newPage({ viewport: { width: file.width, height: file.height }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width: file.width, height: file.height }, deviceScaleFactor: 1, timezoneId: "UTC" });
+  // The clock style reads the wall clock; both renderers use this time
+  await page.clock.setFixedTime(new Date("2024-01-01T10:08:37.250Z"));
   page.on("pageerror", (error) => console.error(`Page error: ${error.message}`));
   await page.setContent("<!doctype html><title>toxen3 styles</title><body style=\"margin:0;background:#000\">");
   await page.addScriptTag({ content: script });

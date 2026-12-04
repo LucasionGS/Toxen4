@@ -19,12 +19,15 @@ import "dart:ui" as ui;
 import "package:flutter/widgets.dart";
 import "package:toxen/visualizers/particles/particle_random.dart";
 import "package:toxen/visualizers/spectrum_processing.dart";
+import "package:toxen/visualizers/styles/clock_visualizer.dart";
 import "package:toxen/visualizers/visualizer_layer.dart";
 
 import "visualizer_case.dart";
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // The clock style reads the wall clock; both renderers use this time
+  ClockVisualizer.clock = () => DateTime.utc(2024, 1, 1, 10, 8, 37, 250);
   try {
     final options = _Options.parse(args);
     final file = await VisualizerCaseFile.load();
