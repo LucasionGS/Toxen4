@@ -19,8 +19,8 @@ import "w3c_analyser.dart";
 /// The spectrum comes from soloud's FFT for [AudioEngine.readSpectrum] sizes
 /// of 128 to 8192 samples. Sizes below 128 are computed from soloud's wave
 /// data with [W3cAnalyser]. A size of 16384 is clamped to 8192, the largest
-/// window soloud analyses: the bytes then cover the whole spectrum at half the
-/// resolution Toxen3 shows for that size.
+/// window soloud analyses: each analysed bin then fills two bytes, so the bars
+/// cover the same frequencies as Toxen3 at half its resolution.
 class SoloudAudioEngine implements AudioEngine {
   /// Creates an engine that mixes in buffers of [bufferSize] frames.
   ///
@@ -56,6 +56,7 @@ class SoloudAudioEngine implements AudioEngine {
   W3cAnalyser? _w3c;
   Float64List _magnitudes = Float64List(0);
   Uint8List _held = Uint8List(0);
+  Uint8List _clamped = Uint8List(0);
 
   sl.SoLoud get _soloud => sl.SoLoud.instance;
 
@@ -237,11 +238,16 @@ class SoloudAudioEngine implements AudioEngine {
     _configureVisualization(fftSize);
     if (_windowSize >= _minSoloudWindow && _kind == sl.VisualizationKind.fft) {
       final fft = _fft;
-      if (fft == null || fft.length < out.length) {
+      final analysedLength = AnalyserSpectrum.lengthFor(_windowSize);
+      if (fft == null || fft.length < analysedLength) {
         out.fillRange(0, out.length, 0);
         return;
       }
-      _spectrum.processNormalized(fft, out);
+      if (analysedLength == out.length) {
+        _spectrum.processNormalized(fft, out);
+      } else {
+        _processClamped(fft, out, analysedLength);
+      }
     } else {
       final wave = _wave;
       if (wave == null || wave.length < fftSize) {
@@ -262,6 +268,19 @@ class SoloudAudioEngine implements AudioEngine {
     }
     if (_held.length != out.length) _held = Uint8List(out.length);
     _held.setAll(0, out);
+  }
+
+  /// Spreads a spectrum of [analysedLength] bytes over [out], which is a whole
+  /// multiple longer, giving each analysed bin the same number of bytes.
+  void _processClamped(Float32List fft, Uint8List out, int analysedLength) {
+    if (_clamped.length != analysedLength) {
+      _clamped = Uint8List(analysedLength);
+    }
+    _spectrum.processNormalized(fft, _clamped);
+    final repeat = out.length ~/ analysedLength;
+    for (var i = 0; i < out.length; i++) {
+      out[i] = _clamped[i ~/ repeat];
+    }
   }
 
   void _copyHeld(Uint8List out) {
