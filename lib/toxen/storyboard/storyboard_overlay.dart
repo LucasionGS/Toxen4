@@ -28,18 +28,23 @@ final class StoryboardText extends StoryboardOverlay {
   final int color;
 }
 
-/// Full-screen flash of the Pulse component (`SB-15`).
+/// Full-screen flash of the Pulse component (`SB-15`): fill the screen with
+/// [color] at [alpha].
 final class StoryboardFlash extends StoryboardOverlay {
   /// Creates the command.
   const StoryboardFlash({required this.color, required this.alpha});
 
   final int color;
 
-  /// Opacity this frame, 0-1.
+  /// Opacity this frame, 0-1, already clamped.
   final double alpha;
 }
 
 /// Radial glows of the Corner Pulse component (`SB-20`).
+///
+/// Toxen3 draws each corner as a radial gradient from [color] to transparent
+/// with radius 1000 on the 1920x1080 scale and a 50 px shadow blur in
+/// [color], at [intensity] opacity.
 final class StoryboardCornerGlow extends StoryboardOverlay {
   /// Creates the command.
   const StoryboardCornerGlow({
@@ -49,7 +54,10 @@ final class StoryboardCornerGlow extends StoryboardOverlay {
   });
 
   final int color;
+
+  /// Opacity this frame, 0-1, already faded over the event and clamped.
   final double intensity;
+
   final Set<StoryboardCorner> corners;
 }
 

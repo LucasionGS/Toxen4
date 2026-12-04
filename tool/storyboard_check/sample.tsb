@@ -1,0 +1,77 @@
+bpm: 120
+bpmOffset: 0
+version: 1
+author: Invented Author
+variables:
+  accent: "#00ff7f"
+storyboard:
+  - start: 0
+    end: 0:40
+    component: visualizerColor
+    data:
+      color: $accent
+  - start: 5
+    end: 0:20
+    component: visualizerColorTransition
+    data:
+      fromColor: [0, 0, 0]
+      toColor: "#ff0000"
+      duration: 10
+  - start: 5
+    end: 0:20
+    component: visualizerIntensityTransition
+    data:
+      fromIntensity: 0
+      toIntensity: 5
+      duration: 4
+  - start: 10
+    end: 0:30
+    component: backgroundDimTransition
+    data:
+      fromDim: 100
+      toDim: 20
+      duration: 8
+  - start: 12
+    end: 0:30
+    component: starRushEffect
+    data:
+      enabled: true
+  - start: 12
+    end: 0:30
+    component: starRushIntensity
+    data:
+      intensity: 9
+  - start: 15
+    end: 0:25
+    component: pulse
+    data:
+      color: [255, 255, 255]
+      intensity: 0.5
+      beatScale: 1/1
+  - start: 20
+    end: 0:24
+    component: cornerPulseSingle
+    data:
+      color: "#0000ff"
+      intensity: 0.25
+      pos_topLeft: true
+      pos_bottomRight: true
+  - start: 22
+    end: 0:35
+    component: text
+    data:
+      text: Invented caption
+      fontSize: 48
+      color: [255, 200, 0]
+      x: 400
+      y: 300
+  - start: 28
+    end: 0:40
+    component: background
+    data:
+      background: night.png
+  - start: 30
+    end: 0:40
+    component: visualizerStyle
+    data:
+      style: bottom
