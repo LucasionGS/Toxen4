@@ -1,7 +1,10 @@
+import "dart:typed_data";
+
 /// Plays songs and exposes the data the visualizers need.
 ///
-/// Implementations are chosen once in `bootstrap.dart`. The full interface (load, play, seek, crossfade,
-/// spectrum, effects) is described in `docs/PLAN.md` §2.3 and grows with the phases that need it.
+/// Implementations are chosen once in `bootstrap.dart`. The full interface
+/// (crossfade, effects, playback rate) is described in `docs/PLAN.md` §2.3
+/// and grows with the phases that need it.
 abstract interface class AudioEngine {
   /// Short name of the backend, shown in diagnostics.
   String get name;
@@ -16,6 +19,140 @@ abstract interface class AudioEngine {
 
   /// Releases the audio device and every loaded track.
   Future<void> dispose();
+
+  /// Loads [source] so it can be played.
+  ///
+  /// Throws an [AudioEngineException] when the file is missing or its format
+  /// can't be decoded.
+  Future<AudioTrack> load(AudioSource source);
+
+  /// Frees a track loaded with [load]. Stops it first if it's playing.
+  Future<void> unload(AudioTrack track);
+
+  /// Starts [track] at [from], replacing whatever was playing.
+  Future<void> play(AudioTrack track, {Duration from = Duration.zero});
+
+  /// Pauses the current track. Does nothing when nothing is playing.
+  Future<void> pause();
+
+  /// Continues the current track after [pause].
+  Future<void> resume();
+
+  /// Moves the current track to [position], clamped to its length.
+  Future<void> seek(Duration position);
+
+  /// Stops the current track. It stays loaded.
+  Future<void> stop();
+
+  /// The track that is playing or paused, or `null` when stopped.
+  AudioTrack? get current;
+
+  /// Whether the current track is playing (not paused, stopped or ended).
+  bool get isPlaying;
+
+  /// Playback position of the current track, or [Duration.zero] when stopped.
+  Duration get position;
+
+  /// Output volume from 0 to 1. Doesn't change what [readSpectrum] returns,
+  /// as in Toxen3 where the analyser sits before the volume.
+  double get volume;
+  set volume(double value);
+
+  /// Playing, paused, ended and error events of the current track.
+  Stream<PlaybackEvent> get events;
+
+  /// Fills [out] with the current spectrum in Toxen3's `AudioAnalyser.read`
+  /// form: `AnalyserNode.getByteFrequencyData` with an FFT of [fftSize]
+  /// samples, smoothing 0.8 and -100 to -30 dB, then the front half of the
+  /// bins in reverse order (low frequencies last).
+  ///
+  /// [out] must hold `AnalyserSpectrum.lengthFor(fftSize)` bytes. Called once
+  /// per frame. While paused it keeps returning the last spectrum, and when
+  /// stopped it fills zeros.
+  void readSpectrum(Uint8List out, int fftSize);
+}
+
+/// Where a track's audio comes from.
+sealed class AudioSource {
+  const AudioSource();
+
+  /// A file on disk. Not available on web.
+  const factory AudioSource.file(String path) = FileAudioSource;
+
+  /// Encoded audio in memory, such as a file read from OPFS on web. [name]
+  /// is used to recognise the format and in error messages.
+  const factory AudioSource.bytes(String name, Uint8List bytes) =
+      BytesAudioSource;
+
+  /// A short label for diagnostics: the path or the name.
+  String get label;
+}
+
+/// An [AudioSource] read from a file path.
+final class FileAudioSource extends AudioSource {
+  /// Creates a source for the file at [path].
+  const FileAudioSource(this.path);
+
+  /// Absolute path of the audio file.
+  final String path;
+
+  @override
+  String get label => path;
+}
+
+/// An [AudioSource] held in memory.
+final class BytesAudioSource extends AudioSource {
+  /// Creates a source from encoded [bytes] named [name].
+  const BytesAudioSource(this.name, this.bytes);
+
+  /// File name, including the extension.
+  final String name;
+
+  /// The encoded file contents.
+  final Uint8List bytes;
+
+  @override
+  String get label => name;
+}
+
+/// A loaded track. Created by [AudioEngine.load] and only valid for the
+/// engine that loaded it.
+abstract interface class AudioTrack {
+  /// Where the track was loaded from.
+  AudioSource get source;
+
+  /// Length of the track.
+  Duration get duration;
+}
+
+/// What happened to the current track.
+enum PlaybackEventType {
+  /// Playback started or resumed.
+  playing,
+
+  /// Playback was paused.
+  paused,
+
+  /// The track played to its end.
+  ended,
+
+  /// Playback failed; see [PlaybackEvent.message].
+  error,
+}
+
+/// An event on [AudioEngine.events].
+final class PlaybackEvent {
+  /// Creates an event of [type] for [track].
+  const PlaybackEvent(this.type, this.track, {this.message});
+
+  /// What happened.
+  final PlaybackEventType type;
+
+  /// The track it happened to.
+  final AudioTrack track;
+
+  /// Why playback failed, for [PlaybackEventType.error].
+  final String? message;
 }
 
 /// Thrown when the audio backend fails in a way the user can act on.
