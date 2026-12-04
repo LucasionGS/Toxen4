@@ -7,7 +7,7 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
-import "progress_fill.dart";
+import "../background/background_scene.dart";
 import "time_format.dart";
 
 /// The seek bar (Toxen3 `ProgressBar.tsx`, design §4.20; `PB-09`-`PB-11`).

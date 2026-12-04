@@ -21,6 +21,7 @@ import "dart:ui" as ui;
 import "package:flutter/rendering.dart";
 import "package:material_ui/material_ui.dart";
 import "package:path/path.dart" as p;
+import "package:toxen/components/notifications/notify.dart";
 import "package:toxen/components/shell/toxen_scope.dart";
 import "package:toxen/components/shell/toxen_shell.dart";
 import "package:toxen/toxen/import/toxen3_importer.dart";
@@ -351,6 +352,7 @@ final class _Runner implements ParityContext {
     Settings.replaceAll(baseline);
     spec.settings.forEach(Settings.setRaw);
     Playlists.setActive(null);
+    Notify.dismissAll();
     await leaveWindowModes(platform);
 
     final previous = active;

@@ -9,9 +9,9 @@ import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/music_player_controller.dart";
 import "../../toxen/settings.dart";
+import "../background/background_scene.dart";
 import "../shell/toxen_scope.dart";
 import "progress_bar.dart";
-import "progress_fill.dart";
 import "time_format.dart";
 import "volume_slider.dart";
 

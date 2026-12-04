@@ -76,25 +76,49 @@ class _DesktopShell extends StatelessWidget {
         final window = MediaQuery.sizeOf(context);
         final controlsWidth =
             body.width * _controlsWidthFactor - _controlsWidthInset;
+        final controls = MusicControls(
+          player: services.player,
+          fill: services.background.progressFill,
+          barRect: services.background.progressBarRect,
+        );
         return Stack(
           children: [
             Positioned.fill(
               child: BackgroundStack(scene: services.background),
             ),
-            Positioned(
-              left: (body.width - controlsWidth) / 2,
-              width: controlsWidth,
-              bottom: window.height * _controlsBottomFactor,
-              child: MusicControls(player: services.player),
+            // The mini-player docks the controls full width at the bottom
+            Positioned.fill(
+              child: ListenableBuilder(
+                listenable: services.platform.window,
+                builder: (context, _) => Stack(
+                  children: [
+                    if (services.platform.window.isMiniplayer)
+                      Positioned(left: 0, right: 0, bottom: 0, child: controls)
+                    else
+                      Positioned(
+                        left: (body.width - controlsWidth) / 2,
+                        width: controlsWidth,
+                        bottom: window.height * _controlsBottomFactor,
+                        child: controls,
+                      ),
+                  ],
+                ),
+              ),
             ),
             Positioned.fill(
               child: ListenableBuilder(
-                listenable: Listenable.merge([shell, Settings.listenable]),
+                listenable: Listenable.merge([
+                  shell,
+                  Settings.listenable,
+                  services.platform.window,
+                ]),
                 builder: (context, _) => Stack(
                   children: [
                     if (!Settings.get(SettingKeys.exposePanelIcons))
                       const Positioned(top: 0, left: 0, child: _MenuToggle()),
-                    if (!shell.isPanelHidden)
+                    // `body[miniplayer] .sidepanel { display: none }`
+                    if (!shell.isPanelHidden &&
+                        !services.platform.window.isMiniplayer)
                       const Positioned.fill(child: Sidepanel()),
                   ],
                 ),
