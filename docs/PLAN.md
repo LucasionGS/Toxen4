@@ -217,7 +217,7 @@ Why:
 | webm, mka (Opus/Vorbis in Matroska) | Desktop: ffmpeg copies the audio into Ogg without re-encoding (50–60 ms). Mobile and web: unsupported for now; a small Matroska→Ogg remux would cover them if needed |
 | aiff, wma, wv, tta, dts, amr, gsm, ra, au, ac3, ape, mpc; video containers (mkv, avi, wmv, flv, ts, m2ts, mts, vob, mov) | Desktop: transcode to WAV with ffmpeg like Toxen3 (`PB-15`), 47–100 ms for a 20 s file. ac3 and mov load natively on Linux but stay on the transcode route for other desktops. Mobile and web: shown as "unsupported format" (same as Toxen3 web) |
 
-**Decided in Phase 3 (`tool/format_check/`).** Every format soloud can't load plays through the ffmpeg route on desktop, so `toxen_decode` is not added. ape and mpc are untested because ffmpeg can't encode them. Results on Linux with 20 s tones (OK means the right length and the tone's peak in the spectrum):
+**Decided in Phase 3 (`tool/format_check/`).** Every format soloud can't load plays through the ffmpeg route on desktop, so `toxen_decode` is not added. ape and mpc are untested because ffmpeg can't encode them. A file that fails to decode natively (yt-dlp WebM saved as `.mp3`) falls back to the ffmpeg route; Matroska is recognised by its first bytes, so Opus and Vorbis are copied into Ogg instead of decoded to WAV. Plays of the same file share one converted file, which is deleted when the last play releases it; leftovers from a crash are swept on startup. Results on Linux with 20 s tones (OK means the right length and the tone's peak in the spectrum):
 
 | Format | soloud | ffmpeg route | Route |
 |---|---|---|---|
