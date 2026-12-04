@@ -21,6 +21,17 @@ import "w3c_analyser.dart";
 /// data with [W3cAnalyser]. A size of 16384 is clamped to 8192, the largest
 /// window soloud analyses: each analysed bin then fills two bytes, so the bars
 /// cover the same frequencies as Toxen3 at half its resolution.
+///
+/// Tracks are decoded while they play (`LoadMode.disk`) instead of to PCM up
+/// front. Decoding a five minute MP3 up front took 117 ms and 101 MB (114 MB
+/// from bytes), which adds up to gigabytes for long mixes and doubles while
+/// one track replaces another. Streaming took 1 ms and about 10 MB. The cost
+/// is that seeking an MP3 scans from the start of the file on the calling
+/// isolate: about 0.35 ms per second of the seek target (86 ms at 250 s of a
+/// 128 kbit/s file). Other formats seek instantly.
+///
+/// Every operation runs after the ones started before it, so overlapping
+/// calls can't interleave.
 class SoloudAudioEngine implements AudioEngine {
   /// Creates an engine that mixes in buffers of [bufferSize] frames.
   ///
@@ -31,6 +42,10 @@ class SoloudAudioEngine implements AudioEngine {
 
   /// Mixing buffer size in frames.
   final int bufferSize;
+
+  /// Smallest and largest FFT sizes of Toxen3's `fftSize` setting.
+  static const _minFftSize = 32;
+  static const _maxFftSize = 16384;
 
   /// Smallest window soloud's analyser supports.
   static const _minSoloudWindow = 128;
@@ -55,8 +70,11 @@ class SoloudAudioEngine implements AudioEngine {
 
   W3cAnalyser? _w3c;
   Float64List _magnitudes = Float64List(0);
-  Uint8List _held = Uint8List(0);
-  Uint8List _clamped = Uint8List(0);
+  Uint8List _scratch = Uint8List(0);
+  Float64List _silence = Float64List(0);
+  int _spectrumFftSize = 0;
+  Future<void> _tail = Future.value();
+  final _tracks = <_SoloudTrack>{};
 
   sl.SoLoud get _soloud => sl.SoLoud.instance;
 
@@ -89,34 +107,47 @@ class SoloudAudioEngine implements AudioEngine {
   }
 
   @override
-  Future<void> dispose() async {
+  Future<void> dispose() => _serial(() async {
     await _packetSubscription?.cancel();
     _packetSubscription = null;
+    for (final track in _tracks) {
+      await track.endedSubscription?.cancel();
+      track.isUnloaded = true;
+    }
+    _tracks.clear();
     _handle = null;
     _current = null;
+    _isPaused = false;
     _isInitialized = false;
     _fft = null;
     _wave = null;
     _windowSize = 0;
     _kind = null;
+    _spectrum.reset();
     if (_soloud.isInitialized) await _soloud.deinitAsync();
-  }
+    await _events.close();
+  });
 
   @override
-  Future<AudioTrack> load(AudioSource source) async {
+  Future<AudioTrack> load(AudioSource source) => _serial(() async {
     _requireReady();
     try {
       final loaded = switch (source) {
-        FileAudioSource(:final path) => await _soloud.loadFile(path),
+        FileAudioSource(:final path) => await _soloud.loadFile(
+          path,
+          mode: sl.LoadMode.disk,
+        ),
         BytesAudioSource(:final name, :final bytes) => await _soloud.loadMem(
           name,
           bytes,
+          mode: sl.LoadMode.disk,
         ),
       };
       final track = _SoloudTrack(source, loaded, _soloud.getLength(loaded));
       track.endedSubscription = loaded.soundEvents.listen(
         (event) => _onSoundEvent(track, event),
       );
+      _tracks.add(track);
       return track;
     } on sl.SoLoudException catch (error) {
       throw AudioEngineException(
@@ -124,22 +155,40 @@ class SoloudAudioEngine implements AudioEngine {
         "Check that the file exists and is a supported audio format.",
       );
     }
-  }
+  });
 
   @override
-  Future<void> unload(AudioTrack track) async {
+  Future<void> unload(AudioTrack track) => _serial(() async {
     final loaded = _checkTrack(track);
-    if (identical(_current, loaded)) await stop();
+    if (loaded.isUnloaded) return;
+    if (identical(_current, loaded)) await _stop();
+    loaded.isUnloaded = true;
+    _tracks.remove(loaded);
     await loaded.endedSubscription?.cancel();
     loaded.endedSubscription = null;
-    if (_soloud.isInitialized) await _soloud.disposeSource(loaded.audio);
-  }
+    if (!_soloud.isInitialized) return;
+    try {
+      await _soloud.disposeSource(loaded.audio);
+    } on sl.SoLoudException catch (error) {
+      throw AudioEngineException(
+        "Could not free ${loaded.source.label} (${error.message ?? error.description}).",
+      );
+    }
+  });
 
   @override
-  Future<void> play(AudioTrack track, {Duration from = Duration.zero}) async {
+  Future<void> play(
+    AudioTrack track, {
+    Duration from = Duration.zero,
+  }) => _serial(() async {
     _requireReady();
     final loaded = _checkTrack(track);
-    await stop();
+    if (loaded.isUnloaded) {
+      throw AudioEngineException(
+        "${loaded.source.label} was unloaded. Load it again before playing.",
+      );
+    }
+    await _stop();
     try {
       final handle = _soloud.play(loaded.audio, paused: from > Duration.zero);
       _handle = handle;
@@ -150,6 +199,8 @@ class SoloudAudioEngine implements AudioEngine {
         _soloud.setPause(handle, false);
       }
     } on sl.SoLoudException catch (error) {
+      _handle = null;
+      _current = null;
       final message =
           "Could not play ${loaded.source.label} (${error.message ?? error.description}).";
       _events.add(
@@ -158,45 +209,63 @@ class SoloudAudioEngine implements AudioEngine {
       throw AudioEngineException(message);
     }
     _events.add(PlaybackEvent(PlaybackEventType.playing, loaded));
-  }
+  });
 
   @override
-  Future<void> pause() async {
+  Future<void> pause() => _serial(() async {
     final handle = _handle;
     final track = _current;
     if (handle == null || track == null || _isPaused) return;
     _soloud.setPause(handle, true);
     _isPaused = true;
+    _fft = null;
+    _wave = null;
     _events.add(PlaybackEvent(PlaybackEventType.paused, track));
-  }
+  });
 
   @override
-  Future<void> resume() async {
+  Future<void> resume() => _serial(() async {
     final handle = _handle;
     final track = _current;
     if (handle == null || track == null || !_isPaused) return;
     _soloud.setPause(handle, false);
     _isPaused = false;
     _events.add(PlaybackEvent(PlaybackEventType.playing, track));
-  }
+  });
 
   @override
-  Future<void> seek(Duration position) async {
+  Future<void> seek(Duration position) => _serial(() async {
     final handle = _handle;
     final track = _current;
     if (handle == null || track == null) return;
-    _soloud.seek(handle, _clamp(position, track.duration));
-  }
+    try {
+      _soloud.seek(handle, _clamp(position, track.duration));
+    } on sl.SoLoudException catch (error) {
+      throw AudioEngineException(
+        "Could not seek in ${track.source.label} (${error.message ?? error.description}).",
+      );
+    }
+  });
 
   @override
-  Future<void> stop() async {
+  Future<void> stop() => _serial(_stop);
+
+  Future<void> _stop() async {
     final handle = _handle;
     _handle = null;
     _current = null;
     _isPaused = false;
-    _spectrum.reset();
-    _held = Uint8List(0);
+    _fft = null;
+    _wave = null;
     if (handle != null && _soloud.isInitialized) await _soloud.stop(handle);
+  }
+
+  /// Runs [operation] after every operation started before it has finished,
+  /// so overlapping calls can't interleave their awaits.
+  Future<T> _serial<T>(Future<T> Function() operation) {
+    final result = _tail.then((_) => operation());
+    _tail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
   }
 
   @override
@@ -227,68 +296,80 @@ class SoloudAudioEngine implements AudioEngine {
 
   @override
   void readSpectrum(Uint8List out, int fftSize) {
-    if (!isReady || _handle == null) {
+    final size = _normaliseFftSize(fftSize);
+    assert(
+      out.length == AnalyserSpectrum.lengthFor(size),
+      "out must hold AnalyserSpectrum.lengthFor($size) bytes.",
+    );
+    if (!isReady) {
       out.fillRange(0, out.length, 0);
       return;
     }
-    if (_isPaused) {
-      _copyHeld(out);
-      return;
+    if (size != _spectrumFftSize) {
+      _spectrum.reset();
+      _spectrumFftSize = size;
     }
-    _configureVisualization(fftSize);
-    if (_windowSize >= _minSoloudWindow && _kind == sl.VisualizationKind.fft) {
+    _configureVisualization(size);
+    final analysedLength = AnalyserSpectrum.lengthFor(
+      size >= _minSoloudWindow ? _windowSize : size,
+    );
+    if (_scratch.length != analysedLength) {
+      _scratch = Uint8List(analysedLength);
+    }
+    if (!(isPlaying && _processLive(size, _scratch))) {
+      if (_silence.length < analysedLength) {
+        _silence = Float64List(analysedLength);
+      }
+      _spectrum.processMagnitudes(_silence, _scratch);
+    }
+    _spread(_scratch, out);
+  }
+
+  /// Runs the newest analyser window through the smoothing into [target].
+  /// Returns `false`, touching nothing, when no window has arrived yet.
+  bool _processLive(int fftSize, Uint8List target) {
+    if (fftSize >= _minSoloudWindow) {
       final fft = _fft;
-      final analysedLength = AnalyserSpectrum.lengthFor(_windowSize);
-      if (fft == null || fft.length < analysedLength) {
-        out.fillRange(0, out.length, 0);
-        return;
-      }
-      if (analysedLength == out.length) {
-        _spectrum.processNormalized(fft, out);
-      } else {
-        _processClamped(fft, out, analysedLength);
-      }
-    } else {
-      final wave = _wave;
-      if (wave == null || wave.length < fftSize) {
-        out.fillRange(0, out.length, 0);
-        return;
-      }
-      final analyser = _w3c = _w3c?.fftSize == fftSize
-          ? _w3c
-          : W3cAnalyser(fftSize);
-      if (_magnitudes.length != analyser!.binCount) {
-        _magnitudes = Float64List(analyser.binCount);
-      }
-      analyser.magnitudes(
-        Float32List.sublistView(wave, wave.length - fftSize),
-        _magnitudes,
-      );
-      _spectrum.processMagnitudes(_magnitudes, out);
+      if (fft == null || fft.length < target.length) return false;
+      _spectrum.processNormalized(fft, target);
+      return true;
     }
-    if (_held.length != out.length) _held = Uint8List(out.length);
-    _held.setAll(0, out);
+    final wave = _wave;
+    if (wave == null || wave.length < fftSize) return false;
+    final analyser = _w3c = _w3c?.fftSize == fftSize
+        ? _w3c
+        : W3cAnalyser(fftSize);
+    if (_magnitudes.length != analyser!.binCount) {
+      _magnitudes = Float64List(analyser.binCount);
+    }
+    analyser.magnitudes(
+      Float32List.sublistView(wave, wave.length - fftSize),
+      _magnitudes,
+    );
+    _spectrum.processMagnitudes(_magnitudes, target);
+    return true;
   }
 
-  /// Spreads a spectrum of [analysedLength] bytes over [out], which is a whole
-  /// multiple longer, giving each analysed bin the same number of bytes.
-  void _processClamped(Float32List fft, Uint8List out, int analysedLength) {
-    if (_clamped.length != analysedLength) {
-      _clamped = Uint8List(analysedLength);
+  /// Writes [analysed] to [out], giving each analysed byte the same number of
+  /// output bytes when [out] is a whole multiple longer (the clamped 16384
+  /// size).
+  void _spread(Uint8List analysed, Uint8List out) {
+    if (out.length == analysed.length) {
+      out.setAll(0, analysed);
+      return;
     }
-    _spectrum.processNormalized(fft, _clamped);
-    final repeat = out.length ~/ analysedLength;
+    final repeat = math.max(1, out.length ~/ analysed.length);
     for (var i = 0; i < out.length; i++) {
-      out[i] = _clamped[i ~/ repeat];
+      out[i] = analysed[math.min(i ~/ repeat, analysed.length - 1)];
     }
   }
 
-  void _copyHeld(Uint8List out) {
-    if (_held.length == out.length) {
-      out.setAll(0, _held);
-    } else {
-      out.fillRange(0, out.length, 0);
-    }
+  /// Rounds [fftSize] to the nearest power of two from 32 to 16384.
+  static int _normaliseFftSize(int fftSize) {
+    if (fftSize <= _minFftSize) return _minFftSize;
+    if (fftSize >= _maxFftSize) return _maxFftSize;
+    final lower = 1 << (fftSize.bitLength - 1);
+    return fftSize - lower < lower * 2 - fftSize ? lower : lower * 2;
   }
 
   /// Points the engine output analyser at the window [fftSize] needs. Sizes below
@@ -311,6 +392,7 @@ class SoloudAudioEngine implements AudioEngine {
   void _onPacket(sl.AudioVisualizationData data) {
     final fft = data.fftData;
     final wave = data.waveData;
+    if (!isPlaying) return;
     if (_kind == sl.VisualizationKind.fft) {
       if (fft != null && fft.length == _windowSize ~/ 2) _fft = fft;
     } else if (wave != null && wave.length == _windowSize) {
@@ -363,4 +445,7 @@ final class _SoloudTrack implements AudioTrack {
   final sl.AudioSource audio;
 
   StreamSubscription<sl.StreamSoundEvent>? endedSubscription;
+
+  /// Whether [AudioEngine.unload] has freed this track.
+  bool isUnloaded = false;
 }

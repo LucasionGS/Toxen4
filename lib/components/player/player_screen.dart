@@ -3,28 +3,33 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/toxen_colors.dart";
 import "../../toxen/audio/audio_engine.dart";
+import "../../toxen/platform/audio_file_picker.dart";
 import "../../visualizers/visualizer_input.dart";
 import "../../visualizers/visualizer_view.dart";
-import "../background/engine_visualizer_input.dart";
 import "frame_stats.dart";
 import "player_controller.dart";
 
 /// Phase 2 development screen: opens a file, plays it, and shows the
 /// visualizer with the controls and frame timings on top.
 class PlayerScreen extends StatefulWidget {
-  /// Creates a screen that plays through [engine].
+  /// Creates a screen that plays through [engine] and opens files with
+  /// [filePicker].
   ///
   /// [autoplayPath] is a file to play on start. [diagnostics] is a line of
   /// startup results shown under the title.
   const PlayerScreen({
     super.key,
     required this.engine,
+    required this.filePicker,
     this.autoplayPath,
     this.diagnostics,
   });
 
   /// The engine that plays the tracks.
   final AudioEngine engine;
+
+  /// Opens the file dialog.
+  final AudioFilePicker filePicker;
 
   /// File to play when the screen opens, or `null`.
   final String? autoplayPath;
@@ -44,7 +49,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   };
 
   late final PlayerController _controller;
-  late final EngineVisualizerInput _input;
   bool _showStats = true;
   Duration? _dragPosition;
 
@@ -53,9 +57,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     super.initState();
     _controller = PlayerController(
       widget.engine,
+      widget.filePicker,
       autoplayPath: widget.autoplayPath,
     );
-    _input = EngineVisualizerInput(widget.engine);
   }
 
   @override
@@ -75,7 +79,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             children: [
               Positioned.fill(
                 child: VisualizerView(
-                  input: _input,
+                  input: _controller.input,
                   settings: _controller.settings,
                 ),
               ),

@@ -3,7 +3,8 @@
 // Build:  flutter build linux -t tool/visualizer_bench/visualizer_bench.dart
 // Run from the repository root, under Xvfb:
 //   DISPLAY=:93 GDK_BACKEND=x11 build/linux/x64/release/bundle/toxen \
-//     [--out docs/parity-screens/phase2] [--seconds 10] [--frames-only]
+//     [--out docs/parity-screens/phase2] [--seconds 10] [--frames-only] \
+//     [--renderer "llvmpipe"]
 //
 // Prints one JSON summary line and exits. The comparison frames are rendered
 // offscreen at exactly 1920x1080. Benchmarks run in the app window, which
@@ -35,7 +36,7 @@ Future<void> main(List<String> args) async {
     final fixture = await _loadFixture(options.fixture);
     final written = await _renderComparisonFrames(fixture, options.outDir);
     final summary = <String, Object?>{
-      "renderer": "Xvfb llvmpipe (software rasteriser)",
+      "renderer": options.renderer,
       "frames": written,
     };
     if (!options.framesOnly) {
@@ -57,6 +58,7 @@ final class _BenchOptions {
     required this.fixture,
     required this.seconds,
     required this.framesOnly,
+    required this.renderer,
   });
 
   factory _BenchOptions.parse(List<String> args) {
@@ -64,6 +66,7 @@ final class _BenchOptions {
     var fixture = "tool/fixtures/fixed_spectrum.json";
     var seconds = 10.0;
     var framesOnly = false;
+    var renderer = "unknown";
     for (var i = 0; i < args.length; i++) {
       final arg = args[i];
       String next() {
@@ -82,10 +85,12 @@ final class _BenchOptions {
           seconds = double.parse(next());
         case "--frames-only":
           framesOnly = true;
+        case "--renderer":
+          renderer = next();
         default:
           throw ArgumentError(
-            "Unknown argument $arg. Use --out, --fixture, --seconds or "
-            "--frames-only.",
+            "Unknown argument $arg. Use --out, --fixture, --seconds, "
+            "--renderer or --frames-only.",
           );
       }
     }
@@ -94,6 +99,7 @@ final class _BenchOptions {
       fixture: fixture,
       seconds: seconds,
       framesOnly: framesOnly,
+      renderer: renderer,
     );
   }
 
@@ -101,6 +107,9 @@ final class _BenchOptions {
   final String fixture;
   final double seconds;
   final bool framesOnly;
+
+  /// Label of the GPU or software rasteriser, recorded in the summary.
+  final String renderer;
 }
 
 Future<Uint8List> _loadFixture(String path) async {

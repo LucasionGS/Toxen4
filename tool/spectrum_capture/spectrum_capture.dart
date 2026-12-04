@@ -36,7 +36,7 @@ Future<void> main(List<String> args) async {
   final windowSize = args.length > 2 ? int.parse(args[2]) : 1024;
   final start = Duration(seconds: args.length > 3 ? int.parse(args[3]) : 0);
   final span = args.length > 4 ? Duration(seconds: int.parse(args[4])) : null;
-  final bufferSize = args.length > 5 ? int.parse(args[5]) : 2048;
+  final bufferSize = args.length > 5 ? int.parse(args[5]) : 1024;
   try {
     await _capture(args[0], args[1], windowSize, start, span, bufferSize);
     exit(0);
@@ -131,11 +131,10 @@ Future<Map<String, Object?>> _pass(
     soloud.setPause(handle, false);
   }
   final remaining = soloud.getLength(source) - start;
-  final playTime = span != null && span < remaining ? span : remaining;
-  await ended.future.timeout(
-    playTime + const Duration(seconds: 2),
-    onTimeout: () {},
-  );
+  final limit = span != null && span < remaining
+      ? span
+      : remaining + const Duration(seconds: 2);
+  await ended.future.timeout(limit, onTimeout: () {});
   await soloud.stop(handle);
 
   soloud.setVisualizationEnabled(false);

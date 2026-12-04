@@ -67,9 +67,11 @@ abstract interface class AudioEngine {
   /// samples, smoothing 0.8 and -100 to -30 dB, then the front half of the
   /// bins in reverse order (low frequencies last).
   ///
-  /// [out] must hold `AnalyserSpectrum.lengthFor(fftSize)` bytes. Called once
-  /// per frame. While paused it keeps returning the last spectrum, and when
-  /// stopped it fills zeros.
+  /// [fftSize] is rounded to the nearest power of two from 32 to 16384. [out]
+  /// must hold `AnalyserSpectrum.lengthFor` of that many bytes. Called once
+  /// per frame, and each call is one smoothing step. While paused, stopped or
+  /// ended the analyser sees silence, so the bars fall away over about half a
+  /// second and rise again on resume, as in Toxen3.
   void readSpectrum(Uint8List out, int fftSize);
 }
 

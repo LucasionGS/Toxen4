@@ -4,6 +4,8 @@ import "src/rust/api/ping.dart" as native;
 import "src/rust/frb_generated.dart";
 import "toxen/audio/audio_engine.dart";
 import "toxen/audio/soloud_audio_engine.dart";
+import "toxen/platform/audio_file_picker.dart";
+import "toxen/platform/system_audio_file_picker.dart";
 
 /// Result of one startup step, shown on the loading screen and in diagnostics.
 class StartupStep {
@@ -26,10 +28,17 @@ class StartupStep {
 /// Everything [bootstrap] set up, handed to the root widget.
 class StartupResult {
   /// Creates a result from the engine that was initialised and the outcome of every step.
-  const StartupResult({required this.audioEngine, required this.steps});
+  const StartupResult({
+    required this.audioEngine,
+    required this.audioFilePicker,
+    required this.steps,
+  });
 
   /// The audio engine, initialised if its step succeeded.
   final AudioEngine audioEngine;
+
+  /// Opens the file dialog on this platform.
+  final AudioFilePicker audioFilePicker;
 
   /// Outcome of each startup step, in the order they ran.
   final List<StartupStep> steps;
@@ -53,7 +62,11 @@ Future<StartupResult> bootstrap() async {
     }),
   );
 
-  return StartupResult(audioEngine: audioEngine, steps: steps);
+  return StartupResult(
+    audioEngine: audioEngine,
+    audioFilePicker: const SystemAudioFilePicker(),
+    steps: steps,
+  );
 }
 
 Future<StartupStep> _runStep(

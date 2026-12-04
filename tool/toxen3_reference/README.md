@@ -2,14 +2,14 @@
 
 Scripts that record what Toxen3 produces for fixed inputs, so Toxen4's audio analysis and visualizers can be compared against numbers and pictures instead of impressions. Everything runs in headless Chromium (`/usr/bin/chromium`, or the binary in `CHROME`), is muted and opens no window.
 
-Run them from the repository root with Deno. The `deno.json` in this folder holds the dependency versions and sets `nodeModulesDir` to `none`, which keeps Deno from picking up an unrelated `package.json` higher up the tree.
+Run them from the repository root with Deno, passing this folder's `deno.json` with `--config`. It holds the dependency versions and sets `nodeModulesDir` to `none`, which keeps Deno from picking up an unrelated `package.json` higher up the tree. Without `--config`, Deno can't resolve the imports. The tasks in `deno.json` (`capture`, `volume`, `render`) run from this folder, so `deno task --config tool/toxen3_reference/deno.json capture` works as well, but then paths given to the scripts are relative to this folder.
 
 ```sh
 tool/reference_audio/make.sh   # build/reference_audio/{sweep,tones,beat}.wav (needs ffmpeg)
-deno run -A tool/toxen3_reference/capture_spectrum.ts
-deno run -A tool/toxen3_reference/volume_check.ts
-deno run -A tool/toxen3_reference/render_styles.ts
-deno run -A tool/toxen3_reference/render_styles.ts --volume 0.5
+deno run -A --config tool/toxen3_reference/deno.json tool/toxen3_reference/capture_spectrum.ts
+deno run -A --config tool/toxen3_reference/deno.json tool/toxen3_reference/volume_check.ts
+deno run -A --config tool/toxen3_reference/deno.json tool/toxen3_reference/render_styles.ts
+deno run -A --config tool/toxen3_reference/deno.json tool/toxen3_reference/render_styles.ts --volume 0.5
 ```
 
 ## `capture_spectrum.ts`

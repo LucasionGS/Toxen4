@@ -1,12 +1,12 @@
 import "dart:async";
 
-import "package:file_picker/file_picker.dart";
 import "package:flutter/foundation.dart";
 
 import "../../theme/toxen_colors.dart";
-import "../../toxen/audio/analyser_spectrum.dart";
 import "../../toxen/audio/audio_engine.dart";
+import "../../toxen/platform/audio_file_picker.dart";
 import "../../visualizers/visualizer_input.dart";
+import "../background/engine_visualizer_input.dart";
 import "frame_stats.dart";
 
 /// State and actions of the Phase 2 player screen.
@@ -14,11 +14,11 @@ import "frame_stats.dart";
 /// Wraps an [AudioEngine], remembers the loaded track and the visualizer
 /// settings, and publishes the playback position on a timer.
 class PlayerController extends ChangeNotifier {
-  /// Creates a controller for [engine].
+  /// Creates a controller for [engine], which opens files with [filePicker].
   ///
   /// When [autoplayPath] is set, the file is played right away and the
   /// position, spectrum peak and [frameStats] are printed once per second.
-  PlayerController(this.engine, {String? autoplayPath})
+  PlayerController(this.engine, this.filePicker, {String? autoplayPath})
     : _autoplayPath = autoplayPath {
     _events = engine.events.listen(_onEvent);
     _poll = Timer.periodic(_pollInterval, (_) => _updatePosition());
@@ -33,6 +33,12 @@ class PlayerController extends ChangeNotifier {
   /// The engine that plays the tracks.
   final AudioEngine engine;
 
+  /// Opens the file dialog for [pickFile].
+  final AudioFilePicker filePicker;
+
+  /// What the visualizer reads, also used for the autoplay log.
+  late final input = EngineVisualizerInput(engine);
+
   /// Frame timings of the app, shown by the overlay.
   final frameStats = FrameStats();
 
@@ -46,6 +52,8 @@ class PlayerController extends ChangeNotifier {
   AudioTrack? _track;
   String? _trackName;
   String? _error;
+  int _openCount = 0;
+  bool _isDisposed = false;
   VisualizerSettings _settings = const VisualizerSettings(
     styleId: "bottom",
     color: ToxenColors.accent,
@@ -73,40 +81,42 @@ class PlayerController extends ChangeNotifier {
   double get volume => engine.volume;
 
   /// Lets the user pick an audio file and plays it.
-  Future<void> pickFile() async {
-    try {
-      final file = await FilePicker.pickFile(type: FileType.audio);
-      if (file == null) return;
-      final path = file.path;
-      await openSource(
-        path != null
-            ? AudioSource.file(path)
-            : AudioSource.bytes(file.name, await file.readAsBytes()),
-      );
-    } on Exception catch (error) {
-      _fail("Could not pick a file: $error");
-    }
-  }
+  Future<void> pickFile() => _guard(() async {
+    final source = await filePicker.pickAudio();
+    if (source != null) await openSource(source);
+  });
 
   /// Loads [source], replacing the loaded track, and starts playing it.
-  Future<void> openSource(AudioSource source) async {
+  ///
+  /// When another open starts before this one finishes, this one is dropped
+  /// and its track freed.
+  Future<void> openSource(AudioSource source) => _guard(() async {
+    final ticket = ++_openCount;
     _error = null;
-    try {
-      final previous = _track;
-      final track = await engine.load(source);
-      await engine.play(track);
-      _track = track;
-      _trackName = _nameOf(source);
-      if (previous != null) await engine.unload(previous);
-    } on AudioEngineException catch (error) {
-      _fail(error.message);
+    final track = await engine.load(source);
+    if (ticket != _openCount || _isDisposed) {
+      await _unloadQuietly(track);
       return;
     }
-    notifyListeners();
-  }
+    try {
+      await engine.play(track);
+    } on AudioEngineException {
+      await _unloadQuietly(track);
+      rethrow;
+    }
+    if (ticket != _openCount || _isDisposed) {
+      await _unloadQuietly(track);
+      return;
+    }
+    final previous = _track;
+    _track = track;
+    _trackName = _nameOf(source);
+    _notify();
+    if (previous != null) await _unloadQuietly(previous);
+  });
 
   /// Pauses, resumes, or restarts the track when it has ended.
-  Future<void> togglePlay() async {
+  Future<void> togglePlay() => _guard(() async {
     final track = _track;
     if (track == null) return;
     if (engine.isPlaying) {
@@ -116,11 +126,11 @@ class PlayerController extends ChangeNotifier {
     } else {
       await engine.resume();
     }
-    notifyListeners();
-  }
+    _notify();
+  });
 
   /// Moves playback to [target].
-  Future<void> seekTo(Duration target) async {
+  Future<void> seekTo(Duration target) => _guard(() async {
     final track = _track;
     if (track == null) return;
     if (engine.current == null) {
@@ -129,7 +139,7 @@ class PlayerController extends ChangeNotifier {
       await engine.seek(target);
     }
     _updatePosition();
-  }
+  });
 
   /// Sets the output volume from 0 to 1.
   void setVolume(double value) {
@@ -146,18 +156,38 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _poll.cancel();
     _log?.cancel();
     unawaited(_events.cancel());
+    final track = _track;
+    _track = null;
+    if (track != null) unawaited(_unloadQuietly(track));
     frameStats.dispose();
     position.dispose();
     super.dispose();
   }
 
+  Future<void> _guard(Future<void> Function() action) async {
+    try {
+      await action();
+    } on AudioEngineException catch (error) {
+      _fail(error.message);
+    }
+  }
+
+  Future<void> _unloadQuietly(AudioTrack track) async {
+    try {
+      await engine.unload(track);
+    } on AudioEngineException catch (error) {
+      debugPrint("[player] ${error.message}");
+    }
+  }
+
   void _onEvent(PlaybackEvent event) {
     if (event.type == PlaybackEventType.error) _error = event.message;
     if (event.type == PlaybackEventType.ended) position.value = Duration.zero;
-    notifyListeners();
+    _notify();
   }
 
   void _updatePosition() {
@@ -166,14 +196,18 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _fail(String message) {
+    if (_isDisposed) return;
     _error = message;
     debugPrint("[player] $message");
     notifyListeners();
   }
 
+  void _notify() {
+    if (!_isDisposed) notifyListeners();
+  }
+
   void _printLog() {
-    final bytes = Uint8List(AnalyserSpectrum.lengthFor(_settings.fftSize));
-    engine.readSpectrum(bytes, _settings.fftSize);
+    final bytes = input.lastSpectrum;
     final peak = bytes.fold<int>(0, (max, value) => value > max ? value : max);
     debugPrint(
       "[player] ${_autoplayPath ?? ""} "
