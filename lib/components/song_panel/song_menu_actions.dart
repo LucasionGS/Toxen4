@@ -11,10 +11,11 @@ import "../../toxen/song_settings_clipboard.dart";
 import "../../toxen/toxen_exception.dart";
 import "../../visualizers/visualizer_registry.dart";
 import "../../visualizers/visualizer_style_option.dart";
+import "../edit_song/edit_song_target.dart";
 import "../notifications/notify.dart";
+import "../playlist_panel/playlist_manager_dialog.dart";
 import "../shell/toxen_scope.dart";
 import "delete_song_dialog.dart";
-import "song_playlists_dialog.dart";
 import "song_selection.dart";
 
 /// What a row of the song menu does (`LIB-16`, `LIB-17`).
@@ -218,9 +219,9 @@ class SongActions {
           Notify.error("Close the editor that is open first.");
           return;
         }
-        services.shell.openSection("editSong");
+        EditSongTarget.open(services, songs.first);
       case SongMenuAction.managePlaylists:
-        await showSongPlaylistsDialog(context, songs);
+        await showPlaylistManager(context, songs: songs);
       case SongMenuAction.copySettings:
         await _copy(
           SongSettingsClipboard.encodeSettings(songs.first),
