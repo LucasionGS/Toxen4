@@ -6,6 +6,7 @@ import "package:flutter_soloud/flutter_soloud.dart" as sl;
 
 import "analyser_spectrum.dart";
 import "audio_engine.dart";
+import "soloud_audio_effects.dart";
 import "w3c_analyser.dart";
 
 /// [AudioEngine] backed by flutter_soloud, used on every platform.
@@ -249,6 +250,32 @@ class SoloudAudioEngine implements AudioEngine {
 
   @override
   Future<void> stop() => _serial(_stop);
+
+  @override
+  Future<void> crossfade(
+    AudioTrack next,
+    Duration duration, {
+    Duration from = Duration.zero,
+  }) {
+    // TODO(builder): second voice at volume 0, fadeVolume both over
+    // [duration], stop the old voice after the fade and emit fadedOut.
+    throw UnimplementedError();
+  }
+
+  @override
+  double get playbackRate {
+    // TODO(builder): backing field, 1 by default.
+    throw UnimplementedError();
+  }
+
+  @override
+  set playbackRate(double value) {
+    // TODO(builder): setRelativePlaySpeed on the playing voices.
+    throw UnimplementedError();
+  }
+
+  @override
+  final SoloudAudioEffects effects = SoloudAudioEffects();
 
   Future<void> _stop() async {
     final handle = _handle;

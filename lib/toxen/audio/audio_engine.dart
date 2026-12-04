@@ -1,10 +1,14 @@
 import "dart:typed_data";
 
+import "../toxen_exception.dart";
+import "audio_effects.dart";
+
+export "audio_effects.dart";
+
 /// Plays songs and exposes the data the visualizers need.
 ///
-/// Implementations are chosen once in `bootstrap.dart`. The full interface
-/// (crossfade, effects, playback rate) is described in `docs/PLAN.md` §2.3
-/// and grows with the phases that need it.
+/// Implementations are chosen once in `bootstrap.dart`. One track plays at a
+/// time, two during a [crossfade].
 abstract interface class AudioEngine {
   /// Short name of the backend, shown in diagnostics.
   String get name;
@@ -43,6 +47,31 @@ abstract interface class AudioEngine {
 
   /// Stops the current track. It stays loaded.
   Future<void> stop();
+
+  /// Starts [next] at [from] at volume 0 and fades it in while the current
+  /// track fades out, both over [duration] (`PB-14`).
+  ///
+  /// Completes once [next] is playing: from then on [current], [position] and
+  /// [events] follow [next]. The outgoing track never emits
+  /// [PlaybackEventType.ended]; when its fade finishes it is stopped (not
+  /// unloaded) and a [PlaybackEventType.fadedOut] event names it, so the
+  /// caller can unload it. Starting another [play] or [crossfade] during a
+  /// fade stops the outgoing track at once. With nothing playing, this is
+  /// [play].
+  Future<void> crossfade(
+    AudioTrack next,
+    Duration duration, {
+    Duration from = Duration.zero,
+  });
+
+  /// Playback speed of the current and later tracks, 1 = normal (`PB-20`).
+  /// Pitch changes with it, as with Toxen3's `playbackRate` on a media
+  /// element.
+  double get playbackRate;
+  set playbackRate(double value);
+
+  /// The effects applied to everything the engine plays (`AFX-01`).
+  AudioEffects get effects;
 
   /// The track that is playing or paused, or `null` when stopped.
   AudioTrack? get current;
@@ -141,6 +170,10 @@ enum PlaybackEventType {
 
   /// Playback failed; see [PlaybackEvent.message].
   error,
+
+  /// The outgoing track of a [AudioEngine.crossfade] finished fading and was
+  /// stopped. It is still loaded.
+  fadedOut,
 }
 
 /// An event on [AudioEngine.events].
@@ -159,12 +192,9 @@ final class PlaybackEvent {
 }
 
 /// Thrown when the audio backend fails in a way the user can act on.
-class AudioEngineException implements Exception {
+class AudioEngineException extends ToxenException {
   /// Creates an exception with a [message] that says how to fix the problem.
-  const AudioEngineException(this.message);
-
-  /// A readable sentence describing the problem and its fix.
-  final String message;
+  const AudioEngineException(super.message, {super.cause});
 
   @override
   String toString() => "AudioEngineException: $message";
