@@ -320,21 +320,33 @@ class _ProgressBarState extends State<ProgressBar>
         curve: ToxenMetrics.progressCurve,
         height: isExpanded ? ProgressBar.hoverHeight : ProgressBar.restHeight,
         decoration: BoxDecoration(
-          color: Color(isExpanded ? 0x29FFFFFF : 0x1FFFFFFF),
+          // Toxen3's `rgba(255, 255, 255, 0.12)` track under its inset shadow
+          // and `filter: drop-shadow(1px 1px 1px black)` renders as this grey
+          // over the background (measured on the h-fullscreen screen:
+          // out = bg * 0.24 + 76 on every channel); hover is 4 % lighter
+          color: Color(isExpanded ? 0xC1737373 : 0xC1646464),
           borderRadius: BorderRadius.circular(ToxenMetrics.radiusXs),
           border: Border.all(
             color: widget.isTouch || !isExpanded
                 ? const Color(0xFFFFFFFF)
                 : glow,
           ),
+          // A BoxShadow is also painted under the box, so the drop shadow
+          // only goes outside it
           boxShadow: [
             const BoxShadow(
               color: Color(0xFF000000),
               offset: Offset(1, 1),
               blurRadius: 1,
+              blurStyle: BlurStyle.outer,
             ),
             if (isExpanded)
-              BoxShadow(color: glow, blurRadius: 12, spreadRadius: -2),
+              BoxShadow(
+                color: glow,
+                blurRadius: 12,
+                spreadRadius: -2,
+                blurStyle: BlurStyle.outer,
+              ),
           ],
         ),
         child: Stack(
