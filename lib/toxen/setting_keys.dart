@@ -663,6 +663,25 @@ abstract final class SettingKeys {
 
   //#endregion
 
+  //#region Toxen4 interface state
+
+  /// Id of the last open Settings tab (`SET-76`). `null` = General.
+  static const settingsTab = SettingKey<String?>(
+    "settingsTab",
+    SettingType.string,
+    null,
+  );
+
+  /// Id of the last open tab inside Settings > Visuals (`SET-76`). `null` =
+  /// Theme & Appearance.
+  static const settingsVisualsTab = SettingKey<String?>(
+    "settingsVisualsTab",
+    SettingType.string,
+    null,
+  );
+
+  //#endregion
+
   //#region Deprecated (read only to migrate)
 
   /// Toxen3 v1 remote library switch, migrated to [libraryFilter].
@@ -770,6 +789,8 @@ abstract final class SettingKeys {
     lastShownChangeNotesVersion,
     enabledExtensions,
     providers,
+    settingsTab,
+    settingsVisualsTab,
     isRemote,
     remoteSyncOnStartup,
     remoteSyncOnSongEdit,

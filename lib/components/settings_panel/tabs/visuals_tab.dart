@@ -1,6 +1,14 @@
 import "package:material_ui/material_ui.dart";
 
-/// Settings > Visuals, with the inner tabs of `visualsTabs` (Toxen3 `SettingsPanel.tsx`; SET-76 (inner tab memory)).
+import "../../../theme/toxen_text_styles.dart";
+import "../../../toxen/settings.dart";
+import "../setting_actions.dart";
+import "../settings_page.dart";
+import "../settings_tab_view.dart";
+import "../settings_tabs.dart";
+
+/// Settings > Visuals, with the inner tabs of `visualsTabs` (Toxen3
+/// `SettingsPanel.tsx`; SET-76 (inner tab memory)).
 ///
 /// Reads services with `ToxenScope.of(context)`.
 class VisualsTab extends StatelessWidget {
@@ -9,7 +17,23 @@ class VisualsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // TODO(builder): P15 Settings.
-    return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: SettingsPage.controlGap),
+          child: Text("Visuals", style: context.toxenText.h2),
+        ),
+        ListenableBuilder(
+          listenable: Settings.listenable,
+          builder: (context, child) => SettingsTabView(
+            tabs: visualsTabs,
+            selectedId: Settings.get(SettingKeys.settingsVisualsTab),
+            onSelected: (id) =>
+                applySetting(SettingKeys.settingsVisualsTab, id),
+          ),
+        ),
+      ],
+    );
   }
 }

@@ -29,7 +29,8 @@ final class SettingsTab {
     this.isAvailable = _always,
   });
 
-  /// Stored in the `toxen4.settingsTab` setting (tab memory, `SET-76`).
+  /// Stored in the `settingsTab` setting, or `settingsVisualsTab` for
+  /// Visuals' inner tabs (tab memory, `SET-76`).
   final String id;
 
   final String title;

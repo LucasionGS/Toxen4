@@ -1,6 +1,14 @@
 import "package:material_ui/material_ui.dart";
 
-/// The Settings section: tabs from `settingsTabs`, remembering the last one (Toxen3 `SettingsPanel.tsx`; SET-76).
+import "../../theme/toxen_text_styles.dart";
+import "../../toxen/settings.dart";
+import "../shell/toxen_scope.dart";
+import "setting_actions.dart";
+import "settings_tab_view.dart";
+import "settings_tabs.dart";
+
+/// The Settings section: tabs from `settingsTabs`, remembering the last one
+/// (Toxen3 `SettingsPanel.tsx`; SET-76).
 ///
 /// Reads services with `ToxenScope.of(context)`.
 class SettingsPanel extends StatelessWidget {
@@ -9,7 +17,25 @@ class SettingsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // TODO(builder): P15 Settings.
-    return const SizedBox.shrink();
+    final platform = ToxenScope.of(context).platform;
+    final tabs = [
+      for (final tab in settingsTabs)
+        if (tab.isAvailable(platform)) tab,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text("Settings", style: context.toxenText.h1),
+        const SizedBox(height: 16),
+        ListenableBuilder(
+          listenable: Settings.listenable,
+          builder: (context, child) => SettingsTabView(
+            tabs: tabs,
+            selectedId: Settings.get(SettingKeys.settingsTab),
+            onSelected: (id) => applySetting(SettingKeys.settingsTab, id),
+          ),
+        ),
+      ],
+    );
   }
 }
