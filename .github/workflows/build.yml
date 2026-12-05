@@ -163,7 +163,8 @@ jobs:
       - run: |
           # On failure, show the Xcode errors that flutter's summary hides.
           flutter build ios --release --no-codesign -v > ios-build.log 2>&1 || {
-            grep -E "error:|requires a development team|Signing for|code ?sign" ios-build.log | sort -u | head -60
+            grep -E "error(\[E[0-9]+\])?:|requires a development team|Signing for" ios-build.log | head -60
+            grep -A60 "Cargokit BuildTool failed" ios-build.log | head -120
             tail -40 ios-build.log
             exit 1
           }
