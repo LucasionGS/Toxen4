@@ -19,9 +19,9 @@ import "device_storage_section.dart";
 import "import_files.dart";
 import "toxen3_import_modal.dart";
 
-/// The Import section: add files (`LIB-08`), the library folder (`LIB-02`)
-/// and the Toxen3 import (Toxen3 `ImportPanel/*`, design §4.27). The media
-/// downloader joins in Phase 7.
+/// The Import section: add songs and song packages (`LIB-08`, `IMP-04`,
+/// `IMP-05`), the library folder (`LIB-02`) and the Toxen3 import (Toxen3
+/// `ImportPanel/*`, design §4.27). The media downloader joins in Phase 7.
 ///
 /// Reads services with `ToxenScope.of(context)`.
 class ImportSection extends StatefulWidget {
@@ -35,17 +35,14 @@ class ImportSection extends StatefulWidget {
 class _ImportSectionState extends State<ImportSection> {
   bool _isImporting = false;
 
-  /// Runs [pick], then imports what it returned. Folder results are filtered
-  /// to media quietly, because most of a folder isn't songs.
-  Future<void> _import(
-    Future<List<PickedFile>> Function() pick, {
-    bool skipUnsupported = false,
-  }) async {
+  /// Runs [pick], then imports what it returned. Files that aren't songs,
+  /// such as the covers in a folder, are skipped with one notice.
+  Future<void> _import(Future<List<PickedFile>> Function() pick) async {
     setState(() => _isImporting = true);
     try {
       final files = await pick();
-      if (files.isEmpty) return;
-      await importPickedFiles(files, skipUnsupported: skipUnsupported);
+      if (files.isEmpty || !mounted) return;
+      await importPickedFiles(ToxenScope.of(context), files);
     } on ToxenException catch (error) {
       Notify.error(error.message);
     } finally {
@@ -55,9 +52,9 @@ class _ImportSectionState extends State<ImportSection> {
 
   Future<void> _addFiles(ToxenPlatform platform) => _import(
     () => platform.pickFileData(
-      kind: PickFileKind.media,
+      kind: PickFileKind.mediaAndPackages,
       allowMultiple: true,
-      title: "Choose songs to import",
+      title: "Choose songs or song packages to import",
     ),
   );
 
@@ -66,7 +63,6 @@ class _ImportSectionState extends State<ImportSection> {
       kind: PickFileKind.media,
       title: "Choose a folder of songs",
     ),
-    skipUnsupported: true,
   );
 
   Future<void> _changeFolder(ToxenPlatform platform) async {
@@ -147,10 +143,12 @@ class _ImportSectionState extends State<ImportSection> {
                     ),
                 ],
               ),
-              if (platform.isWeb) ...[
+              if (!platform.isMobile) ...[
                 const SizedBox(height: 8),
                 Text(
-                  "You can also drop songs or folders onto the window.",
+                  "You can also drop songs, folders, song packages (.txz) "
+                  "and themes onto the window. Images, subtitles and "
+                  "storyboards go to the playing song.",
                   style: text.help,
                 ),
               ],

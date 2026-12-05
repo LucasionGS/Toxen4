@@ -36,9 +36,12 @@ lib/
                             audio focus back (pure over MediaSessionPlayer + MediaSession)
     audio/                  AudioEngine, AudioEffects + soloud implementations, spectrum maths
     storage/                SongStorage interface, LocalSongStorage (dart:io), info repair and builder (pure)
-    import/                 Toxen3Importer (dry run + apply), ImportReport
+    import/                 Toxen3Importer (dry run + apply), ImportReport, TxzPackage (song packages), ThemePackage
+                            (theme json/zip), DropImporter + DropPlan (what a drop does), SongFileExport (Edit Song
+                            Export tab), archive_paths (zip-slip check)
     platform/               ToxenPlatform (+ _io/_web), FolderAccess (io/memory), MediaTools (process/no-op), pickers,
-                            WindowController (desktop window_manager / no-op), MediaSession (audio_service on
+                            WindowController (desktop window_manager / no-op), desktop drag-and-drop (desktop_drop,
+                            dropped_files.dart), save dialog (save_file_dialog.dart), MediaSession (audio_service on
                             Android/iOS/macOS, MPRIS on Linux, SMTC on Windows / no-op in tools), PickedFile
       web/                  web-only implementations, imported only by toxen_platform_web.dart: WebStorage with
                             OPFS FolderAccess and OpfsSongStorage (appdata/, library/), WebFileInput (pickers and

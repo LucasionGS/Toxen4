@@ -101,7 +101,11 @@ final class WebFileInput {
     if (extensions == null) return null;
     return [
       for (final extension in extensions) ".$extension",
-      if (kind == PickFileKind.media) ...["audio/*", "video/*"],
+      if (kind == PickFileKind.media ||
+          kind == PickFileKind.mediaAndPackages) ...[
+        "audio/*",
+        "video/*",
+      ],
       if (kind == PickFileKind.images) "image/*",
     ].join(",");
   }

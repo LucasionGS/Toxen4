@@ -1,5 +1,7 @@
 import "dart:typed_data";
 
+import "package:desktop_drop/desktop_drop.dart";
+
 import "../media_session_bridge.dart";
 import "../song_library.dart";
 import "../storage/song_storage.dart";
@@ -10,6 +12,7 @@ import "media_session.dart";
 import "media_tools.dart";
 import "no_discord_presence.dart";
 import "no_media_tools.dart";
+import "save_file_dialog.dart";
 import "toxen_platform.dart";
 import "web/web_fetch.dart";
 import "web/web_file_input.dart";
@@ -40,6 +43,10 @@ final class ToxenPlatformWeb implements ToxenPlatform {
   Future<void> init() async {
     _appData = await WebStorage.openAppData();
     _fileInput.attach();
+    // The drag-and-drop plugin (desktop only in use) registers page handlers
+    // on the web too and reports every drag to this channel, so it needs a
+    // receiver or each drag logs an error. WebFileInput takes the drops.
+    DesktopDrop.instance.init();
   }
 
   @override
@@ -127,6 +134,22 @@ final class ToxenPlatformWeb implements ToxenPlatform {
 
   @override
   Stream<List<PickedFile>> get fileDrops => _fileInput.drops;
+
+  @override
+  Future<bool> saveFile({
+    required String fileName,
+    required Uint8List bytes,
+    String mimeType = "application/octet-stream",
+    String? title,
+  }) async {
+    await showSaveFileDialog(
+      fileName: fileName,
+      bytes: bytes,
+      mimeType: mimeType,
+      title: title,
+    );
+    return true;
+  }
 
   @override
   Future<DeviceStorageInfo?> deviceStorageInfo() => WebStorage.info();

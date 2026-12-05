@@ -4,6 +4,7 @@ import "dart:collection";
 import "package:flutter/foundation.dart";
 
 import "change_signal.dart";
+import "import/txz_package.dart";
 import "library_index.dart";
 import "media_formats.dart";
 import "platform/picked_file.dart";
@@ -330,6 +331,41 @@ abstract final class SongLibrary {
     }
     if (results.any((result) => result.isSuccess)) _signal.notify();
     return results;
+  }
+
+  /// Imports the song package (`.txz`) [file] as a new song (`IMP-05`): the
+  /// package's files are extracted into a new folder with a new uid. A
+  /// package that can't be read, or has an entry outside the song's folder,
+  /// fails on its own and adds nothing.
+  static Future<Result<Song>> importPackage(PickedFile file) async {
+    final storage = _storage;
+    if (storage == null) {
+      return const Failure(
+        "The library hasn't loaded yet, so nothing can be imported.",
+      );
+    }
+    try {
+      final song = await TxzPackage.import(
+        await file.readBytes(),
+        packageName: file.name,
+        storage: storage,
+        takenUids: _byUid.keys.toSet(),
+      );
+      _songs = _sorted([..._songs, song], _sortOrder);
+      _byUid = {..._byUid, song.uid: song};
+      _addedAt[song.uid] = DateTime.now();
+      _signal.notify();
+      return Success(song);
+    } on ToxenException catch (error) {
+      return Failure("Couldn't import ${file.name}: ${error.message}");
+    } on Exception catch (error) {
+      return Failure("Couldn't import ${file.name} ($error).");
+    } on OutOfMemoryError {
+      return Failure(
+        "Couldn't import ${file.name}: it is too big to load into memory "
+        "here. Close other tabs or apps and try again.",
+      );
+    }
   }
 
   static Future<Result<Song>> _importFile(PickedFile file) async {

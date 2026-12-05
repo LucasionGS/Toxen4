@@ -30,6 +30,8 @@ const appDependencies = <String, String>{
   "flutter_secure_storage": "11.2.0",
   "socket_io_client": "^3.1.6",
   "url_launcher": "^6.3.3",
+  "archive": "^4.7.1",
+  "desktop_drop": "^0.8.0",
 };
 
 /// The direct development dependencies, as [appDependencies].

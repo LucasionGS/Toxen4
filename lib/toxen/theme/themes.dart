@@ -100,11 +100,15 @@ abstract final class Themes {
   }
 
   /// Saves [theme] to its folder (the theme editor's Save), with the images
-  /// staged for it ([stageImage]) that it uses.
+  /// it uses: the bytes in [images] by file name (an import), else the ones
+  /// staged for it ([stageImage]).
   ///
   /// Throws a [ThemeException] when the name can't be a folder name or the
   /// files can't be written.
-  static Future<void> save(ThemeModel theme) async {
+  static Future<void> save(
+    ThemeModel theme, {
+    Map<String, Uint8List> images = const {},
+  }) async {
     final appData = _appData;
     if (appData == null) {
       throw const ThemeException(
@@ -113,7 +117,9 @@ abstract final class Themes {
     }
     _checkName(theme.name);
     for (final image in {theme.backgroundImage, theme.sidepanelImage}) {
-      final bytes = image == null ? null : stagedImage(theme, image);
+      final bytes = image == null
+          ? null
+          : images[image] ?? stagedImage(theme, image);
       if (bytes == null) continue;
       try {
         await appData.writeBytes("$_folder/${theme.name}/$image", bytes);

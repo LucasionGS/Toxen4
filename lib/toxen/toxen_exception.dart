@@ -41,7 +41,8 @@ class MediaToolsException extends ToxenException {
   const MediaToolsException(super.message, {super.cause});
 }
 
-/// A Toxen3 import couldn't be planned or applied.
+/// A Toxen3 import, a song package or a theme file couldn't be planned,
+/// read or applied.
 class ImportException extends ToxenException {
   /// Creates an import exception.
   const ImportException(super.message, {super.cause});

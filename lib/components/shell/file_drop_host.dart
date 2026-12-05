@@ -3,16 +3,18 @@ import "dart:async";
 import "package:material_ui/material_ui.dart";
 
 import "../../toxen/platform/toxen_platform.dart";
-import "../../toxen/song_library.dart";
 import "../import_panel/import_files.dart";
 import "../notifications/notify.dart";
 import "toxen_scope.dart";
 
-/// Imports the songs the user drops onto the window (`WEB-02`).
+/// Imports what the user drops onto the window (`WEB-02`, `IMP-01`,
+/// `IMP-03`).
 ///
-/// Listens to [ToxenPlatform.fileDrops], which only emits on the web for
-/// now, and imports the media files in each drop with the same toasts as the
-/// import panel. Drops that arrive while an import runs wait for it, so two
+/// Listens to [ToxenPlatform.fileDrops] (the web and the desktop apps) and
+/// imports each drop with the same toasts as the import panel: songs and
+/// song packages become songs, images, subtitles and storyboards go to the
+/// playing song, theme files install a theme. The loading screen shows the
+/// progress. Drops that arrive while an import runs wait for it, so two
 /// imports never write to the library at once.
 class FileDropHost extends StatefulWidget {
   /// Creates the host around [child].
@@ -50,7 +52,7 @@ class DropQueue {
 }
 
 class _FileDropHostState extends State<FileDropHost> {
-  ToxenPlatform? _platform;
+  ToxenServices? _services;
   StreamSubscription<List<PickedFile>>? _subscription;
   final _queue = DropQueue(
     (error) => Notify.error("Couldn't import the dropped files: $error"),
@@ -59,11 +61,11 @@ class _FileDropHostState extends State<FileDropHost> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final platform = ToxenScope.of(context).platform;
-    if (identical(platform, _platform)) return;
-    _platform = platform;
+    final services = ToxenScope.of(context);
+    if (identical(services, _services)) return;
+    _services = services;
     unawaited(_subscription?.cancel());
-    _subscription = platform.fileDrops.listen(_onDrop);
+    _subscription = services.platform.fileDrops.listen(_onDrop);
   }
 
   @override
@@ -73,14 +75,9 @@ class _FileDropHostState extends State<FileDropHost> {
   }
 
   void _onDrop(List<PickedFile> files) {
-    if (SongLibrary.isReadOnly) {
-      Notify.warn(
-        "The library is read-only until the Toxen3 import is applied or "
-        "skipped, so songs can't be added yet.",
-      );
-      return;
-    }
-    _queue.add(() => importPickedFiles(files, skipUnsupported: true));
+    final services = _services;
+    if (services == null) return;
+    _queue.add(() => importPickedFiles(services, files));
   }
 
   @override

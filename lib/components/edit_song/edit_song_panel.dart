@@ -20,6 +20,7 @@ import "../sidepanel/sidepanel_section.dart";
 import "edit_song_session.dart";
 import "edit_song_target.dart";
 import "tabs/effects_tab.dart";
+import "tabs/export_tab.dart";
 import "tabs/files_media_tab.dart";
 import "tabs/floating_title_tab.dart";
 import "tabs/general_tab.dart";
@@ -27,7 +28,7 @@ import "tabs/visualizer_tab.dart";
 
 /// The hidden Edit Song section for the playing or chosen song (Toxen3
 /// `Sidepanel/Panels/EditSong/EditSong.tsx`; ED-01-ED-05, ED-07-ED-09,
-/// ED-11, ED-13, ED-14).
+/// ED-11, ED-13, ED-14; the Export tab is `IMP-06`, `IMP-07`).
 ///
 /// Edits the song from [EditSongTarget] when one was chosen, else the
 /// playing song, and follows the playing song while no target is set. With
@@ -50,7 +51,8 @@ enum _EditTab {
   files("Files & Media", "file-music"),
   visualizer("Visualizer", "wave-square"),
   effects("Effects", "star"),
-  floatingTitle("Floating Title", "heading");
+  floatingTitle("Floating Title", "heading"),
+  export("Export", "file-export");
 
   const _EditTab(this.title, this.icon);
 
@@ -235,9 +237,16 @@ class _Body extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDesktop = ToxenScope.of(context).platform.isDesktop;
     final tabs = [
       for (final candidate in _EditTab.values)
-        if (!(session.isPlaylistMode && candidate == _EditTab.general))
+        if (!(session.isPlaylistMode && candidate == _EditTab.general) &&
+            !(candidate == _EditTab.export &&
+                (session.isPlaylistMode ||
+                    !EditSongExportTab.isAvailable(
+                      session.song,
+                      isDesktop: isDesktop,
+                    ))))
           candidate,
     ];
     final selected = tabs.contains(tab) ? tab : tabs.first;
@@ -287,6 +296,7 @@ class _Body extends StatelessWidget {
                   _EditTab.floatingTitle => EditSongFloatingTitleTab(
                     session: session,
                   ),
+                  _EditTab.export => EditSongExportTab(session: session),
                 },
               ),
             ),

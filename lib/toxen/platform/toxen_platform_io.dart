@@ -3,6 +3,10 @@ import "dart:convert";
 import "dart:io";
 import "dart:typed_data";
 
+import "package:desktop_drop/desktop_drop.dart";
+// The listener's event types aren't exported by the package
+// ignore: implementation_imports
+import "package:desktop_drop/src/events.dart";
 import "package:file_picker/file_picker.dart";
 import "package:path/path.dart" as p;
 import "package:path_provider/path_provider.dart";
@@ -13,6 +17,7 @@ import "../toxen_exception.dart";
 import "audio_service_media_session.dart";
 import "desktop_window_controller.dart";
 import "discord_presence.dart";
+import "dropped_files.dart";
 import "folder_access.dart";
 import "io_folder_access.dart";
 import "media_session.dart";
@@ -21,6 +26,7 @@ import "no_discord_presence.dart";
 import "no_media_tools.dart";
 import "process_media_tools.dart";
 import "rust_discord_presence.dart";
+import "save_file_dialog.dart";
 import "toxen_platform.dart";
 import "window_controller.dart";
 
@@ -41,6 +47,7 @@ final class ToxenPlatformIo implements ToxenPlatform {
   /// How long [fetchText] waits for the connection and for the answer.
   static const _fetchTimeout = Duration(seconds: 15);
 
+  final _drops = StreamController<List<PickedFile>>.broadcast();
   FolderAccess? _appData;
   String? _defaultLibraryFolder;
   MediaTools? _mediaTools;
@@ -50,6 +57,7 @@ final class ToxenPlatformIo implements ToxenPlatform {
     final support = await getApplicationSupportDirectory();
     _appData = IoFolderAccess(support.path);
     if (isDesktop) {
+      _attachDrops();
       final temp = await getTemporaryDirectory();
       _defaultLibraryFolder = p.join(_homeFolder, "Music", "ToxenMusic");
       _mediaTools = ProcessMediaTools(
@@ -229,7 +237,7 @@ final class ToxenPlatformIo implements ToxenPlatform {
     }
   }
 
-  /// Folder import comes to the desktop with drag-and-drop in Phase 7.
+  /// Folders come in by drag-and-drop ([fileDrops]), not through a picker.
   @override
   bool get canPickFolderFiles => false;
 
@@ -243,9 +251,46 @@ final class ToxenPlatformIo implements ToxenPlatform {
     );
   }
 
-  /// Desktop drag-and-drop comes in Phase 7 (`IMP-*`).
   @override
-  Stream<List<PickedFile>> get fileDrops => const Stream.empty();
+  Stream<List<PickedFile>> get fileDrops => _drops.stream;
+
+  @override
+  Future<bool> saveFile({
+    required String fileName,
+    required Uint8List bytes,
+    String mimeType = "application/octet-stream",
+    String? title,
+  }) async {
+    final saved = await showSaveFileDialog(
+      fileName: fileName,
+      bytes: bytes,
+      mimeType: mimeType,
+      title: title,
+    );
+    return saved != null;
+  }
+
+  //#region Drag and drop
+
+  /// Starts listening for drops on the window (desktop only; Android and iOS
+  /// have no drops to receive).
+  void _attachDrops() {
+    DesktopDrop.instance
+      ..init()
+      ..addRawDropEventListener(_onDropEvent);
+  }
+
+  void _onDropEvent(DropEvent event) {
+    if (event is! DropDoneEvent) return;
+    final paths = [for (final item in event.files) item.path];
+    unawaited(
+      expandDroppedPaths(paths).then((files) {
+        if (files.isNotEmpty && !_drops.isClosed) _drops.add(files);
+      }),
+    );
+  }
+
+  //#endregion
 
   @override
   Future<DeviceStorageInfo?> deviceStorageInfo() async => null;

@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:material_ui/material_ui.dart";
 
 import "../../../theme/kit/toxen_button.dart";
@@ -14,6 +16,7 @@ import "../../notifications/notify.dart";
 import "../../shell/toxen_scope.dart";
 import "../setting_actions.dart";
 import "../settings_page.dart";
+import "../theme_files.dart";
 
 /// Settings > Visuals > Theme & Appearance (Toxen3 `SettingsPanel.tsx`;
 /// SET-15, SET-27, THM-01).
@@ -65,6 +68,20 @@ class ThemeAppearanceTab extends StatelessWidget {
                 icon: "refresh",
                 label: "Reload Themes",
                 onPressed: () => _reload(services.platform.appData),
+              ),
+              ToxenButton(
+                icon: "file-import",
+                label: "Import Theme",
+                onPressed: () => unawaited(importThemeFiles(services)),
+              ),
+              ToxenButton(
+                icon: "download",
+                label: "Export Theme",
+                onPressed: Themes.selected == null
+                    ? null
+                    : () => unawaited(
+                        exportTheme(services.platform, Themes.selected!),
+                      ),
               ),
             ],
           ),

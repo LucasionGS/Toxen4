@@ -1,3 +1,5 @@
+import "dart:typed_data";
+
 import "../media_formats.dart";
 import "../storage/song_storage.dart";
 import "discord_presence.dart";
@@ -110,6 +112,20 @@ abstract interface class ToxenPlatform {
     String? title,
   });
 
+  /// Asks the user where to save [bytes] as [fileName] and writes them
+  /// (`IMP-07`, `IMP-10`): a save dialog on desktop and mobile, a download on
+  /// the web. Returns `false` when the user cancels; the web can't tell a
+  /// cancelled download and returns `true` once the browser has it.
+  ///
+  /// Throws a [ToxenException] when the dialog can't be opened or the file
+  /// can't be written.
+  Future<bool> saveFile({
+    required String fileName,
+    required Uint8List bytes,
+    String mimeType = "application/octet-stream",
+    String? title,
+  });
+
   /// Whether [pickFolderFiles] is available.
   bool get canPickFolderFiles;
 
@@ -126,8 +142,8 @@ abstract interface class ToxenPlatform {
   });
 
   /// Files and folders dropped onto the app window, one event per drop, with
-  /// folders expanded to the files inside them. Never emits on platforms
-  /// without drag-and-drop.
+  /// folders expanded to the files inside them (`IMP-01`). Never emits on
+  /// platforms without drag-and-drop (Android, iOS).
   Stream<List<PickedFile>> get fileDrops;
 
   /// How much storage the app's data uses, or `null` where that isn't
@@ -175,6 +191,13 @@ enum PickFileKind {
   /// Subtitle files (`.srt`, `.tst`, `.lrc`, `.vtt`).
   subtitles,
 
+  /// Audio and video files and song packages (`.txz`), the import panel's
+  /// choice.
+  mediaAndPackages,
+
+  /// Theme files: `.json` and `.zip`.
+  themes,
+
   /// Any file.
   any;
 
@@ -190,6 +213,10 @@ enum PickFileKind {
           ...nativeVideoExtensions,
           ...transcodedVideoExtensions,
         };
+      case PickFileKind.mediaAndPackages:
+        return [...PickFileKind.media.extensions!, "txz"];
+      case PickFileKind.themes:
+        return const ["json", "zip"];
       case PickFileKind.images:
         dotted = imageExtensions;
       case PickFileKind.subtitles:
