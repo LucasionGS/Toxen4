@@ -35,7 +35,9 @@ jobs:
         with:
           workspaces: rust -> target
       - run: flutter pub get
-      - run: dart run tool/set_version.dart --check
+      # Run from outside the package: `dart run` would build the plugins' native
+      # hooks, which need GTK headers this job doesn't install
+      - run: cp tool/set_version.dart "$RUNNER_TEMP/" && dart "$RUNNER_TEMP/set_version.dart" --check
       - run: dart format --output=none --set-exit-if-changed lib
       - run: flutter analyze
       - run: cargo fmt --check
