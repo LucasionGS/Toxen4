@@ -19,6 +19,9 @@ abstract interface class WindowController implements Listenable {
   /// Whether the window is maximized.
   bool get isMaximized;
 
+  /// Whether the window is shown, not hidden to the tray (`DSK-23`).
+  bool get isVisible;
+
   /// Prepares the frameless window and restores the saved size when
   /// `restoreWindowSize` is on. Called from `main.dart` before `runApp`.
   Future<void> init();
@@ -37,6 +40,10 @@ abstract interface class WindowController implements Listenable {
 
   /// Starts a window drag from the app bar or the mini-player handle.
   Future<void> startDragging();
+
+  /// Hides the window to the tray, or shows, restores and focuses a hidden
+  /// one (`DSK-23`).
+  Future<void> toggleVisibility();
 
   /// Stores the current window size in `windowWidth` and `windowHeight` when
   /// `restoreWindowSize` is on, and saves the settings (`SET-12`, `SET-13`).
@@ -57,6 +64,8 @@ final class NoWindowController extends ChangeNotifier
   @override
   bool get isMaximized => false;
   @override
+  bool get isVisible => true;
+  @override
   Future<void> init() async {}
   @override
   Future<void> minimize() async {}
@@ -70,6 +79,8 @@ final class NoWindowController extends ChangeNotifier
   Future<void> toggleMiniplayer() async {}
   @override
   Future<void> startDragging() async {}
+  @override
+  Future<void> toggleVisibility() async {}
   @override
   Future<void> saveSize() async {}
 }

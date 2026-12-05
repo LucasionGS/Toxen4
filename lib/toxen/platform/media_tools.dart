@@ -103,6 +103,12 @@ abstract interface class MediaTools {
   /// Throws a [MediaToolsException] when the download fails.
   Future<String> installYtdlp({void Function(double fraction)? onProgress});
 
+  /// Updates the yt-dlp [installYtdlp] put in the app's tools folder when a
+  /// newer release is out (`DIST-03`). A system yt-dlp is never touched.
+  /// Returns whether it updated; [onUpdating] runs before the download.
+  /// Throws a [MediaToolsException] when the check or download fails.
+  Future<bool> checkYtdlpUpdate({void Function()? onUpdating});
+
   /// Reads what yt-dlp knows about [url] (`YTD-03`): one video, or the
   /// videos a page lists. Empty when it found none.
   Future<List<OnlineVideo>> fetchVideoInfo(String url);

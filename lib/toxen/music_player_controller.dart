@@ -574,11 +574,38 @@ class MusicPlayerController extends ChangeNotifier
     }
     events._ended.add(song);
     position.value = Duration.zero;
+    final mediaChanged = _pendingMediaChanges.remove(song.uid);
     if (repeat || playableSongs.length == 1) {
+      if (mediaChanged) return _reload(SongLibrary.getSong(song.uid) ?? song);
       await _restart(track);
     } else {
       await playNext();
     }
+  }
+
+  /// Uids of songs whose media a sync replaced while they played (`PB-24`).
+  /// The new media is used from the next play, and a repeating song switches
+  /// to it when it ends, never mid-play.
+  final _pendingMediaChanges = <String>{};
+
+  /// Marks that a sync replaced the media of the song [uid] while it plays
+  /// (`PB-24`): when it ends and repeats, its new media is loaded instead of
+  /// restarting the old track.
+  void markMediaChanged(String uid) {
+    if (_current?.uid == uid) _pendingMediaChanges.add(uid);
+  }
+
+  /// Loads [song]'s media again and plays it from the start, replacing the
+  /// track of the same song that ended.
+  Future<void> _reload(Song song) async {
+    final token = ++_playToken;
+    bool isStale() => token != _playToken;
+    _setTranscodeProgress(null, isStale);
+    final loaded = await _loadSong(song, isStale);
+    if (loaded == null) return;
+    final (track, transcode) = loaded;
+    if (isStale()) return _discard(track, transcode);
+    await _start(song, track, transcode);
   }
 
   /// Starts the next song [_crossfadeDuration] before the end of the current

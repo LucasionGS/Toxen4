@@ -44,6 +44,7 @@ final class DesktopWindowController extends ChangeNotifier
   bool _isFullscreen = false;
   bool _isMiniplayer = false;
   bool _isMaximized = false;
+  bool _isHidden = false;
 
   // What the mini-player replaced, put back when it ends
   Rect? _boundsBeforeMiniplayer;
@@ -127,6 +128,24 @@ final class DesktopWindowController extends ChangeNotifier
     if (maximized == _isMaximized && fullscreen == _isFullscreen) return;
     _isMaximized = maximized;
     _isFullscreen = fullscreen;
+    notifyListeners();
+  }
+
+  @override
+  bool get isVisible => !_isHidden;
+
+  @override
+  Future<void> toggleVisibility() async {
+    final window = _window;
+    if (window == null) return;
+    if (_isHidden) {
+      window.show();
+      if (window.isMinimized) window.restore();
+      window.focus();
+    } else {
+      window.hide();
+    }
+    _isHidden = !_isHidden;
     notifyListeners();
   }
 

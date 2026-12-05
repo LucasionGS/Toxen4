@@ -58,6 +58,15 @@ class FakeAudioEngine implements AudioEngine {
     _isPlaying = true;
   }
 
+  /// Plays the current track to its end: playback stops, the track stays
+  /// loaded and an [PlaybackEventType.ended] event names it.
+  void end() {
+    final track = _current;
+    if (track == null) return;
+    _isPlaying = false;
+    _events.add(PlaybackEvent(PlaybackEventType.ended, track));
+  }
+
   @override
   Future<void> pause() async => _isPlaying = false;
 

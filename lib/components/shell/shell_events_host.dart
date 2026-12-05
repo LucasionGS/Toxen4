@@ -162,7 +162,8 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
   /// A sync change landed in the song that plays (`SYNC-13`): reloads its
   /// subtitles and storyboard. The background follows by itself, because
   /// the scene keys its images by the song's hash, which the changed info
-  /// replaced.
+  /// replaced. Replaced media is never swapped mid-play; it is marked, so a
+  /// repeat loads it (`PB-24`).
   void _onSyncApplied(SyncApplied applied) {
     final services = _services;
     if (services == null || services.player.current?.uid != applied.uid) {
@@ -172,6 +173,11 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
     final subtitles = song?.paths.subtitles;
     final storyboard = song?.paths.storyboard;
     bool touched(String? path) => path != null && applied.paths.contains(path);
+    final media = song?.paths.media;
+    final latestMedia = SongLibrary.getSong(applied.uid)?.paths.media ?? media;
+    if (touched(media) || touched(latestMedia) || media != latestMedia) {
+      services.player.markMediaChanged(applied.uid);
+    }
     if (applied.infoChanged || touched(subtitles)) {
       unawaited(services.subtitles.reload());
     }

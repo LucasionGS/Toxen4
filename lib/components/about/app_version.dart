@@ -35,6 +35,7 @@ const appDependencies = <String, String>{
   "media_kit": "^1.2.6",
   "media_kit_video": "^2.0.1",
   "media_kit_libs_video": "^1.0.7",
+  "tray_manager": "^0.9.2",
 };
 
 /// The direct development dependencies, as [appDependencies].

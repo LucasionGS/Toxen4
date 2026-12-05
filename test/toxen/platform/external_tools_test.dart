@@ -410,6 +410,124 @@ void main() {
     });
   });
 
+  group("yt-dlp self-update (DIST-03)", () {
+    late List<Uri> downloads;
+    late int fetches;
+    var latest = "2025.10.22";
+    Object? fetchError;
+
+    void buildUpdater(String version) {
+      downloads = [];
+      fetches = 0;
+      programs = _FakePrograms(
+        (run) => run.args.contains("--version")
+            ? _Script(stdoutLines: [version])
+            : _Script(stdoutLines: ['{"title": "Song"}']),
+      );
+      media = ProcessMediaTools(
+        tempFolder: p.join(root.path, "temp"),
+        toolsFolder: tools,
+        startProcess: programs.start,
+        lookUp: lookUp,
+        download: (url, destination, onProgress) async {
+          downloads.add(url);
+          await File(destination).writeAsString("#!new");
+        },
+        fetchLatestYtdlp: () async {
+          fetches++;
+          final error = fetchError;
+          if (error != null) throw error;
+          return latest;
+        },
+      );
+    }
+
+    Future<File> managed() async {
+      await Directory(tools).create(recursive: true);
+      return File(p.join(tools, "yt-dlp"))..writeAsStringSync("#!old");
+    }
+
+    setUp(() {
+      latest = "2025.10.22";
+      fetchError = null;
+    });
+
+    test("downloads the latest release over an outdated copy", () async {
+      installed = {"ffmpeg"};
+      final file = await managed();
+      buildUpdater("2025.01.15");
+      var updating = 0;
+
+      expect(
+        await media.checkYtdlpUpdate(onUpdating: () => updating++),
+        isTrue,
+      );
+      expect(updating, 1);
+      expect(downloads.single.path, endsWith("/yt-dlp_linux"));
+      expect(await file.readAsString(), "#!new");
+      expect(programs.runs.single.executable, file.path);
+      expect(programs.runs.single.args, ["--version"]);
+    });
+
+    test("leaves a current copy alone", () async {
+      installed = {"ffmpeg"};
+      final file = await managed();
+      buildUpdater("2025.10.22");
+
+      expect(await media.checkYtdlpUpdate(), isFalse);
+      expect(downloads, isEmpty);
+      expect(await file.readAsString(), "#!old");
+    });
+
+    test("never touches a system yt-dlp", () async {
+      buildUpdater("2020.01.01");
+      await media.findYtdlp();
+
+      expect(await media.checkYtdlpUpdate(), isFalse);
+      expect(programs.runs, isEmpty);
+      expect(fetches, 0);
+      expect(downloads, isEmpty);
+    });
+
+    test(
+      "keeps using the system yt-dlp after updating the managed one",
+      () async {
+        final file = await managed();
+        buildUpdater("2025.01.15");
+        await media.findYtdlp();
+
+        expect(await media.checkYtdlpUpdate(), isTrue);
+        expect(await file.readAsString(), "#!new");
+        await media.fetchVideoInfo("https://example.com/watch");
+        expect(programs.runs.last.executable, "/fake/bin/yt-dlp");
+      },
+    );
+
+    test("an offline check fails readably and changes nothing", () async {
+      installed = {"ffmpeg"};
+      final file = await managed();
+      buildUpdater("2025.01.15");
+      fetchError = const SocketException("offline");
+
+      await expectLater(
+        media.checkYtdlpUpdate(),
+        throwsA(
+          isA<MediaToolsException>().having(
+            (error) => error.message,
+            "message",
+            contains("Check your internet connection"),
+          ),
+        ),
+      );
+      expect(downloads, isEmpty);
+      expect(await file.readAsString(), "#!old");
+    });
+
+    test("NoMediaTools never updates", () async {
+      expect(await const NoMediaTools().checkYtdlpUpdate(), isFalse);
+    });
+  });
+
   group("ffmpeg trim and convert", () {
     // Lines as ffmpeg prints them, shortened
     const progress = "size=  64KiB time=00:00:05.00 bitrate= 96.0kbits/s";

@@ -18,6 +18,7 @@ import "no_media_tools.dart";
 import "save_file_dialog.dart";
 import "secret_store.dart";
 import "toxen_platform.dart";
+import "tray.dart";
 import "web/web_fetch.dart";
 import "web/web_file_input.dart";
 import "web/web_isolation.dart";
@@ -187,6 +188,9 @@ final class ToxenPlatformWeb implements ToxenPlatform {
 
   @override
   DiscordPresence get discordPresence => const NoDiscordPresence();
+
+  @override
+  Tray get tray => const NoTray();
 
   @override
   HueTransport get hueTransport => const NoHueTransport();

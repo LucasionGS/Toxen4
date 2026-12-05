@@ -53,6 +53,43 @@ Future<void> downloadFile(
   }
 }
 
+/// Reads the tag of the newest yt-dlp release, such as `2025.10.22`.
+typedef LatestVersionFetcher = Future<String> Function();
+
+/// Asks GitHub for the tag of yt-dlp's latest release (Toxen3 read it with
+/// `YTDlpWrap.getGithubReleases`).
+Future<String> fetchLatestYtdlpVersion() async {
+  final url = Uri.parse(
+    "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
+  );
+  final client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 20)
+    ..userAgent = "Toxen";
+  try {
+    final request = await client.getUrl(url);
+    request.headers.set(
+      HttpHeaders.acceptHeader,
+      "application/vnd.github+json",
+    );
+    final response = await request.close().timeout(const Duration(seconds: 30));
+    final body = await response
+        .transform(utf8.decoder)
+        .join()
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw HttpException("HTTP ${response.statusCode}", uri: url);
+    }
+    final json = jsonDecode(body);
+    final tag = json is Map<String, Object?> ? json["tag_name"] : null;
+    if (tag is! String || tag.trim().isEmpty) {
+      throw const FormatException("The release has no tag_name.");
+    }
+    return tag.trim();
+  } finally {
+    client.close();
+  }
+}
+
 /// Runs yt-dlp: finds or installs it, lists what a link holds, and downloads
 /// audio and subtitles (`YTD-01`, `YTD-03` to `YTD-06`). Used by
 /// `ProcessMediaTools`.
@@ -67,6 +104,7 @@ final class YtdlpRunner {
     required this.lookUp,
     required this.ffmpegPath,
     this.download = downloadFile,
+    this.fetchLatestVersion = fetchLatestYtdlpVersion,
   });
 
   /// Folder for downloads in progress.
@@ -86,6 +124,9 @@ final class YtdlpRunner {
 
   /// Downloads the yt-dlp binary.
   final FileDownloader download;
+
+  /// Reads the latest release's tag, for [checkUpdate].
+  final LatestVersionFetcher fetchLatestVersion;
 
   String? _path;
 
@@ -143,6 +184,57 @@ final class YtdlpRunner {
       );
     }
     return _path = target;
+  }
+
+  /// Path of the yt-dlp that [install] puts in [toolsFolder].
+  String get managedPath => p.join(toolsFolder, _binaryName);
+
+  /// Updates the yt-dlp in [toolsFolder] when a newer release is out
+  /// (`DIST-03`, Toxen3 `checkMediaDownloader`): compares its `--version`
+  /// with the latest release and downloads that one when they differ. A
+  /// yt-dlp anywhere else, such as the system's, is never touched.
+  ///
+  /// Returns whether it updated: `false` when Toxen installed none or it is
+  /// current. [onUpdating] runs before the download. Throws a
+  /// [MediaToolsException] when the check or the download fails.
+  Future<bool> checkUpdate({void Function()? onUpdating}) async {
+    final managed = managedPath;
+    if (!await File(managed).exists()) return false;
+    final result = await runTool(
+      startProcess,
+      managed,
+      const ["--version"],
+      keepStdout: true,
+      timeout: const Duration(seconds: 30),
+      missingMessage: _missingMessage,
+    );
+    final current = result.stdout
+        .map((line) => line.trim())
+        .firstWhere((line) => line.isNotEmpty, orElse: () => "");
+    if (result.exitCode != 0 || current.isEmpty) {
+      throw MediaToolsException(
+        _failureMessage("check yt-dlp's version", result),
+      );
+    }
+    final String latest;
+    try {
+      latest = await fetchLatestVersion();
+    } on Object catch (error) {
+      throw MediaToolsException(
+        "Could not check for a newer yt-dlp. Check your internet connection.",
+        cause: error,
+      );
+    }
+    if (latest == current) return false;
+    onUpdating?.call();
+    // Installing points the runner at the managed copy; keep the one found
+    final found = _path;
+    try {
+      await install();
+    } finally {
+      _path = found;
+    }
+    return true;
   }
 
   String _installHint() => installHint(

@@ -13,6 +13,7 @@ import "toxen/import/toxen3_importer.dart";
 import "toxen/integrations/hue/hue_manager.dart";
 import "toxen/media_session_bridge.dart";
 import "toxen/music_player_controller.dart";
+import "toxen/platform/media_tools.dart";
 import "toxen/platform/toxen_platform.dart";
 import "toxen/playlists.dart";
 import "toxen/server/server_services.dart";
@@ -24,6 +25,7 @@ import "toxen/statistics.dart";
 import "toxen/theme/themes.dart";
 import "toxen/toxen3_import_gate.dart";
 import "toxen/toxen_exception.dart";
+import "toxen/tray_bridge.dart";
 import "visualizers/visualizer_registry.dart";
 
 /// Result of one startup step, shown on the loading screen and in diagnostics.
@@ -229,6 +231,24 @@ Future<StartupResult> bootstrap({ServerSocket? socket}) async {
     }),
   );
 
+  // The tray icon (P-12). Without a tray host the icon just isn't shown
+  if (platform.tray.isAvailable) {
+    final tray = TrayBridge(
+      tray: platform.tray,
+      player: player,
+      window: platform.window,
+    );
+    steps.add(
+      await _runStep(
+        "Tray",
+        () async => tray.start() ? "shown" : "not available",
+      ),
+    );
+  }
+
+  // Never awaited: it needs the network and must not hold up startup
+  if (platform.isDesktop) unawaited(_checkMediaDownloader(platform.mediaTools));
+
   // Toxen3's default library is also Toxen4's, so on a first run next to
   // Toxen3 nothing may be written before the import is shown.
   steps.add(
@@ -317,6 +337,26 @@ const _discordLargeText = kReleaseMode
 /// How long the media session may take to connect before startup goes on
 /// without it.
 const _mediaSessionTimeout = Duration(seconds: 5);
+
+/// Updates the Media Downloader (yt-dlp) Toxen installed when a newer
+/// release is out (`DIST-03`, Toxen3 `checkMediaDownloader`). A failed check
+/// is only logged.
+Future<void> _checkMediaDownloader(MediaTools tools) async {
+  const shown = Duration(milliseconds: 2500);
+  try {
+    final updated = await tools.checkYtdlpUpdate(
+      onUpdating: () => Notify.warn(
+        "Media Downloader is outdated. Updating...",
+        expiresIn: shown,
+      ),
+    );
+    if (updated) Notify.log("Media Downloader updated.", expiresIn: shown);
+  } on ToxenException catch (error) {
+    debugPrint(
+      "Unable to check for Media Downloader updates: ${error.message}",
+    );
+  }
+}
 
 Future<StartupStep> _runStep(
   String name,

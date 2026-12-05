@@ -181,6 +181,52 @@ void main() {
     });
   });
 
+  group("A song whose media a sync replaced (PB-24)", () {
+    setUp(() => player.repeat = true);
+    tearDown(() => player.repeat = false);
+
+    test("loads the new media when it repeats", () async {
+      await player.playSong(_providerSong());
+      final first = engine.current;
+      player.markMediaChanged("providersong1");
+
+      engine.end();
+      await pumpEventQueue();
+
+      expect(engine.loaded, hasLength(2));
+      expect(engine.current, isNot(same(first)));
+      expect(engine.unloaded, [same(first)]);
+      expect(engine.isPlaying, isTrue);
+      expect(errors, isEmpty);
+    });
+
+    test(
+      "restarts the old track without a change, and only once after one",
+      () async {
+        await player.playSong(_providerSong());
+        engine.end();
+        await pumpEventQueue();
+        expect(engine.loaded, hasLength(1));
+        expect(engine.isPlaying, isTrue);
+
+        player.markMediaChanged("providersong1");
+        engine.end();
+        await pumpEventQueue();
+        engine.end();
+        await pumpEventQueue();
+        expect(engine.loaded, hasLength(2));
+      },
+    );
+
+    test("ignores a mark for a song that isn't playing", () async {
+      await player.playSong(_providerSong());
+      player.markMediaChanged("othersong");
+      engine.end();
+      await pumpEventQueue();
+      expect(engine.loaded, hasLength(1));
+    });
+  });
+
   group("fetchAudioBytes", () {
     http.StreamedResponse reply(List<List<int>> chunks, {int status = 200}) =>
         http.StreamedResponse(

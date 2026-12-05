@@ -11,6 +11,7 @@ import "picked_file.dart";
 import "secret_store.dart";
 import "toxen_platform_io.dart"
     if (dart.library.js_interop) "toxen_platform_web.dart";
+import "tray.dart";
 import "window_controller.dart";
 
 export "picked_file.dart";
@@ -188,6 +189,9 @@ abstract interface class ToxenPlatform {
   /// Discord rich presence (`DIS-*`), or [NoDiscordPresence] where there is
   /// no desktop Discord. Only `bootstrap.dart` connects it.
   DiscordPresence get discordPresence;
+
+  /// The system tray icon (`DSK-23`), or [NoTray] where there is none.
+  Tray get tray;
 
   /// Philips Hue networking (`HUE-*`), or [NoHueTransport] where there is no
   /// UDP. Only `HueManager` uses it.

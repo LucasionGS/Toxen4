@@ -32,6 +32,7 @@ final class ProcessMediaTools implements MediaTools {
     this.startProcess = startToolProcess,
     this.lookUp = lookUpOnPath,
     FileDownloader download = downloadFile,
+    LatestVersionFetcher fetchLatestYtdlp = fetchLatestYtdlpVersion,
   }) {
     _ytdlp = YtdlpRunner(
       tempFolder: p.join(tempFolder, "downloads"),
@@ -40,6 +41,7 @@ final class ProcessMediaTools implements MediaTools {
       lookUp: lookUp,
       ffmpegPath: () => _ffmpeg,
       download: download,
+      fetchLatestVersion: fetchLatestYtdlp,
     );
     _whisper = WhisperRunner(
       tempFolder: p.join(tempFolder, "whisper"),
@@ -500,6 +502,10 @@ final class ProcessMediaTools implements MediaTools {
   @override
   Future<String> installYtdlp({void Function(double fraction)? onProgress}) =>
       _ytdlp.install(onProgress: onProgress);
+
+  @override
+  Future<bool> checkYtdlpUpdate({void Function()? onUpdating}) =>
+      _ytdlp.checkUpdate(onUpdating: onUpdating);
 
   @override
   Future<List<OnlineVideo>> fetchVideoInfo(String url) =>

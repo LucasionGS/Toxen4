@@ -17,6 +17,7 @@ import "../storage/song_storage.dart";
 import "../toxen_exception.dart";
 import "audio_service_media_session.dart";
 import "decoding_media_tools.dart";
+import "desktop_tray.dart";
 import "desktop_window_controller.dart";
 import "discord_presence.dart";
 import "dropped_files.dart";
@@ -35,6 +36,7 @@ import "save_file_dialog.dart";
 import "secret_store.dart";
 import "secure_secret_store.dart";
 import "toxen_platform.dart";
+import "tray.dart";
 import "window_controller.dart";
 
 /// The [ToxenPlatform] of this build. Picked by conditional import in
@@ -370,6 +372,9 @@ final class ToxenPlatformIo implements ToxenPlatform {
 
   @override
   late final MediaSession mediaSession = AudioServiceMediaSession();
+
+  @override
+  late final Tray tray = isDesktop ? DesktopTray() : const NoTray();
 
   @override
   late final DiscordPresence discordPresence = isDesktop

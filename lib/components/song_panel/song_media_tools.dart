@@ -6,6 +6,8 @@ import "../../theme/kit/toxen_button.dart";
 import "../../theme/kit/toxen_checkbox.dart";
 import "../../theme/kit/toxen_modal.dart";
 import "../../theme/toxen_text_styles.dart";
+import "../../toxen/media_batch_converter.dart";
+import "../../toxen/music_player_controller.dart";
 import "../../toxen/platform/media_tools.dart";
 import "../../toxen/song.dart";
 import "../../toxen/song_library.dart";
@@ -39,8 +41,14 @@ import "../shell/toxen_scope.dart";
 
 /// Makes [relative] (a song-relative path) the song's media and, when it is
 /// the song playing, plays it again so the new file is heard.
-Future<void> _useMedia(BuildContext context, Song song, String relative) async {
-  final player = ToxenScope.of(context).player;
+Future<void> _useMedia(BuildContext context, Song song, String relative) =>
+    _useMediaWith(ToxenScope.of(context).player, song, relative);
+
+Future<void> _useMediaWith(
+  MusicPlayerController player,
+  Song song,
+  String relative,
+) async {
   song.paths.media = relative;
   await SongLibrary.saveSong(song);
   if (player.current == song) await player.playSong(song);
@@ -277,5 +285,105 @@ Future<void> convertSongToMp3(BuildContext context, Song song) async {
     Notify.error("Failed to convert to MP3: ${error.message}");
   } finally {
     toast.close();
+  }
+}
+
+/// Whether [convertAllNecessary] is running, so a second press waits for it.
+bool _isConvertingAll = false;
+
+/// Converts every local song whose media needs ffmpeg to play to MP3
+/// (`LIB-24`, Toxen3 "Convert all necessary audio files"), three at a time,
+/// with a toast per song and an overall one that can cancel the rest.
+Future<void> convertAllNecessary(BuildContext context) async {
+  if (_isConvertingAll) {
+    Notify.log("Already converting all necessary audio files.");
+    return;
+  }
+  final scope = ToxenScope.of(context);
+  final tools = scope.platform.mediaTools;
+  final player = scope.player;
+  if (await tools.findFfmpeg() == null) {
+    Notify.error(
+      "Converting needs ffmpeg. Install it from ffmpeg.org (or your package "
+      "manager) and try again.",
+    );
+    return;
+  }
+  final converter = MediaBatchConverter(
+    tools: tools,
+    useMedia: (song, relative) => _useMediaWith(player, song, relative),
+  );
+  final songs = converter.needingConversion(SongLibrary.songs);
+  if (songs.isEmpty) {
+    Notify.log("No songs need converting.");
+    return;
+  }
+
+  _isConvertingAll = true;
+  final cancel = ToolCancelToken();
+  final overall = Notify.notify(
+    title: "Converting all necessary",
+    message: "0% complete\n0 / ${songs.length}",
+    expiresIn: null,
+    disableClose: true,
+    progress: 0,
+    actions: [
+      ToastAction(
+        label: "Cancel",
+        closesToast: false,
+        onPressed: cancel.cancel,
+      ),
+    ],
+  );
+  final toasts = <Song, ToxenToast>{};
+  try {
+    final result = await converter.run(
+      songs,
+      cancel: cancel,
+      onSongStarted: (song) => toasts[song] = Notify.notify(
+        title: "Converting ${song.displayName} to MP3",
+        message: "0% complete",
+        expiresIn: null,
+        disableClose: true,
+        progress: 0,
+      ),
+      onSongProgress: (song, fraction) => toasts[song]?.update(
+        message: "${(fraction * 100).round()}% complete",
+        progress: fraction,
+      ),
+      onSongFinished: (song, error) {
+        toasts.remove(song)?.close();
+        if (error != null) {
+          Notify.error('Failed to convert "${song.displayName}": $error');
+        }
+      },
+      onProgress: (finished, total) => overall.update(
+        message:
+            "${(finished / total * 100).round()}% complete\n$finished / $total",
+        progress: finished / total,
+      ),
+    );
+    final failed = result.failed.isEmpty
+        ? ""
+        : " ${result.failed.length} failed.";
+    if (result.isCancelled) {
+      Notify.warn(
+        "Cancelled converting. Converted ${result.converted} of "
+        "${result.total} songs.$failed",
+      );
+    } else {
+      Notify.notify(
+        title: "Converted all songs",
+        message:
+            "Converted ${result.converted} songs to the new format.$failed",
+        expiresIn: Notify.defaultDuration,
+      );
+    }
+  } finally {
+    for (final toast in toasts.values) {
+      toast.close();
+    }
+    overall.close();
+    _isConvertingAll = false;
   }
 }

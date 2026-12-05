@@ -1,15 +1,21 @@
+import "dart:async";
+
 import "package:material_ui/material_ui.dart";
 
+import "../../../theme/kit/toxen_button.dart";
 import "../../../theme/kit/toxen_checkbox.dart";
 import "../../../toxen/settings.dart";
 import "../../shell/toxen_scope.dart";
+import "../../song_panel/song_media_tools.dart";
 import "../setting_actions.dart";
 import "../settings_page.dart";
 
 /// Settings > Advanced (Toxen3 `SettingsPanel.tsx`; SET-32, SET-34, SET-35,
 /// SET-36, SET-72, DIS-06).
 ///
-/// The Discord checkboxes show only where Discord presence is available.
+/// The Discord checkboxes show only where Discord presence is available, and
+/// "Convert all necessary audio files" (LIB-24) only on desktop with the
+/// advanced UI on.
 ///
 /// Reads services with `ToxenScope.of(context)`.
 class AdvancedTab extends StatelessWidget {
@@ -18,10 +24,8 @@ class AdvancedTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasDiscord = ToxenScope.of(context)
-        .platform
-        .discordPresence
-        .isAvailable;
+    final platform = ToxenScope.of(context).platform;
+    final hasDiscord = platform.discordPresence.isAvailable;
     return ListenableBuilder(
       listenable: Settings.listenable,
       builder: (context, child) => SettingsPage(
@@ -76,6 +80,16 @@ class AdvancedTab extends StatelessWidget {
                   "into it you are.",
             ),
           ],
+          if (platform.isDesktop &&
+              Settings.get(SettingKeys.showAdvancedSettings))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ToxenButton(
+                label: "Convert all necessary audio files",
+                variant: ToxenButtonVariant.filled,
+                onPressed: () => unawaited(convertAllNecessary(context)),
+              ),
+            ),
         ],
       ),
     );

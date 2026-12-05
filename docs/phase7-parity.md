@@ -10,8 +10,8 @@ what is missing. List the rows with `awk -F'|' 'NF>10 && $11 ~ /^ *7 *$/' docs/p
 
 | Status | Rows |
 |---|---|
-| Done | 139 |
-| Open | 4 |
+| Done | 143 |
+| Open | 0 |
 | Needs Ion | 0 |
 | Not possible on a platform | 0 (platform limits stay in the cells and notes, such as ED-06 and DSK-20 on mobile and web, and AVI audio on mobile in FMT-04) |
 | **Total** | **143** |
@@ -20,10 +20,7 @@ what is missing. List the rows with `awk -F'|' 'NF>10 && $11 ~ /^ *7 *$/' docs/p
 
 | ID | Feature | What's missing |
 |---|---|---|
-| PB-24 | Deferred media swap | Sync never swaps media mid-play and the next play reads the new media, but repeat (or a single playable song) restarts the old track through `MusicPlayerController._restart`. Toxen3 loads the new media on repeat (`bootstrap.ts` `pendingMediaChanges`). Needs a "media changed" mark from `ShellEventsHost._onSyncApplied` that `_handleEnded` honours, plus a way for the fake engine to end a track in tests |
-| LIB-24 | Convert all necessary | No batch convert. Single songs convert with "Convert to MP3"; the Advanced-tab button (3 at a time, per-song and overall toasts) isn't built |
-| DSK-23 | Tray | `tray_manager` isn't a dependency and there is no `DesktopTray`. P-12 approved the menu (play/pause, next, previous, show/hide, quit) |
-| DIST-03 | yt-dlp self-update | `YtdlpRunner.install` fetches the latest release on first use, but nothing checks for a newer one at startup as Toxen3 does |
+| — | None | Every Phase 7 row is done |
 
 ## Needs Ion
 
@@ -39,6 +36,10 @@ No row is blocked on Ion alone, but these checks behind `Done` rows need him:
 
 | ID | Change | Test |
 |---|---|---|
+| PB-24 | `MusicPlayerController.markMediaChanged`, set by `ShellEventsHost._onSyncApplied` when a sync replaced the playing song's media; a repeat (or the only playable song) loads the new media through `_reload` instead of restarting the old track | `test/toxen/provider_playback_test.dart` with `FakeAudioEngine.end()` |
+| LIB-24 | `toxen/media_batch_converter.dart` (`MediaBatchConverter`) and the Advanced-tab "Convert all necessary audio files" button (desktop, advanced UI): 3 at a time, per-song and overall toasts, Cancel, and a summary | `test/toxen/media_batch_converter_test.dart` |
+| DSK-23 | `Tray`/`NoTray` and `DesktopTray` (`tray_manager` 0.9.2, StatusNotifierItem on Linux) as `ToxenPlatform.tray`, and `TrayBridge`: Hide/Show Toxen, Play/Pause, Next, Previous, Quit. CI's Linux job installs `libx11-dev libxi-dev` for `cnativeapi` | `test/toxen/tray_bridge_test.dart`; Xvfb run in a private D-Bus session without a tray host: `[startup] Tray: shown`, then `SNI: no StatusNotifierWatcher found` and the app keeps running |
+| DIST-03 | `YtdlpRunner.checkUpdate` (`MediaTools.checkYtdlpUpdate`), run unawaited at startup: updates only the yt-dlp in the tools folder when its `--version` differs from the latest release | `test/toxen/platform/external_tools_test.dart` (fake processes and release lookup) |
 | PB-17 | `components/music_controls/buffering_overlay.dart` (`BufferingOverlay`), wired in `ShellEventsHost`: shows "Buffering..." on the loading screen while `CloudSongStorage.downloadProgress` reports an audio or video download. Images, subtitles and storyboards don't show it, and it never replaces or hides another loading state | `test/components/music_controls/buffering_overlay_test.dart` |
 | FMT-04 | `rust/crates/toxen_decode` decodes the first audio track to a 16-bit WAV on disk with Symphonia 0.6 and `symphonia-opus` (pure Rust), reporting progress and taking a cancel flag. `api/decode.rs` streams `DecodeEvent`s to Dart and takes a `DecodeCancel` handle; on the web it fails with "not available" and the crate isn't built. `platform/decoding_media_tools.dart` (`DecodingMediaTools`) is the mobile `MediaTools`: `transcodeForPlayback` decodes through `RustPcmDecoder` into the temp folder, shared, released and swept like `ProcessMediaTools`; everything else stays `NoMediaTools`. Reads Matroska/WebM, MP4/MOV, Ogg, AIFF, CAF with AAC, ALAC, FLAC, MP3, Opus, Vorbis, PCM. AVI is not possible on mobile: Symphonia has no AVI demuxer | `cargo test -p toxen_decode` (fixtures in `tests/fixtures`, each under 45 KB), `test/toxen/platform/decoding_media_tools_test.dart` |
 

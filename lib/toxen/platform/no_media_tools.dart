@@ -68,6 +68,9 @@ final class NoMediaTools implements MediaTools {
   Future<String?> findYtdlp() async => null;
 
   @override
+  Future<bool> checkYtdlpUpdate({void Function()? onUpdating}) async => false;
+
+  @override
   Future<String> installYtdlp({
     void Function(double fraction)? onProgress,
   }) async => throw _unavailable;
