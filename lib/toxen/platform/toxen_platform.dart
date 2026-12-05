@@ -2,6 +2,7 @@ import "dart:typed_data";
 
 import "../media_formats.dart";
 import "../storage/song_storage.dart";
+import "app_instance.dart";
 import "discord_presence.dart";
 import "folder_access.dart";
 import "hue_transport.dart";
@@ -9,6 +10,7 @@ import "media_session.dart";
 import "media_tools.dart";
 import "picked_file.dart";
 import "secret_store.dart";
+import "taskbar.dart";
 import "toxen_platform_io.dart"
     if (dart.library.js_interop) "toxen_platform_web.dart";
 import "tray.dart";
@@ -201,6 +203,15 @@ abstract interface class ToxenPlatform {
   /// Downloading and installing app updates (`DIST-01`), or
   /// `NoUpdatePlatform` where the site or a store delivers them.
   UpdatePlatform get updates;
+
+  /// The launch arguments and the ones later launches forwarded to this
+  /// instance (`DSK-04`, `DL-02`), or [NoAppInstance]. Only
+  /// `DeepLinkHandler` reads it.
+  AppInstance get instance;
+
+  /// The Windows taskbar buttons and progress (`DSK-13`, `DSK-14`), or
+  /// [NoTaskbar]. Only `TaskbarBridge` drives it.
+  Taskbar get taskbar;
 }
 
 /// What [ToxenPlatform.pickFiles] lets the user choose.

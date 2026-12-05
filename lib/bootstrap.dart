@@ -18,6 +18,7 @@ import "toxen/integrations/hue/hue_manager.dart";
 import "toxen/media_session_bridge.dart";
 import "toxen/music_player_controller.dart";
 import "toxen/platform/media_tools.dart";
+import "toxen/platform/deep_link_handler.dart";
 import "toxen/platform/toxen_platform.dart";
 import "toxen/playlists.dart";
 import "toxen/server/server_services.dart";
@@ -26,6 +27,7 @@ import "toxen/settings.dart";
 import "toxen/settings_resolver.dart";
 import "toxen/song_library.dart";
 import "toxen/statistics.dart";
+import "toxen/taskbar_bridge.dart";
 import "toxen/theme/themes.dart";
 import "toxen/toxen3_import_gate.dart";
 import "toxen/toxen_exception.dart";
@@ -60,6 +62,8 @@ class StartupResult {
     required this.player,
     required this.mediaSessionBridge,
     required this.discordPresenceBridge,
+    required this.deepLinks,
+    this.taskbarBridge,
     required this.importer,
     required this.server,
     required this.cloudSync,
@@ -80,6 +84,13 @@ class StartupResult {
   /// Mirrors [player] into Discord rich presence, or `null` where there is
   /// no desktop Discord. Disposed on exit.
   final DiscordPresenceBridge? discordPresenceBridge;
+
+  /// Routes `toxen://` links and the files of later launches (`DL-02`,
+  /// `DSK-04`). The account UI fills [DeepLinkHandler.onPremium] in.
+  final DeepLinkHandler deepLinks;
+
+  /// Mirrors [player] into the Windows taskbar, or `null` elsewhere.
+  final TaskbarBridge? taskbarBridge;
 
   /// Imports a Toxen3 installation.
   final Toxen3Importer importer;
@@ -304,11 +315,30 @@ Future<StartupResult> bootstrap({ServerSocket? socket}) async {
     notifier: const NotifyUpdateNotifier(),
   ).start();
 
+  // Windows thumbnail toolbar buttons and taskbar progress (DSK-13, DSK-14)
+  TaskbarBridge? taskbarBridge;
+  if (platform.taskbar.isAvailable) {
+    taskbarBridge = TaskbarBridge(player: player, taskbar: platform.taskbar)
+      ..start();
+  }
+
+  // Links and files from the launch and from later launches (DSK-04). The
+  // runner already focused the window; premium links wait for the account UI
+  final deepLinks = DeepLinkHandler(platform.instance);
+  steps.add(
+    await _runStep("Deep links", () async {
+      await deepLinks.start();
+      return "listening";
+    }),
+  );
+
   return StartupResult(
     platform: platform,
     player: player,
     mediaSessionBridge: mediaSessionBridge,
     discordPresenceBridge: discordPresenceBridge,
+    deepLinks: deepLinks,
+    taskbarBridge: taskbarBridge,
     importer: Toxen3Importer(platform),
     server: server,
     cloudSync: cloudSync,

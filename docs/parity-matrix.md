@@ -476,7 +476,7 @@ Phase 7 audit: [phase7-parity.md](phase7-parity.md) counts the Phase 7 rows by s
 | DSK-01 | Loading splash window | `components/loading_screen/LoadingScreen` (in-window) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | No separate splash window (PLAN §3); NAV-16 covers it |
 | DSK-02 | Main window | `toxen/platform/DesktopWindowController` (`window_manager`) | ✓ | — | ✓ | ✓ | — | — | 4 | 1280x768 frameless; no `webSecurity` hack needed |
 | DSK-03 | Custom title bar | `components/app_bar/AppBar` window buttons | ✓ | — | ✓ | ✓ | — | — | 4 | Title text is on every platform (PB-26) |
-| DSK-04 | Single instance | `toxen/platform/DesktopWindowController` single instance | ✓ | — | ✓ | ✓ | — | — | 8 | Forwards `toxen://` args (DL-02) |
+| DSK-04 | Single instance | runners (`GApplication` on Linux, mutex + `WM_COPYDATA` on Windows, `singleTask` on Android) + `toxen/platform/AppInstance` | ✓ | — | ✓ | ✓ | — | — | 8 | Done: a second launch focuses the first and forwards its args (DL-02), file paths made absolute, then exits. Linux verified by `tool/single_instance_check/run.sh` (private bus, Xvfb); Windows written, CI build only (not run); Android single activity via `singleTask`; macOS is the macOS builder's |
 | DSK-05 | Windows installer hooks | Windows installer (Inno Setup) | — | — | ✓ | — | — | — | 8 | Unsigned Inno Setup per-user installer (decided); MSIX later if signing is bought |
 | DSK-06 | Local file protocol | — (dropped) | — | — | — | — | — | — | — | Electron `file` protocol; soloud and `Image.file` read paths directly |
 | DSK-07 | Ignore TLS errors globally | — (dropped) | — | — | — | — | — | — | — | S-01 (approved): normal TLS verification; Hue bridge certificate handled in `toxen_hue` |
@@ -485,8 +485,8 @@ Phase 7 audit: [phase7-parity.md](phase7-parity.md) counts the Phase 7 rows by s
 | DSK-10 | Mini-player | `WindowController.toggleMiniplayer` | ✓ | — | ✓ | ✓ | — | — | 4 |  |
 | DSK-11 | Restore window size | `WindowController.restoreSize` | ✓ | — | ✓ | ✓ | — | — | 4 | SET-11 |
 | DSK-12 | Inactivity class | `components/background/IdleDetector` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | NAV-15 |
-| DSK-13 | Windows taskbar thumbnail buttons | `toxen/platform/SmtcMediaSession` thumbar buttons | — | — | ✓ | — | — | — | 8 | Windows only |
-| DSK-14 | Taskbar progress bar | `toxen/platform/DesktopWindowController.setProgress` | ~ | — | ✓ | ~ | — | — | 8 | PLAN lists Windows only; Linux and macOS not planned |
+| DSK-13 | Windows taskbar thumbnail buttons | `windows/runner/taskbar_controls.cpp` (`ITaskbarList3`) + `toxen/TaskbarBridge` | — | — | ✓ | — | — | — | 8 | Done: previous, play/pause, next (Toxen3 also had shuffle and repeat; not ported). Bridge unit-tested; native side CI build only, not run on Windows yet |
+| DSK-14 | Taskbar progress bar | `windows/runner/taskbar_controls.cpp` + `toxen/TaskbarBridge` | ~ | — | ✓ | ~ | — | — | 8 | Done on Windows: follows playback, paused colour while paused. Linux and macOS not planned. Native side CI build only |
 | DSK-15 | App data folder | `toxen/platform/ToxenPlatform.appDataFolder` (`path_provider`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Id `dev.ionnet.toxen` (§2.8); web uses `localStorage` `toxen4.` |
 | DSK-16 | Default library folder | `toxen/platform/ToxenPlatform.defaultLibraryFolder` | ✓ | — | ✓ | ✓ | — | — | 3 | Mobile uses app storage |
 | DSK-17 | Atomic file writes | `toxen/storage/SongStorage.writeAtomic` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Temp file + rename, serialised per path |
@@ -575,7 +575,7 @@ Phase 7 audit: [phase7-parity.md](phase7-parity.md) counts the Phase 7 rows by s
 |---|---|---|---|---|---|---|---|---|---|---|
 | MSE-01 | Now-playing metadata | `toxen/platform/AudioServiceMediaSession`, `SmtcMediaSession` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 5 | Artwork from the current background |
 | MSE-02 | Media keys | `MediaSession` handlers | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 5 | P-07 adds seek and position (approved) |
-| MSE-03 | Windows thumbar buttons | `toxen/platform/SmtcMediaSession` thumbar buttons | — | — | ✓ | — | — | — | 8 | See DSK-13 |
+| MSE-03 | Windows thumbar buttons | `toxen/TaskbarBridge` + `windows/runner/taskbar_controls.cpp` | — | — | ✓ | — | — | — | 8 | See DSK-13 |
 
 ## Extensions
 
@@ -698,11 +698,11 @@ Phase 7 audit: [phase7-parity.md](phase7-parity.md) counts the Phase 7 rows by s
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| DL-01 | `toxen://` registration | `toxen://` scheme registration | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 | Linux via `.desktop` MIME, Android intent filter, iOS URL scheme |
-| DL-02 | Delivery | `toxen/platform/DeepLinkHandler` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 | Queue until ready; 2048 char limit kept |
-| DL-03 | `toxen://open` | `toxen/platform/DeepLinkHandler` open | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 |  |
+| DL-01 | `toxen://` registration | `toxen://` scheme registration | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 | Linux: `MimeType=x-scheme-handler/toxen;` in `packaging/linux/dev.ionnet.toxen.desktop` with `Exec=toxen %u`. Windows: installer, plus HKCU `Software\Classes\toxen` on start when missing or stale (not in debug builds). Android: `VIEW` intent filter (verified in the built APK's manifest). iOS URL scheme is the iOS builder's |
+| DL-02 | Delivery | `toxen/platform/DeepLinkHandler` over `AppInstance` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 | Done: launch args + forwarded launches; queued in the runner until Dart asks and in the handler until `onPremium`/`onFiles` are set; 2048 char limit kept. Unit tests with a fake channel; Linux end to end in `tool/single_instance_check` |
+| DL-03 | `toxen://open` | `toxen/platform/DeepLinkHandler` open | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 | Done: the runner focuses the window; Dart only logs. Verified on Linux |
 | DL-04 | `toxen://extension/<storeId>` | — (dropped for now) | — | — | — | — | — | — | — | Extensions dropped for now (§2.7) |
-| DL-05 | `toxen://premium` | `toxen/platform/DeepLinkHandler.handlePremium` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 | §2.9 |
+| DL-05 | `toxen://premium` | `toxen/platform/DeepLinkHandler.onPremium` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 | §2.9. Parsed and routed (verified on Linux); the account UI still has to set `onPremium` (refresh the account, open storage and upgrade settings) |
 
 ## Planned but not built
 

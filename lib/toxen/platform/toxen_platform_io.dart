@@ -15,9 +15,12 @@ import "package:url_launcher/url_launcher.dart";
 import "../storage/local_song_storage.dart";
 import "../storage/song_storage.dart";
 import "../toxen_exception.dart";
+import "app_instance.dart";
 import "audio_service_media_session.dart";
 import "decoding_media_tools.dart";
 import "desktop_tray.dart";
+import "channel_app_instance.dart";
+import "channel_taskbar.dart";
 import "desktop_window_controller.dart";
 import "discord_presence.dart";
 import "dropped_files.dart";
@@ -38,6 +41,7 @@ import "rust_pcm_decoder.dart";
 import "save_file_dialog.dart";
 import "secret_store.dart";
 import "secure_secret_store.dart";
+import "taskbar.dart";
 import "toxen_platform.dart";
 import "tray.dart";
 import "update_platform.dart";
@@ -394,6 +398,14 @@ final class ToxenPlatformIo implements ToxenPlatform {
   late final UpdatePlatform updates = isDesktop
       ? IoUpdatePlatform()
       : const NoUpdatePlatform();
+
+  @override
+  late final AppInstance instance = ChannelAppInstance();
+
+  @override
+  late final Taskbar taskbar = Platform.isWindows
+      ? ChannelTaskbar()
+      : const NoTaskbar();
 
   /// The user's home folder from `HOME` (`USERPROFILE` on Windows), as
   /// Toxen3's `os.homedir()` reads it.

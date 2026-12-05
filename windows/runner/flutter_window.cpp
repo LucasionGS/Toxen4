@@ -1,11 +1,13 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <utility>
 
 #include "flutter/generated_plugin_registrant.h"
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project,
+                             std::vector<std::string> launch_arguments)
+    : project_(project), launch_arguments_(std::move(launch_arguments)) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -25,6 +27,12 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  flutter::BinaryMessenger* messenger =
+      flutter_controller_->engine()->messenger();
+  instance_channel_ = std::make_unique<InstanceChannel>(
+      messenger, std::move(launch_arguments_));
+  taskbar_controls_ = std::make_unique<TaskbarControls>(messenger, GetHandle());
+  MarkInstanceWindow(GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -40,6 +48,10 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  UnmarkInstanceWindow(GetHandle());
+  // The channels go before the engine they were made on
+  taskbar_controls_ = nullptr;
+  instance_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -51,6 +63,24 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // A later launch's arguments (DSK-04)
+  if (message == WM_COPYDATA && instance_channel_) {
+    std::vector<std::string> arguments;
+    if (ReadForwardedArguments(reinterpret_cast<const COPYDATASTRUCT*>(lparam),
+                               &arguments)) {
+      FocusInstanceWindow(hwnd);
+      instance_channel_->Forward(std::move(arguments));
+      return TRUE;
+    }
+  }
+  if (taskbar_controls_) {
+    LRESULT taskbar_result = 0;
+    if (taskbar_controls_->HandleMessage(message, wparam, lparam,
+                                         &taskbar_result)) {
+      return taskbar_result;
+    }
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

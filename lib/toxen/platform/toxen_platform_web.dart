@@ -7,6 +7,7 @@ import "../media_session_bridge.dart";
 import "../song_library.dart";
 import "../storage/song_storage.dart";
 import "../toxen_exception.dart";
+import "app_instance.dart";
 import "discord_presence.dart";
 import "folder_access.dart";
 import "hue_transport.dart";
@@ -18,6 +19,7 @@ import "no_media_tools.dart";
 import "no_update_platform.dart";
 import "save_file_dialog.dart";
 import "secret_store.dart";
+import "taskbar.dart";
 import "toxen_platform.dart";
 import "tray.dart";
 import "update_platform.dart";
@@ -199,6 +201,12 @@ final class ToxenPlatformWeb implements ToxenPlatform {
 
   @override
   UpdatePlatform get updates => const NoUpdatePlatform();
+
+  @override
+  AppInstance get instance => const NoAppInstance();
+
+  @override
+  Taskbar get taskbar => const NoTaskbar();
 
   @override
   late final MediaSession mediaSession = createWebMediaSession(

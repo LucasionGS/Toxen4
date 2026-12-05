@@ -36,6 +36,7 @@ lib/
     music_player_controller.dart  MusicPlayerController: play token, next/prev/shuffle/repeat, crossfade trigger
     media_session_bridge.dart  MediaSessionBridge: mirrors the player into the OS MediaSession, commands and
                             audio focus back (pure over MediaSessionPlayer + MediaSession)
+    taskbar_bridge.dart     TaskbarBridge: play state and progress into the Windows taskbar, button presses back
     audio/                  AudioEngine, AudioEffects + soloud implementations, spectrum maths
     storage/                SongStorage interface, LocalSongStorage (dart:io), info repair and builder (pure)
     video/                  VideoSource (path or blob: URL), sceneVideo (what the video layer shows, pure), VideoSync
@@ -46,7 +47,10 @@ lib/
     platform/               ToxenPlatform (+ _io/_web), FolderAccess (io/memory), MediaTools (process/no-op), UpdatePlatform (io/no-op), pickers,
                             WindowController (desktop window_manager / no-op), desktop drag-and-drop (desktop_drop,
                             dropped_files.dart), save dialog (save_file_dialog.dart), MediaSession (audio_service on
-                            Android/iOS/macOS, MPRIS on Linux, SMTC on Windows / no-op in tools), PickedFile
+                            Android/iOS/macOS, MPRIS on Linux, SMTC on Windows / no-op in tools), PickedFile,
+                            AppInstance (launch and forwarded arguments over the runners' `dev.ionnet.toxen/instance`
+                            channel) + DeepLinkHandler (`toxen://` routing, `onPremium`/`onFiles` hooks), Taskbar
+                            (Windows thumbnail buttons and progress over `dev.ionnet.toxen/taskbar` / no-op)
       web/                  web-only implementations, imported only by toxen_platform_web.dart: WebStorage with
                             OPFS FolderAccess and OpfsSongStorage (appdata/, library/), WebFileInput (pickers and
                             drag-and-drop), WebMediaSession (navigator.mediaSession), fetch, isolation check
@@ -245,5 +249,7 @@ env -u XDG_RUNTIME_DIR HOME=$SCRATCH XDG_DATA_HOME=$SCRATCH/.local/share \
   ALSA_CONFIG_PATH=$PWD/tool/silent_audio.conf \
   xvfb-run -a -s "-screen 0 1280x800x24" build/linux/x64/release/bundle/toxen
 ```
+
+The Linux and Windows apps are single instance (`DSK-04`): a launch while another Toxen4 runs on the same session bus (Linux) or desktop session (Windows) hands its arguments over and exits. Set `TOXEN_MULTI_INSTANCE=1` to run a separate copy, or use a private bus as `tool/single_instance_check/run.sh` and `tool/mpris_check/run.sh` do.
 
 `tool/toxen3_copy.sh` fills `$SCRATCH` with a copy of the Toxen3 data and library (JSON and small files copied, large media symlinked) and points the copied `libraryDirectory` at the copy. `snd-aloop` must be loaded (`lsmod | grep snd_aloop`).

@@ -13,7 +13,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
@@ -31,6 +31,21 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- toxen:// links (DL-01). singleTask keeps one activity, so a
+                 link opened from the browser reaches the running app's
+                 onNewIntent instead of starting a second activity on the
+                 shared engine. MainActivity forwards them to Dart -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="toxen"/>
+            </intent-filter>
+            <!-- Links go to DeepLinkHandler, not to the Navigator as routes -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"
+              />
         </activity>
         <!-- Media session: notification, lock screen, Android Auto browsing -->
         <service android:name="com.ryanheise.audioservice.AudioService"
