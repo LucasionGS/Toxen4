@@ -1,14 +1,28 @@
 name: Build
 
-# Pushes to branches build everything as a check. Tags (v*) go through release.yml, which calls this workflow
-# and then publishes the artifacts, so a tag push doesn't trigger this one a second time.
+# Pushes to branches build everything as a check. master is built by alpha.yml instead, which calls this
+# workflow with an alpha version stamped in and publishes the result, so master isn't built twice. Tags (v*) go
+# through release.yml, which calls this workflow through publish.yml.
 on:
   push:
-    branches: ["**"]
+    branches-ignore: [master]
   pull_request:
     branches: [master]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      version:
+        description: Version to stamp into the build with tool/set_version.dart (4.0.0-alpha.3). Empty builds pubspec.yaml's version
+        type: string
+        default: ""
+      build-number:
+        description: Build number (Android versionCode) to stamp with the version
+        type: string
+        default: ""
+      require-signing:
+        description: Fail the Android build when the release keystore secrets are missing, instead of signing with the debug key
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -55,6 +69,17 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      # A release or alpha build carries its version without a commit; set_version runs from outside the
+      # package so `dart run` doesn't build the plugins' native hooks
+      - name: Stamp the version
+        if: inputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ inputs.build-number }}
+        run: |
+          cp tool/set_version.dart "$RUNNER_TEMP/"
+          dart "$RUNNER_TEMP/set_version.dart" "$VERSION" ${BUILD_NUMBER:+--build-number "$BUILD_NUMBER"}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -86,6 +111,17 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      # A release or alpha build carries its version without a commit; set_version runs from outside the
+      # package so `dart run` doesn't build the plugins' native hooks
+      - name: Stamp the version
+        if: inputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ inputs.build-number }}
+        run: |
+          cp tool/set_version.dart "$RUNNER_TEMP/"
+          dart "$RUNNER_TEMP/set_version.dart" "$VERSION" ${BUILD_NUMBER:+--build-number "$BUILD_NUMBER"}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android, i686-linux-android
@@ -93,13 +129,34 @@ jobs:
         with:
           workspaces: rust
           cache-targets: false
-      # Release signing is optional: without the ANDROID_KEYSTORE_* secrets the APK is signed with the debug key
+      # Branch builds may sign with the debug key when the ANDROID_KEYSTORE_* secrets are missing. Published
+      # builds (require-signing) must not: Android only installs an update signed with the same key as the
+      # installed app, so a debug-signed APK would break every phone's self-update
       - name: Prepare release signing
         env:
+          REQUIRE_SIGNING: ${{ inputs.require-signing }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+          if [[ "$REQUIRE_SIGNING" == "true" ]]; then
+            missing=()
+            for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+              if [[ -z "${!name}" ]]; then missing+=("$name"); fi
+            done
+            if (( ${#missing[@]} > 0 )); then
+              echo "::error title=Android signing secrets missing::Published APKs must be signed with the release key, but these repository secrets are empty: ${missing[*]}. docs/release.md (Secrets) shows how to create them."
+              exit 1
+            fi
+          fi
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            # Fails here, with keytool's reason, when the password or alias doesn't fit the keystore
+            if ! keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null; then
+              echo "::error title=Android keystore rejected::ANDROID_KEYSTORE_BASE64 doesn't open with ANDROID_KEYSTORE_PASSWORD, or has no key called ANDROID_KEY_ALIAS."
+              exit 1
+            fi
             echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           fi
       - run: flutter build apk --release
@@ -121,6 +178,17 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      # A release or alpha build carries its version without a commit; set_version runs from outside the
+      # package so `dart run` doesn't build the plugins' native hooks
+      - name: Stamp the version
+        if: inputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ inputs.build-number }}
+        run: |
+          cp tool/set_version.dart "$RUNNER_TEMP/"
+          dart "$RUNNER_TEMP/set_version.dart" "$VERSION" ${BUILD_NUMBER:+--build-number "$BUILD_NUMBER"}
       # flutter_rust_bridge builds the threaded WebAssembly library with nightly's build-std
       - uses: dtolnay/rust-toolchain@nightly
         with:
@@ -160,6 +228,17 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      # A release or alpha build carries its version without a commit; set_version runs from outside the
+      # package so `dart run` doesn't build the plugins' native hooks
+      - name: Stamp the version
+        if: inputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ inputs.build-number }}
+        run: |
+          cp tool/set_version.dart "$RUNNER_TEMP/"
+          dart "$RUNNER_TEMP/set_version.dart" "$VERSION" ${BUILD_NUMBER:+--build-number "$BUILD_NUMBER"}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -197,6 +276,17 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      # A release or alpha build carries its version without a commit; set_version runs from outside the
+      # package so `dart run` doesn't build the plugins' native hooks
+      - name: Stamp the version
+        if: inputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ inputs.build-number }}
+        run: |
+          cp tool/set_version.dart "$RUNNER_TEMP/"
+          dart "$RUNNER_TEMP/set_version.dart" "$VERSION" ${BUILD_NUMBER:+--build-number "$BUILD_NUMBER"}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin, x86_64-apple-darwin, aarch64-apple-ios, aarch64-apple-ios-sim, x86_64-apple-ios

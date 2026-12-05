@@ -6,6 +6,7 @@ import "package:http/testing.dart";
 import "package:toxen/components/notifications/notify.dart";
 import "package:toxen/components/notifications/update_notifier.dart";
 import "package:toxen/toxen/platform/update_platform.dart";
+import "package:toxen/toxen/toxen_exception.dart";
 import "package:toxen/toxen/updater.dart";
 
 const _hash =
@@ -47,11 +48,23 @@ final class _FakePlatform implements UpdatePlatform {
     return DownloadedUpdate(path: "/tmp/$fileName", sha256: downloadHash);
   }
 
+  /// What [install] throws after recording the call, if anything.
+  Object? installError;
+
   @override
-  Future<void> install(DownloadedUpdate update) async => installs.add(update);
+  Future<void> install(DownloadedUpdate update) async {
+    installs.add(update);
+    if (installError case final error?) throw error;
+  }
 
   @override
   Future<void> discard(DownloadedUpdate update) async => discarded.add(update);
+
+  /// What [isMeteredNetwork] answers.
+  bool isMetered = false;
+
+  @override
+  Future<bool> isMeteredNetwork() async => isMetered;
 }
 
 const _base = "https://github.com/LucasionGS/Toxen4/releases/download";
@@ -70,6 +83,7 @@ Map<String, Object?> _release(
       "toxen4-$version-windows-x64-setup.exe",
       "toxen4-$version-macos.zip",
       "toxen4-$version-linux-x64.tar.gz",
+      "toxen4-$version-android.apk",
       "SHA256SUMS",
     ])
       {"name": name, "browser_download_url": "$_base/v$version/$name"},
@@ -359,6 +373,164 @@ void main() {
       await _updater(
         github: _FakeGithub([release]),
         platform: platform,
+      ).checkNow();
+      expect(platform.downloads, isEmpty);
+      expect(_toasts.single.title, "Update available");
+    });
+  });
+
+  group("the alpha channel", () {
+    test(
+      "an alpha build takes the newest alpha, numbers compared as numbers",
+      () async {
+        final github = _FakeGithub([
+          _release("4.0.0-alpha.9", prerelease: true),
+          _release("4.0.0-alpha.10", prerelease: true),
+          _release("4.0.0-alpha.2", prerelease: true),
+          _release("3.9.0"),
+        ]);
+        await _updater(
+          github: github,
+          version: "4.0.0-alpha.3",
+          isAuto: false,
+        ).checkNow();
+        expect(_toasts.single.message, contains("Toxen 4.0.0-alpha.10"));
+      },
+    );
+
+    test(
+      "an alpha build moves on to a release and the next base's alphas",
+      () async {
+        final github = _FakeGithub([
+          _release("4.0.0-alpha.12", prerelease: true),
+          _release("4.0.0"),
+          _release("4.0.1-alpha.1", prerelease: true),
+        ]);
+        await _updater(
+          github: github,
+          version: "4.0.0-alpha.11",
+          isAuto: false,
+        ).checkNow();
+        expect(_toasts.single.message, contains("Toxen 4.0.1-alpha.1"));
+      },
+    );
+
+    test("a released build ignores alphas, even of the next version", () async {
+      final github = _FakeGithub([
+        _release("4.0.1-alpha.1", prerelease: true),
+        _release("4.0.0"),
+      ]);
+      await _updater(github: github, isAuto: false).checkNow();
+      expect(_toasts, isEmpty);
+    });
+  });
+
+  group("install after confirming (Android)", () {
+    const asset = "toxen4-4.0.0-alpha.8-android.apk";
+    _FakeGithub github() => _FakeGithub(
+      [_release("4.0.0-alpha.8", prerelease: true)],
+      sumsFor: [asset],
+    );
+    _FakePlatform android() =>
+        _FakePlatform(installKind: UpdateInstallKind.androidApk);
+
+    test("downloads quietly and offers the install without exiting", () async {
+      final platform = android();
+      final exits = <String>[];
+      await _updater(
+        github: github(),
+        platform: platform,
+        version: "4.0.0-alpha.7",
+        exits: exits,
+      ).checkNow();
+
+      expect(
+        platform.downloads.single.toString(),
+        "$_base/v4.0.0-alpha.8/$asset",
+      );
+      expect(platform.installs, isEmpty);
+      expect(_toasts.single.title, "Update ready");
+      expect(_toasts.single.message, contains("Toxen 4.0.0-alpha.8"));
+      expect(_toasts.single.actions.single.closesToast, isFalse);
+
+      _toasts.single.actions.single.onPressed();
+      await pumpEventQueue();
+      expect(platform.installs.single.path, endsWith(asset));
+      expect(exits, isEmpty);
+    });
+
+    test("a refused install says why and can be tried again", () async {
+      final platform = android()
+        ..installError = const ToxenException("Not allowed to install.");
+      await _updater(
+        github: github(),
+        platform: platform,
+        version: "4.0.0-alpha.7",
+      ).checkNow();
+      final ready = _toasts.single;
+      ready.actions.single.onPressed();
+      await pumpEventQueue();
+      expect(
+        _toasts.map((toast) => toast.message),
+        contains("Not allowed to install."),
+      );
+      expect(platform.discarded, isEmpty);
+
+      platform.installError = null;
+      ready.actions.single.onPressed();
+      await pumpEventQueue();
+      expect(platform.installs, hasLength(2));
+    });
+
+    test("a checksum mismatch offers nothing and discards the file", () async {
+      final platform = _FakePlatform(
+        installKind: UpdateInstallKind.androidApk,
+        downloadHash: _otherHash,
+      );
+      await _updater(
+        github: github(),
+        platform: platform,
+        version: "4.0.0-alpha.7",
+      ).checkNow();
+      expect(platform.discarded, hasLength(1));
+      expect(
+        _toasts.map((toast) => toast.title),
+        isNot(contains("Update ready")),
+      );
+      expect(_toasts.map((toast) => toast.title), contains("Update available"));
+    });
+
+    test(
+      "mobile data only shows the notice once, and downloads later",
+      () async {
+        final platform = android()..isMetered = true;
+        final updater = _updater(
+          github: github(),
+          platform: platform,
+          version: "4.0.0-alpha.7",
+        );
+        await updater.checkNow();
+        expect(platform.downloads, isEmpty);
+        expect(_toasts.single.title, "Update available");
+
+        Notify.dismissAll();
+        await updater.checkNow();
+        expect(_toasts, isEmpty);
+
+        platform.isMetered = false;
+        await updater.checkNow();
+        expect(platform.downloads, hasLength(1));
+        expect(_toasts.single.title, "Update ready");
+      },
+    );
+
+    test("auto update off only shows the notice", () async {
+      final platform = android();
+      await _updater(
+        github: github(),
+        platform: platform,
+        version: "4.0.0-alpha.7",
+        isAuto: false,
       ).checkNow();
       expect(platform.downloads, isEmpty);
       expect(_toasts.single.title, "Update available");

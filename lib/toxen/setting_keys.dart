@@ -550,7 +550,8 @@ abstract final class SettingKeys {
   );
 
   /// Install new versions by themselves. `null` = the platform default: on
-  /// for Windows and macOS, off for Linux.
+  /// for Windows, macOS and Android (where it downloads the update and then
+  /// offers to install it), off for Linux.
   static const autoUpdate = SettingKey<bool?>(
     "autoUpdate",
     SettingType.boolean,

@@ -205,8 +205,9 @@ abstract interface class ToxenPlatform {
   /// UDP. Only `HueManager` uses it.
   HueTransport get hueTransport;
 
-  /// Downloading and installing app updates (`DIST-01`), or
-  /// `NoUpdatePlatform` where the site or a store delivers them.
+  /// Downloading and installing app updates (`DIST-01`): `IoUpdatePlatform`
+  /// on desktops, `AndroidUpdatePlatform` on Android, and `NoUpdatePlatform`
+  /// on the web and iOS, where the site or the store delivers them.
   UpdatePlatform get updates;
 
   /// The launch arguments and the ones later launches forwarded to this

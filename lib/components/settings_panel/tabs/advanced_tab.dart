@@ -66,11 +66,16 @@ class AdvancedTab extends StatelessWidget {
               value: Updater.autoUpdateEnabled(updates),
               onChanged: (value) => applySetting(SettingKeys.autoUpdate, value),
               label: "Install updates automatically",
-              help:
-                  "Downloads new versions of Toxen and installs them "
-                  "by itself, then restarts. When this is off, or when this "
-                  "install can't replace itself (a package install), Toxen "
-                  "only tells you that an update is available.",
+              help: updates.installKind?.asksBeforeInstall ?? false
+                  ? "Downloads new versions of Toxen when you aren't on "
+                        "mobile data, then offers to install them; Android "
+                        "asks you to confirm. When this is off, Toxen only "
+                        "tells you that an update is available."
+                  : "Downloads new versions of Toxen and installs them "
+                        "by itself, then restarts. When this is off, or when "
+                        "this install can't replace itself (a package "
+                        "install), Toxen only tells you that an update is "
+                        "available.",
             ),
           if (hasDiscord) ...[
             ToxenCheckbox(

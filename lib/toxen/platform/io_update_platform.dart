@@ -2,11 +2,11 @@ import "dart:async";
 import "dart:ffi";
 import "dart:io";
 
-import "package:crypto/crypto.dart";
 import "package:path/path.dart" as p;
 
 import "../toxen_exception.dart";
 import "linux_install_detector.dart";
+import "update_download.dart";
 import "update_platform.dart";
 
 /// [UpdatePlatform] for Linux, Windows and macOS, over `dart:io`.
@@ -115,44 +115,22 @@ if [ -n "$swapped" ] && [ -n "$5" ]; then rm -rf "$5"; fi
   }) async {
     final folder = await Directory.systemTemp.createTemp("toxen-update-");
     final file = File(p.join(folder.path, fileName));
-    final client = HttpClient()..connectionTimeout = _timeout;
-    final digest = _DigestSink();
-    final hasher = sha256.startChunkedConversion(digest);
-    final sink = file.openWrite();
     try {
-      final request = await client.getUrl(url).timeout(_timeout);
-      final response = await request.close().timeout(_timeout);
-      if (response.statusCode != HttpStatus.ok) {
-        await response.drain<void>();
-        throw ToxenException(
-          "The update download answered with status ${response.statusCode}. "
-          "Try again later.",
-        );
-      }
-      final total = response.contentLength < 0 ? null : response.contentLength;
-      var received = 0;
-      await for (final chunk in response.timeout(_timeout)) {
-        hasher.add(chunk);
-        sink.add(chunk);
-        received += chunk.length;
-        onProgress?.call(received, total);
-      }
-      hasher.close();
-      await sink.close();
-      return DownloadedUpdate(path: file.path, sha256: digest.value.toString());
-    } on Object catch (error) {
-      await sink.close().catchError((_) {});
-      await folder.delete(recursive: true).catchError((_) => folder);
-      if (error is ToxenException) rethrow;
-      throw ToxenException(
-        "Couldn't download the update ($error). Check your connection and "
-        "try again.",
-        cause: error,
+      final hash = await downloadUpdateFile(
+        url,
+        file,
+        onProgress: onProgress,
+        timeout: _timeout,
       );
-    } finally {
-      client.close(force: true);
+      return DownloadedUpdate(path: file.path, sha256: hash);
+    } on Object {
+      await folder.delete(recursive: true).catchError((_) => folder);
+      rethrow;
     }
   }
+
+  @override
+  Future<bool> isMeteredNetwork() async => false;
 
   @override
   Future<void> install(DownloadedUpdate update) async {
@@ -163,7 +141,7 @@ if [ -n "$swapped" ] && [ -n "$5" ]; then rm -rf "$5"; fi
         await _installMac(update);
       case UpdateInstallKind.linuxTarball:
         await _installLinux(update);
-      case null:
+      case UpdateInstallKind.androidApk || null:
         throw const UnsupportedPlatformException(
           "This install can't update itself.",
         );
@@ -329,15 +307,4 @@ if [ -n "$swapped" ] && [ -n "$5" ]; then rm -rf "$5"; fi
       // Already gone, or the OS still holds it; the temp folder gets cleaned
     }
   }
-}
-
-/// Receives the one [Digest] a chunked hash produces.
-final class _DigestSink implements Sink<Digest> {
-  late final Digest value;
-
-  @override
-  void add(Digest data) => value = data;
-
-  @override
-  void close() {}
 }

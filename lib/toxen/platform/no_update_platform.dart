@@ -1,7 +1,7 @@
 import "../toxen_exception.dart";
 import "update_platform.dart";
 
-/// [UpdatePlatform] for the web and mobile: updates come from elsewhere.
+/// [UpdatePlatform] for the web and iOS: updates come from elsewhere.
 final class NoUpdatePlatform implements UpdatePlatform {
   /// Creates the implementation.
   const NoUpdatePlatform();
@@ -28,7 +28,10 @@ final class NoUpdatePlatform implements UpdatePlatform {
   @override
   Future<void> discard(DownloadedUpdate update) async {}
 
+  @override
+  Future<bool> isMeteredNetwork() async => false;
+
   static const _unsupported = UnsupportedPlatformException(
-    "Updating is only available in the desktop app.",
+    "Updating is only available in the desktop and Android apps.",
   );
 }

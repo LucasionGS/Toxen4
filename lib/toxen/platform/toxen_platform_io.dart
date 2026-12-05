@@ -17,6 +17,7 @@ import "../storage/local_song_storage.dart";
 import "../storage/song_storage.dart";
 import "../toxen_exception.dart";
 import "android_storage_access.dart";
+import "android_update_platform.dart";
 import "app_instance.dart";
 import "apple_links.dart";
 import "audio_service_media_session.dart";
@@ -457,6 +458,8 @@ final class ToxenPlatformIo implements ToxenPlatform {
   @override
   late final UpdatePlatform updates = isDesktop
       ? IoUpdatePlatform()
+      : Platform.isAndroid
+      ? AndroidUpdatePlatform()
       : const NoUpdatePlatform();
 
   @override

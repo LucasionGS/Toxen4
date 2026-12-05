@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only files UpdateFileProvider shares: downloaded updates in the cache
+     folder AppUpdates.kt uses -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>

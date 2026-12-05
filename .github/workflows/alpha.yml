@@ -1,0 +1,72 @@
+name: Alpha
+
+# Every push to master is built and published as an automatic alpha pre-release (v<base>-alpha.<N>), which the
+# installed apps find and install themselves. Development builds with no promises of anything working.
+# A head commit with [skip alpha] in its message is still built as a check, but not published.
+# This is master's CI: build.yml skips master so it isn't built twice. docs/release.md explains the versions.
+on:
+  push:
+    branches: [master]
+
+# Only the newest push matters, so a new one cancels the run before it. The group must differ from build.yml's
+# (`<workflow>-<ref>` in the caller's context), or the nested build would wait on its own caller
+concurrency:
+  group: alpha-channel
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+      version: ${{ steps.version.outputs.version }}
+      build-number: ${{ steps.version.outputs.build-number }}
+      notes: ${{ steps.version.outputs.notes }}
+    steps:
+      # The full history and the tags, for the commit count, the next alpha number and the commit list
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - id: version
+        env:
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          if [[ "$HEAD_MESSAGE" == *"[skip alpha]"* ]]; then
+            echo "The head commit says [skip alpha], so this push is built but not published."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tool/ci_version.sh alpha "$RUNNER_TEMP/notes.md" | tee -a "$GITHUB_OUTPUT"
+          delimiter="NOTES_$(openssl rand -hex 16)"
+          {
+            echo "notes<<$delimiter"
+            cat "$RUNNER_TEMP/notes.md"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/notes.md"
+
+  # [skip alpha]: the same builds as any branch, with pubspec.yaml's version
+  check:
+    needs: version
+    if: needs.version.outputs.publish != 'true'
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
+
+  release:
+    needs: version
+    if: needs.version.outputs.publish == 'true'
+    uses: ./.github/workflows/publish.yml
+    secrets: inherit
+    permissions:
+      contents: write
+    with:
+      version: ${{ needs.version.outputs.version }}
+      build-number: ${{ needs.version.outputs.build-number }}
+      prerelease: true
+      notes: ${{ needs.version.outputs.notes }}
+      keep-alphas: 10

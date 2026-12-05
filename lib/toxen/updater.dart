@@ -86,6 +86,16 @@ abstract interface class UpdateNotifier {
     required VoidCallback open,
   });
 
+  /// Says that [release] is downloaded and checked, with a way to [install]
+  /// it. Used where the system asks before installing (Android), so the user
+  /// starts it; [install] may be called again after a failed or cancelled
+  /// try.
+  void showReady({
+    required UpdateRelease release,
+    required String currentVersion,
+    required VoidCallback install,
+  });
+
   /// Shows that an update failed, and why.
   void showError(String message);
 }
@@ -95,10 +105,15 @@ abstract interface class UpdateNotifier {
 ///
 /// [start] checks once and then every [checkInterval]. A newer release is
 /// installed by the platform when the `autoUpdate` setting (default: on for
-/// Windows and macOS) is on and this install can replace itself; the
-/// download is checked against the release's `SHA256SUMS` first, and a
+/// Windows, macOS and Android) is on and this install can replace itself;
+/// the download is checked against the release's `SHA256SUMS` first, and a
 /// mismatch installs nothing. Otherwise a toast says an update is available
 /// and links to the release. Dev and debug builds never check.
+///
+/// Where the system asks before installing ([UpdateInstallKind.asksBeforeInstall],
+/// Android), the update downloads quietly and [UpdateNotifier.showReady]
+/// offers it; on a metered connection nothing downloads by itself and the
+/// "available" toast is shown instead, once per version.
 class Updater {
   /// Creates the updater.
   ///
@@ -173,9 +188,11 @@ class Updater {
   Timer? _timer;
   bool _isChecking = false;
   SemVer? _handled;
+  // The version the metered-connection notice was shown for
+  SemVer? _announced;
 
-  /// Whether this build checks at all: a desktop platform, a release build
-  /// and a version that isn't `-dev`.
+  /// Whether this build checks at all: a platform that updates itself
+  /// (desktop, Android), a release build and a version that isn't `-dev`.
   bool get isActive {
     if (!platform.isSupported || isDebugBuild) return false;
     final current = SemVer.tryParse(currentVersion);
@@ -258,7 +275,11 @@ class Updater {
       _showNotice(release);
       return;
     }
-    await _selfUpdate(release, kind, asset, sums);
+    if (kind.asksBeforeInstall) {
+      await _downloadAndOffer(release, kind, asset, sums);
+    } else {
+      await _selfUpdate(release, kind, asset, sums);
+    }
   }
 
   /// Only files GitHub serves over https are downloaded and run.
@@ -286,12 +307,7 @@ class Updater {
           }
         },
       );
-      if (download.sha256.toLowerCase() != expected) {
-        throw ToxenException(
-          "The downloaded update doesn't match its checksum, so it wasn't "
-          "installed.",
-        );
-      }
+      _checkHash(download, expected);
       toast.update(message: "Installing Toxen $version...", progress: 1);
       await platform.install(download);
     } on ToxenException catch (error) {
@@ -309,6 +325,70 @@ class Updater {
     }
     toast.update(message: "Restarting Toxen...");
     await requestExit();
+  }
+
+  /// Downloads and checks the update without a progress toast, then offers
+  /// it. The app keeps running: the system installer stops it once the user
+  /// confirms.
+  Future<void> _downloadAndOffer(
+    UpdateRelease release,
+    UpdateInstallKind kind,
+    Uri asset,
+    Uri sums,
+  ) async {
+    if (await platform.isMeteredNetwork()) {
+      // An APK is tens of megabytes: no download on mobile data, but a later
+      // check on another connection may still download this version
+      _handled = null;
+      if (_announced != release.version) {
+        _announced = release.version;
+        _showNotice(release);
+      }
+      return;
+    }
+    final fileName = kind.assetName(release.version.toString());
+    DownloadedUpdate? download;
+    try {
+      final expected = await _expectedHash(sums, fileName);
+      download = await platform.download(asset, fileName);
+      _checkHash(download, expected);
+    } on Object catch (error) {
+      if (download != null) await platform.discard(download);
+      notifier.showError(
+        error is ToxenException
+            ? error.message
+            : "The update couldn't be downloaded ($error).",
+      );
+      _showNotice(release);
+      return;
+    }
+    final ready = download;
+    notifier.showReady(
+      release: release,
+      currentVersion: currentVersion,
+      install: () => unawaited(_installReady(ready)),
+    );
+  }
+
+  /// Hands [download] to the system installer. A failure only shows why, so
+  /// the user can fix it (allow installing apps) and press Install again.
+  Future<void> _installReady(DownloadedUpdate download) async {
+    try {
+      await platform.install(download);
+    } on ToxenException catch (error) {
+      notifier.showError(error.message);
+    } on Object catch (error) {
+      notifier.showError("The update couldn't be opened ($error).");
+    }
+  }
+
+  /// Throws when [download] doesn't have the [expected] SHA-256.
+  static void _checkHash(DownloadedUpdate download, String expected) {
+    if (download.sha256.toLowerCase() == expected) return;
+    throw const ToxenException(
+      "The downloaded update doesn't match its checksum, so it wasn't "
+      "installed.",
+    );
   }
 
   /// The SHA-256 [fileName] must have, from the release's checksum file.

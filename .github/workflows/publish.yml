@@ -1,0 +1,111 @@
+name: Publish
+
+# Builds every platform with a version stamped in (build.yml) and publishes a GitHub release tagged v<version> at
+# the commit being built, with the artifacts and a SHA256SUMS file. Shared by release.yml (hand-made tags) and
+# alpha.yml (automatic alphas from master). docs/release.md has the whole procedure.
+#
+# The caller's job must grant `contents: write`; only the publish job below uses it.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version without the v (4.0.0-alpha.3)
+        type: string
+        required: true
+      build-number:
+        description: Build number (Android versionCode), from tool/ci_version.sh build-number
+        type: string
+        required: true
+      prerelease:
+        description: Mark the release as a pre-release
+        type: boolean
+        default: false
+      notes:
+        description: Release notes (Markdown). Empty uses GitHub's generated notes
+        type: string
+        default: ""
+      keep-alphas:
+        description: After publishing, delete automatic alpha pre-releases (and their tags) beyond the newest this many. 0 deletes none
+        type: number
+        default: 0
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
+    with:
+      version: ${{ inputs.version }}
+      build-number: ${{ inputs.build-number }}
+      require-signing: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      TAG: v${{ inputs.version }}
+      PRERELEASE: ${{ inputs.prerelease }}
+      NOTES: ${{ inputs.notes }}
+      KEEP_ALPHAS: ${{ inputs.keep-alphas }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+      - name: Collect the release files
+        run: |
+          mkdir release
+          cp artifacts/toxen-linux-packages/toxen4-*-linux-x64.tar.gz release/
+          cp artifacts/toxen-linux-packages/deb/*.deb release/
+          cp artifacts/toxen-linux-packages/rpm/*.rpm release/
+          cp artifacts/toxen-windows-installer/*-setup.exe release/
+          cp artifacts/toxen-macos/Toxen-macos.zip "release/toxen4-$VERSION-macos.zip"
+          cp artifacts/toxen-android-apk/app-release.apk "release/toxen4-$VERSION-android.apk"
+          (cd artifacts/toxen-web && zip -qr "../../release/toxen4-$VERSION-web.zip" .)
+          # The updater looks the files up by these names, so a stamp that didn't reach a build fails here
+          for name in "toxen4-$VERSION-linux-x64.tar.gz" "toxen4-$VERSION-windows-x64-setup.exe"; do
+            if [[ ! -f "release/$name" ]]; then
+              echo "::error::release/$name is missing; the build didn't carry version $VERSION. Found: $(ls release | tr '\n' ' ')"
+              exit 1
+            fi
+          done
+          (cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+      # A pushed tag (release.yml) already points here. A new one (alpha.yml) is made by `gh release create`;
+      # tags made with GITHUB_TOKEN don't start other workflows, so release.yml doesn't run for it
+      - name: Check the tag
+        run: |
+          if existing="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha 2>/dev/null)"; then
+            if [[ "$existing" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag $TAG already exists at $existing, not at the built commit $GITHUB_SHA. Delete it or pick another version."
+              exit 1
+            fi
+          fi
+      - name: Publish the release
+        run: |
+          args=(--title "Toxen $VERSION" --target "$GITHUB_SHA")
+          if [[ "$PRERELEASE" == "true" ]]; then args+=(--prerelease); fi
+          if [[ -n "$NOTES" ]]; then
+            printf '%s\n' "$NOTES" > notes.md
+            args+=(--notes-file notes.md)
+          else
+            args+=(--generate-notes)
+          fi
+          gh release create "$TAG" release/* "${args[@]}"
+      # Only automatic alphas are deleted: a pre-release whose tag is v<x.y.z>-alpha.<n> and whose notes start
+      # with the marker tool/ci_version.sh writes. Hand-made releases and their tags are never touched
+      - name: Delete old automatic alphas
+        if: inputs.keep-alphas > 0
+        run: |
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq '.[] | select(.prerelease and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-alpha\\.[0-9]+$")) and ((.body // "") | startswith("<!-- toxen-alpha-channel -->"))) | [.created_at, .tag_name] | @tsv' \
+            | sort -r | tail -n "+$((KEEP_ALPHAS + 1))" | cut -f2 \
+            | while IFS= read -r old; do
+                echo "Deleting $old"
+                gh release delete "$old" --cleanup-tag --yes
+              done

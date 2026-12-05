@@ -1,7 +1,7 @@
 name: Release
 
-# Pushing a tag like v4.0.0-alpha.1 builds every platform (build.yml) and publishes a GitHub release with the
-# artifacts and a SHA256SUMS file. docs/release.md has the whole procedure.
+# Pushing a tag like v4.0.0-beta.1 builds every platform and publishes a GitHub release with the artifacts and a
+# SHA256SUMS file (publish.yml). docs/release.md has the whole procedure.
 on:
   push:
     tags: ["v*"]
@@ -15,8 +15,12 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      build-number: ${{ steps.version.outputs.build-number }}
     steps:
+      # The full history, for the commit count that is the build number
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - id: version
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
@@ -26,37 +30,16 @@ jobs:
             exit 1
           fi
           echo "version=$TAG_VERSION" >> "$GITHUB_OUTPUT"
+          # The commit count, like the automatic alphas, so a release made after an alpha installs over it on Android
+          echo "build-number=$(tool/ci_version.sh build-number)" >> "$GITHUB_OUTPUT"
 
-  build:
+  release:
     needs: verify
-    uses: ./.github/workflows/build.yml
+    uses: ./.github/workflows/publish.yml
     secrets: inherit
-
-  publish:
-    needs: [verify, build]
-    runs-on: ubuntu-latest
     permissions:
       contents: write
-    env:
-      VERSION: ${{ needs.verify.outputs.version }}
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          path: artifacts
-      - name: Collect the release files
-        run: |
-          mkdir release
-          cp artifacts/toxen-linux-packages/toxen4-*-linux-x64.tar.gz release/
-          cp artifacts/toxen-linux-packages/deb/*.deb release/
-          cp artifacts/toxen-linux-packages/rpm/*.rpm release/
-          cp artifacts/toxen-windows-installer/*-setup.exe release/
-          cp artifacts/toxen-macos/Toxen-macos.zip "release/toxen4-$VERSION-macos.zip"
-          cp artifacts/toxen-android-apk/app-release.apk "release/toxen4-$VERSION-android.apk"
-          (cd artifacts/toxen-web && zip -qr "../../release/toxen4-$VERSION-web.zip" .)
-          (cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS)
-      - name: Publish the release
-        run: |
-          PRERELEASE=()
-          if [[ "$VERSION" == *-* ]]; then PRERELEASE=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --title "Toxen $VERSION" --generate-notes "${PRERELEASE[@]}"
+    with:
+      version: ${{ needs.verify.outputs.version }}
+      build-number: ${{ needs.verify.outputs.build-number }}
+      prerelease: ${{ contains(needs.verify.outputs.version, '-') }}

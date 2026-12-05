@@ -544,6 +544,7 @@ In this order, each one a separate step with its parity rows ticked:
 - Updates (`DIST-01`, `NTF-08`, decided): `Updater` checks the latest GitHub release of the Toxen4 repo at startup and every 6 hours.
   - **Windows and macOS: self-update on by default.** Windows downloads the new installer, checks its SHA-256 against the `SHA256SUMS` asset of the release, runs it silently and restarts Toxen. macOS downloads the `.app` zip, checks it the same way, swaps the bundle and restarts.
   - **Linux: off by default**, with a setting to turn it on. When on, it only works for the tarball install (replace the folder and restart). Package installs (AUR, IPM, `.deb`, `.rpm`) always show the notice, because the package manager owns the files.
+  - **Android: on by default.** The APK of the release downloads in the background (not on mobile data), is checked against `SHA256SUMS`, and an "Update ready" toast hands it to the system installer, which asks the user; every push to `master` also publishes an automatic alpha pre-release that alpha builds update to (docs/release.md).
   - **Off, or not possible:** an "Update available" toast with a link to the release, as Toxen3 does today.
   - Settings: `autoUpdate` (`bool?`, `null` = platform default).
 

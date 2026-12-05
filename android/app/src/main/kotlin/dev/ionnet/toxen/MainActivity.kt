@@ -14,14 +14,17 @@ import io.flutter.plugin.common.MethodChannel
  * channel that `ChannelAppInstance` reads. `singleTask` in the manifest keeps
  * one activity, so a link opened while Toxen runs arrives in [onNewIntent].
  *
- * [StorageAccess] answers the library folder's "All files access" requests.
+ * [StorageAccess] answers the library folder's "All files access" requests, and
+ * [AppUpdates] hands downloaded updates to the package installer.
  */
 class MainActivity : AudioServiceActivity() {
   private val storageAccess = StorageAccess(this)
+  private val appUpdates = AppUpdates(this)
 
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
     storageAccess.attach(flutterEngine.dartExecutor.binaryMessenger)
+    appUpdates.attach(flutterEngine.dartExecutor.binaryMessenger)
     val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, InstanceLinks.CHANNEL)
     channel.setMethodCallHandler { call, result ->
       when (call.method) {
@@ -41,15 +44,18 @@ class MainActivity : AudioServiceActivity() {
   override fun onPause() {
     super.onPause()
     storageAccess.onPause()
+    appUpdates.onPause()
   }
 
   override fun onResume() {
     super.onResume()
     storageAccess.onResume()
+    appUpdates.onResume()
   }
 
   override fun onDestroy() {
     storageAccess.onDestroy()
+    appUpdates.onDestroy()
     super.onDestroy()
   }
 

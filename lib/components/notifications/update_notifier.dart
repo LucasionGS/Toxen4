@@ -48,6 +48,32 @@ final class NotifyUpdateNotifier implements UpdateNotifier {
     );
   }
 
+  /// The toast stays until closed, and keeps its Install button after a
+  /// press: the user may cancel Android's prompt, or first have to allow
+  /// Toxen to install apps, and then try again.
+  @override
+  void showReady({
+    required UpdateRelease release,
+    required String currentVersion,
+    required VoidCallback install,
+  }) {
+    Notify.notify(
+      title: "Update ready",
+      message:
+          "Toxen ${release.version} is downloaded. You are using "
+          "$currentVersion. Your device asks you to confirm the install.",
+      expiresIn: null,
+      actions: [
+        ToastAction(
+          label: "Install",
+          variant: ToxenButtonVariant.filled,
+          closesToast: false,
+          onPressed: install,
+        ),
+      ],
+    );
+  }
+
   @override
   void showError(String message) =>
       Notify.error(message, expiresIn: errorDuration);
