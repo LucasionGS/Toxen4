@@ -38,11 +38,15 @@ class _PhonePlaylistPanelState extends State<PhonePlaylistPanel> {
   late final Listenable _gridSources;
   bool _isInitialized = false;
 
+  // Panels alive now; the open page closes once none is left
+  static int _live = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_isInitialized) return;
     _isInitialized = true;
+    _live++;
     _ui = MobileUiController.of(ToxenScope.of(context).shell);
     _gridSources = Listenable.merge([
       Playlists.listenable,
@@ -60,12 +64,14 @@ class _PhonePlaylistPanelState extends State<PhonePlaylistPanel> {
   @override
   void dispose() {
     PhonePlaylistPages.current.removeListener(_onPageChanged);
-    // The section starts on the grid the next time
-    PhonePlaylistPages.close();
+    _live--;
     final ui = _ui;
-    SchedulerBinding.instance.addPostFrameCallback(
-      (_) => ui.clearPanelBack(_goBack),
-    );
+    // Not during dispose: closing notifies a panel built in its place
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      ui.clearPanelBack(_goBack);
+      // The section starts on the grid the next time it opens
+      if (_live == 0) PhonePlaylistPages.close();
+    });
     super.dispose();
   }
 

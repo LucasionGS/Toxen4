@@ -58,6 +58,10 @@ class _MobileShellState extends State<MobileShell> {
   static const _paneMinWidth = 360.0;
   static const _paneMaxWidth = 480.0;
 
+  // Keeps the open section's state when a rotation moves the panel to
+  // another form factor, which builds it under a different parent
+  final _panelKey = GlobalKey(debugLabel: "mobile panel");
+
   double _notifyInset = 0;
 
   @override
@@ -232,7 +236,7 @@ class _MobileShellState extends State<MobileShell> {
             bottom: barsHeight,
             child: Padding(
               padding: sides,
-              child: _PanelOverlay(shell: shell),
+              child: _PanelOverlay(key: _panelKey, shell: shell),
             ),
           ),
         if (shell.mode == InteractionMode.subtitlesEditor)
@@ -317,6 +321,7 @@ class _MobileShellState extends State<MobileShell> {
             // Without the mini player the panel's colour fills the gesture
             // area, and its content stays above it
             child: _PanelOverlay(
+              key: _panelKey,
               shell: shell,
               bottomPadding: showMini ? 0 : safe.bottom,
             ),
@@ -415,6 +420,7 @@ class _MobileShellState extends State<MobileShell> {
             top: 0,
             bottom: 0,
             child: _PanelOverlay(
+              key: _panelKey,
               shell: shell,
               hasDivider: true,
               bottomPadding: safe.bottom,
@@ -468,6 +474,7 @@ class _FadeOut extends StatelessWidget {
 /// mobile blur, no resizer and no backdrop (design §1.6).
 class _PanelOverlay extends StatelessWidget {
   const _PanelOverlay({
+    super.key,
     required this.shell,
     this.hasDivider = false,
     this.bottomPadding = 0,

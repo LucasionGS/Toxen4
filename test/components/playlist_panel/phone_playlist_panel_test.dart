@@ -152,6 +152,7 @@ void main() {
     WidgetTester tester, {
     bool isMobile = true,
     Size size = const Size(412, 915),
+    bool isPadded = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -167,7 +168,15 @@ void main() {
               child: MobileBackScope(
                 ui: ui,
                 shell: services.shell,
-                child: const Material(child: PlaylistPanel()),
+                // A different parent, as after a rotation, makes a new panel
+                child: Material(
+                  child: isPadded
+                      ? const Padding(
+                          padding: EdgeInsets.zero,
+                          child: PlaylistPanel(),
+                        )
+                      : const PlaylistPanel(),
+                ),
               ),
             ),
           ),
@@ -366,6 +375,21 @@ void main() {
       await frames(tester);
       expect(PhonePlaylistPages.current.value, isNull);
       expect(ui.hasBackTarget, isFalse);
+    });
+
+    testWidgets("a panel rebuilt in place of the old one keeps the page", (
+      tester,
+    ) async {
+      await pumpPanel(tester);
+      await openPage(tester, "Gamma");
+      await pumpPanel(tester, isPadded: true);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(PlaylistPage), findsOneWidget);
+      expect(ui.hasBackTarget, isTrue);
+
+      await tester.binding.handlePopRoute();
+      await frames(tester);
+      expect(find.byType(PlaylistPage), findsNothing);
     });
 
     testWidgets("Play makes the playlist active and plays its first song", (
