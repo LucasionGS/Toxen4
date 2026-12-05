@@ -25,7 +25,7 @@ class FriendsController extends ChangeNotifier {
       _presences[presence.userId] = presence;
     }
     _subscriptions.addAll([
-      socket.presencesReplaced.listen(_mergePresences),
+      socket.presencesReplaced.listen(_replacePresences),
       socket.presenceChanged.listen((presence) => _setPresence(presence)),
       socket.friendRequest.listen(_onRequest),
       socket.friendAccepted.listen(_onAccepted),
@@ -177,10 +177,14 @@ class FriendsController extends ChangeNotifier {
 
   //#region Socket
 
-  void _mergePresences(List<FriendPresence> list) {
-    for (final presence in list) {
-      _presences[presence.userId] = presence;
-    }
+  // `friends_presence` carries every friend's presence: friends missing
+  // from it are offline, so the map is replaced, not merged
+  void _replacePresences(List<FriendPresence> list) {
+    _presences
+      ..clear()
+      ..addEntries([
+        for (final presence in list) MapEntry(presence.userId, presence),
+      ]);
     _notify();
   }
 

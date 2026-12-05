@@ -26,13 +26,20 @@ Future<Process> startToolProcess(
   Map<String, String>? environment,
 }) async {
   if (!Platform.isWindows && await _hasSetsid()) {
-    return Process.start("setsid", [
+    final process = await Process.start("setsid", [
       executable,
       ...arguments,
     ], environment: environment);
+    startedThroughSetsid[process] = true;
+    return process;
   }
   return Process.start(executable, arguments, environment: environment);
 }
+
+/// Marks the processes [startToolProcess] started through `setsid`. There a
+/// program that can't be started doesn't throw a [ProcessException]:
+/// `setsid` exits with 127 (not found) or 126 (not executable) instead.
+final startedThroughSetsid = Expando<bool>("startedThroughSetsid");
 
 Future<bool>? _setsid;
 
@@ -223,6 +230,10 @@ Future<ToolResult> runTool(
       throw MediaToolsException(
         timeoutMessage ?? "The tool took too long and was stopped.",
       );
+    }
+    if ((exitCode == 127 || exitCode == 126) &&
+        (startedThroughSetsid[process] ?? false)) {
+      throw MediaToolsException(missingMessage);
     }
     return ToolResult(exitCode, tail, stdout: out);
   } finally {

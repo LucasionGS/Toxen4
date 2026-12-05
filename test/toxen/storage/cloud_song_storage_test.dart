@@ -360,6 +360,60 @@ void main() {
     expect(remote.rev, greaterThan(1));
   });
 
+  test("saveInfo refuses a song deleted in the cloud", () async {
+    await seed();
+    final song = cloudSong()..title = "New Title";
+    // Another device deletes the track, and this device learns of it
+    final reply = await fake.deleteAs(
+      "toxen3",
+      email: _email,
+      uid: _uid,
+      baseRev: state.songs[_uid]!.remote!.rev,
+    );
+    expect(reply.status, 200);
+    await pull();
+    await expectLater(
+      storage.saveInfo(song),
+      throwsA(
+        isA<SongStorageException>().having(
+          (error) => error.message,
+          "message",
+          contains("deleted in the cloud"),
+        ),
+      ),
+    );
+    expect(state.songs[_uid]!.remote!.deleted, isTrue);
+  });
+
+  test(
+    "saveInfo refuses a song deleted in the cloud since it was listed",
+    () async {
+      await seed();
+      final song = cloudSong()..title = "New Title";
+      // The delete happened, but this device hasn't pulled it yet
+      final reply = await fake.deleteAs(
+        "toxen3",
+        email: _email,
+        uid: _uid,
+        baseRev: state.songs[_uid]!.remote!.rev,
+      );
+      expect(reply.status, 200);
+      await expectLater(
+        storage.saveInfo(song),
+        throwsA(
+          isA<SongStorageException>().having(
+            (error) => error.message,
+            "message",
+            contains("deleted in the cloud"),
+          ),
+        ),
+      );
+      final page = await api.changes(since: 0);
+      final track = page.changes.whereType<TrackChange>().single.manifest;
+      expect(track.deleted, isTrue);
+    },
+  );
+
   test(
     "saveInfo merges per field when another device changed the info",
     () async {

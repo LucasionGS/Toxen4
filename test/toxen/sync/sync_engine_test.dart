@@ -122,8 +122,12 @@ final class _Library implements SyncEngineLibrary {
   @override
   Song? song(String uid) => _songs[uid];
 
+  /// A storage that took the library's place without the engine
+  /// preparing for it (a library switch it hasn't seen yet).
+  SyncableSongStorage? swapped;
+
   @override
-  SyncableSongStorage get localStorage => storage;
+  SyncableSongStorage get localStorage => swapped ?? storage;
 
   @override
   bool hasLocalCopy(Song song) => _local.contains(song.uid);
@@ -476,6 +480,48 @@ void main() {
     expect(env.track("keep")!["deleted"], isFalse);
     expect(SyncState.peekSong("gone"), isNull);
     expect(SyncEngine.summary.deletesBlocked, 0);
+  });
+
+  test(
+    "a missing song in another library isn't deleted in the cloud",
+    () async {
+      await env.start();
+      await SyncEngine.uploadToCloud(env.addSong("gone"));
+
+      // The library switched storage before the engine restarted on it
+      await env.library.removeLocal("gone");
+      env.library.swapped = MemorySyncableStorage(clock: () => env.clock.now);
+      await SyncEngine.syncNow();
+
+      expect(env.track("gone")!["deleted"], isFalse);
+      expect(SyncState.peekSong("gone")?.baseFiles, isNotNull);
+    },
+  );
+
+  test("removing a download with unsynced changes asks first", () async {
+    await env.start();
+    final song = env.addSong("edited");
+    await SyncEngine.uploadToCloud(song);
+    // Changed here, not uploaded yet
+    await SyncEngine.stop();
+    await env.storage.writeFile(
+      song,
+      "song.mp3",
+      SongWriteData.bytes(utf8.encode("edited audio")),
+    );
+    await SyncEngine.init();
+    // The push before the removal fails, so the change is still unsynced
+    env.fake.failNext(500, times: 20);
+
+    await expectLater(
+      SyncEngine.deleteFrom(song, SyncDeleteScope.device),
+      throwsA(isA<UnsyncedChangesException>()),
+    );
+    expect(env.storage.infoOf("edited"), isNotNull);
+
+    await SyncEngine.deleteFrom(song, SyncDeleteScope.device, force: true);
+    expect(env.storage.infoOf("edited"), isNull);
+    expect(env.track("edited")!["deleted"], isFalse);
   });
 
   test("a song deleted in the cloud is deleted here", () async {

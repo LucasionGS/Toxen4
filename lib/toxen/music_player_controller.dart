@@ -107,6 +107,7 @@ class MusicPlayerController extends ChangeNotifier
 
   StreamSubscription<PlaybackEvent>? _engineSubscription;
   StreamSubscription<String>? _settingsSubscription;
+  StreamSubscription<SongReplacement>? _librarySubscription;
   Timer? _positionTimer;
 
   /// Subscribes to the engine and to [Settings] changes, and applies volume,
@@ -114,6 +115,9 @@ class MusicPlayerController extends ChangeNotifier
   Future<void> init() async {
     _engineSubscription ??= engine.events.listen(_onEngineEvent);
     _settingsSubscription ??= Settings.events.changed.listen(_onSettingChanged);
+    _librarySubscription ??= SongLibrary.events.replaced.listen(
+      applyReplacement,
+    );
     engine.volume = _outputVolume(_settingsVolume);
     engine.effects.apply(_effectsConfig());
     _positionTimer ??= Timer.periodic(positionInterval, (_) => _tick());
@@ -713,12 +717,28 @@ class MusicPlayerController extends ChangeNotifier
 
   void _error(String message) => events._error.add(message);
 
+  /// Swaps the library's old object of a song for the new one in the queue,
+  /// the history and [current] ([SongLibrary.events] `replaced`). The
+  /// current song keeps playing; only the object that stands for it
+  /// changes. A song that left the library leaves the queue.
+  @visibleForTesting
+  void applyReplacement(SongReplacement replacement) {
+    queue.replaceSong(replacement.uid, replacement.song);
+    final song = replacement.song;
+    final current = _current;
+    if (song == null || current == null || identical(current, song)) return;
+    if (current.uid != replacement.uid) return;
+    _current = song;
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     _playToken++;
     _positionTimer?.cancel();
     unawaited(_engineSubscription?.cancel());
     unawaited(_settingsSubscription?.cancel());
+    unawaited(_librarySubscription?.cancel());
     final transcodes = [_transcode, ..._retiring.values].nonNulls.toList();
     _retiring.clear();
     _transcode = null;

@@ -93,6 +93,26 @@ class PlayQueue extends ChangeNotifier {
   /// queued song plays once and leaves the queue.
   void consume(Song song) => remove(song);
 
+  /// Puts [song] in the place of the entries of [uid] in the queue and the
+  /// history, or takes [uid] out of the queue when [song] is `null` (the
+  /// library replaced the song's object, or the song left it). The history
+  /// keeps a song that left.
+  void replaceSong(String uid, Song? song) {
+    if (song != null) {
+      for (var i = 0; i < _history.length; i++) {
+        if (_history[i].uid == uid) _history[i] = song;
+      }
+    }
+    final index = _queue.indexWhere((queued) => queued.uid == uid);
+    if (index == -1) return;
+    if (song == null) {
+      _queue.removeAt(index);
+    } else {
+      _queue[index] = song;
+    }
+    notifyListeners();
+  }
+
   int _indexInQueue(Song song) =>
       _queue.indexWhere((queued) => queued.uid == song.uid);
 

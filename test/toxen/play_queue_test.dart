@@ -210,4 +210,25 @@ void main() {
       expect(songs, isEmpty);
     });
   });
+
+  group("library replacements", () {
+    test("a replaced song takes its place in the queue and history", () {
+      final queue = PlayQueue();
+      final old = _song("a");
+      queue
+        ..addToHistory(old)
+        ..enqueueAll([_song("x"), old, _song("y")]);
+      var notified = 0;
+      queue.addListener(() => notified++);
+      final fresh = _song("a");
+      queue.replaceSong("a", fresh);
+      expect(queue.queue[1], same(fresh));
+      expect(queue.history.single, same(fresh));
+      expect(notified, 1);
+
+      queue.replaceSong("a", null);
+      expect(_uids(queue.queue), ["x", "y"]);
+      expect(queue.history.single, same(fresh));
+    });
+  });
 }

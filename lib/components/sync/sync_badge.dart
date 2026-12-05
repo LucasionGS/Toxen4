@@ -52,6 +52,14 @@ final class SyncBadgeLook {
   final String tooltip;
 }
 
+/// The badge status of a song at [location] while the engine isn't running
+/// (signed out, disabled, or before it started). Only the engine knows
+/// whether a copy is synced, so a song on this device has no badge and a
+/// song only in the cloud keeps its cloud badge.
+SyncSongStatus syncStatusWhilePaused(SongLocation location) => SyncSongStatus(
+  status: location.local ? SyncStatus.localOnly : SyncStatus.cloudOnly,
+);
+
 /// The look of [status], or `null` for a song that is only on this device
 /// (no badge, `SYNC-02`).
 SyncBadgeLook? syncBadgeLook(SyncSongStatus status) {
@@ -174,20 +182,13 @@ class _SyncBadgeState extends State<SyncBadge> {
     super.dispose();
   }
 
-  /// The engine's status. While the engine isn't running (signed out, or
-  /// before it started) the status comes from where the song's copies are,
-  /// as in Toxen3's `useSync.ts` fallbacks.
+  /// The engine's status, or [syncStatusWhilePaused] while the engine isn't
+  /// running.
   SyncSongStatus _read() {
     final fixed = widget.status;
     if (fixed != null) return fixed;
     if (SyncEngine.isRunning) return SyncEngine.statusOf(widget.song.uid);
-    final location = widget.song.location;
-    if (location.local && location.cloud) {
-      return const SyncSongStatus(status: SyncStatus.synced);
-    }
-    return SyncSongStatus(
-      status: location.cloud ? SyncStatus.cloudOnly : SyncStatus.localOnly,
-    );
+    return syncStatusWhilePaused(widget.song.location);
   }
 
   void _update() {

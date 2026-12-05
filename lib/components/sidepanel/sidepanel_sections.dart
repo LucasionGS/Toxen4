@@ -1,4 +1,6 @@
-import "package:flutter/foundation.dart";
+import "package:material_ui/material_ui.dart";
+
+import "../../toxen/server/account.dart";
 
 import "../about/about_section.dart";
 import "../changes/changes_panel.dart";
@@ -61,7 +63,12 @@ final List<SidepanelSection> sidepanelSections = [
     icon: "users",
     visibleWhen: SignedInListenable.instance,
     iconBuilder: (context, icon) => FriendsIconBadge(child: icon),
-    builder: (context) => const FriendsPanel(),
+    // A new panel (and controller) per account, so a logout or an account
+    // switch never shows the previous account's friends
+    builder: (context) => ListenableBuilder(
+      listenable: Account.listenable,
+      builder: (context, _) => FriendsPanel(key: ValueKey(Account.user?.id)),
+    ),
   ),
   SidepanelSection(
     id: "stats",

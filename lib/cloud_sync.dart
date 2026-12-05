@@ -60,9 +60,13 @@ final class CloudSync {
   bool _refreshScheduled = false;
   // start ran, so library reloads and account changes may (re)start sync
   bool _started = false;
+  // stop ran: lifecycle steps queued after it do nothing
+  bool _stopping = false;
   // The library storage the engine was started on
   SyncableSongStorage? _engineStorage;
   CloudSongStorage? _cloud;
+  // What the socket was last connected with
+  ({String server, String token, String deviceId})? _socketSession;
 
   /// Creates the server bundle: an HTTP client that reads the server from
   /// the `remoteServer` setting ([ServerConfig.resolve]; with [dev] and
@@ -111,7 +115,7 @@ final class CloudSync {
 
     SyncEngine.configure(
       api: services.sync,
-      library: const _LibraryAdapter(),
+      library: _LibraryAdapter(this),
       readServer: () => services.client.server,
     );
     final items = SyncedItems(
@@ -148,7 +152,13 @@ final class CloudSync {
     );
     if (!restored) {
       // A late answer signs in like a login would
-      unawaited(restore.then((_) => _onAccountChanged(Account.user)));
+      unawaited(
+        restore.then((_) => _onAccountChanged(Account.user)).catchError((
+          Object error,
+        ) {
+          debugPrint("Cloud sync: couldn't restore the session. $error");
+        }),
+      );
       return "the stored session is still loading, ${services.client.server}";
     }
     final user = Account.user;
@@ -180,6 +190,8 @@ final class CloudSync {
       _serial(_startEngine);
       return "signed out, sync idle";
     }
+    // The engine's view of the library (_LibraryAdapter) is this storage
+    _engineStorage = storage;
     await SyncEngine.prepare();
     await SongLibrary.refreshCloud();
     final cloudOnly = SongLibrary.songs
@@ -190,16 +202,24 @@ final class CloudSync {
   }
 
   /// Stops the engine and flushes `sync.json` and `machine.json` (app
-  /// exit). The account and the socket stay as they are.
+  /// exit), then closes the socket. The account stays as it is.
   Future<void> stop() async {
+    _stopping = true;
     _reachability?.cancel();
     _reachability = null;
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
     _subscriptions.clear();
-    await _chain;
+    // Abort first: a lifecycle step may be waiting in the engine's start
+    // (`GET /v2/me`, the startup pass), which only ends when aborted
     await SyncEngine.stop();
+    await _chain;
+    // A step that ran meanwhile may have started it again
+    await SyncEngine.stop();
+    // The engine skips its flush when it wasn't running, but state may
+    // still have changed (uploads marked while sync was disabled)
+    await SyncState.flush();
     services.socket.disconnect();
   }
 
@@ -215,7 +235,9 @@ final class CloudSync {
   /// Runs [step] after every lifecycle change before it. A failure is
   /// logged and doesn't block the next one.
   void _serial(Future<void> Function() step) {
-    _chain = _chain.then((_) => step()).catchError((Object error) {
+    _chain = _chain.then((_) => _stopping ? null : step()).catchError((
+      Object error,
+    ) {
       debugPrint("Cloud sync: $error");
     });
   }
@@ -224,7 +246,7 @@ final class CloudSync {
   /// signed out) and connects the socket.
   Future<void> _startEngine() async {
     final storage = _libraryStorage;
-    if (storage == null || SongLibrary.isReadOnly) return;
+    if (storage == null || SongLibrary.isReadOnly || _stopping) return;
     _engineStorage = storage;
     await SyncEngine.init();
     _updateSocket();
@@ -233,21 +255,28 @@ final class CloudSync {
   void _onAccountChanged(User? user) {
     // Downloads of the old account's files stop now, not when they finish.
     _cloud?.cancelDownloads();
+    // Signed out, the socket closes now, whatever the steps below do
+    if (!Account.isLoggedIn) _updateSocket();
     _serial(() async {
-      if (_started && _engineStorage == null) {
-        // Sync never started: the library was held or missing
-        await _startEngine();
-      } else {
-        await SyncEngine.handleAccountChanged();
+      try {
+        if (_started && _engineStorage == null) {
+          // Sync never started: the library was held or missing
+          await _startEngine();
+        } else {
+          await SyncEngine.handleAccountChanged();
+        }
+        await SongLibrary.refreshCloud();
+      } finally {
+        if (!_stopping) _updateSocket();
       }
-      await SongLibrary.refreshCloud();
-      _updateSocket();
     });
   }
 
   /// A reload replaced the library storage (folder change, the writable
   /// reload after the Toxen3 import, a manual reload): the engine restarts
-  /// on the new one, so it listens to the right storage's changes.
+  /// on the new one, so it listens to the right storage's changes. Until it
+  /// has, [_LibraryAdapter] shows the engine no library, so nothing on the
+  /// new one is read against the old one's `sync.json`.
   void _onLibraryLoaded() {
     if (!_started) return;
     final storage = _libraryStorage;
@@ -255,7 +284,12 @@ final class CloudSync {
     _serial(() async {
       await SyncEngine.stop();
       _engineStorage = null;
-      if (storage == null || SongLibrary.isReadOnly) return;
+      if (storage == null ||
+          SongLibrary.isReadOnly ||
+          !identical(storage, _libraryStorage)) {
+        return;
+      }
+      _engineStorage = storage;
       await SyncEngine.prepare();
       await SongLibrary.refreshCloud();
       await _startEngine();
@@ -269,7 +303,13 @@ final class CloudSync {
     if (local != null) {
       SongLibrary.putDeviceCopy(change.uid, local.info, dirname: local.dirname);
     } else {
-      SongLibrary.dropDeviceCopy(change.uid);
+      final remote = change.remote;
+      SongLibrary.dropDeviceCopy(
+        change.uid,
+        cloudInfo: remote == null || remote.deleted
+            ? null
+            : CloudSongStorage.toSongInfo(remote),
+      );
     }
     if (_refreshScheduled) return;
     _refreshScheduled = true;
@@ -283,19 +323,29 @@ final class CloudSync {
     });
   }
 
-  /// Connects the socket while signed in and disconnects it otherwise.
+  /// Connects the socket while signed in and disconnects it otherwise. A
+  /// socket opened for another session (token, server or device) is
+  /// replaced.
   void _updateSocket() {
     final socket = services.socket;
     final token = Account.token;
     if (token == null || !SyncState.isMachineLoaded) {
       socket.disconnect();
+      _socketSession = null;
       return;
     }
-    if (socket.isConnected) return;
-    socket.connect(
+    final session = (
       server: services.client.server,
       token: token,
       deviceId: SyncState.machine.deviceId,
+    );
+    if (socket.isConnected && session == _socketSession) return;
+    if (socket.isConnected) socket.disconnect();
+    _socketSession = session;
+    socket.connect(
+      server: session.server,
+      token: session.token,
+      deviceId: session.deviceId,
     );
   }
 
@@ -318,9 +368,20 @@ final class CloudSync {
   //#endregion
 }
 
-/// [SongLibrary] as the engine sees it.
+/// [SongLibrary] as the engine sees it. While the library's storage isn't
+/// the one the engine was started on (a reload replaced it and the engine
+/// hasn't restarted yet), the engine sees no local library and an
+/// incomplete one, so it never reads the new folder against the old
+/// `sync.json` and deletes nothing from the cloud.
 final class _LibraryAdapter implements SyncEngineLibrary {
-  const _LibraryAdapter();
+  const _LibraryAdapter(this._owner);
+
+  final CloudSync _owner;
+
+  bool get _isEngineStorage {
+    final storage = CloudSync._libraryStorage;
+    return storage != null && identical(storage, _owner._engineStorage);
+  }
 
   @override
   List<Song> get songs => SongLibrary.songs;
@@ -329,10 +390,11 @@ final class _LibraryAdapter implements SyncEngineLibrary {
   Song? song(String uid) => SongLibrary.getSong(uid);
 
   @override
-  bool get isComplete => SongLibrary.isComplete;
+  bool get isComplete => SongLibrary.isComplete && _isEngineStorage;
 
   @override
-  SyncableSongStorage? get localStorage => CloudSync._libraryStorage;
+  SyncableSongStorage? get localStorage =>
+      _isEngineStorage ? CloudSync._libraryStorage : null;
 
   @override
   bool hasLocalCopy(Song song) => song.location.local;

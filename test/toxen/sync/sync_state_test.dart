@@ -178,6 +178,33 @@ void main() {
       },
     );
 
+    test("a merge keeps an entry a running job holds", () async {
+      await SyncState.load(storage, userId: 42, server: _server);
+      SyncState.song("busy").baseRev = 3;
+      SyncState.song("idle").baseRev = 4;
+      expect(await SyncState.flush(), isTrue);
+      final held = SyncState.peekSong("busy")!;
+
+      // Another app removed both songs from the file
+      final theirs = SyncStateData.fromJson(await written());
+      theirs.songs
+        ..remove("busy")
+        ..remove("idle");
+      await storage.writeLibraryText(
+        SyncState.libraryRelPath,
+        jsonEncode(theirs.toJson()),
+      );
+      SyncState.isHeld = (uid) => uid == "busy";
+      addTearDown(() => SyncState.isHeld = (_) => false);
+      SyncState.save();
+      expect(await SyncState.flush(), isTrue);
+
+      expect(identical(SyncState.peekSong("busy"), held), isTrue);
+      expect(SyncState.peekSong("idle"), isNull);
+      final songs = (await written())["songs"]! as Map;
+      expect(songs.keys, ["busy"]);
+    });
+
     test("flush reports a failed write", () async {
       await SyncState.load(storage, userId: 42, server: _server);
       storage.failLibraryWrites = true;

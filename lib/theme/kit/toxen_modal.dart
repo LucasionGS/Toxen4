@@ -34,7 +34,7 @@ enum ToxenModalSize {
 ///
 /// [builder] draws the body; [footerBuilder] draws a right-aligned button
 /// row under it. Escape, the close button and a tap on the backdrop dismiss
-/// it unless [dismissible] is false.
+/// it unless [dismissible] is false or a `PopScope` in the body refuses.
 Future<T?> showToxenModal<T>(
   BuildContext context, {
   required String title,
@@ -135,8 +135,10 @@ class _ModalPage extends StatelessWidget {
   final WidgetBuilder builder;
   final WidgetBuilder? footerBuilder;
 
+  // maybePop, so a PopScope in the body can hold the modal open while it
+  // is busy
   void _dismiss(BuildContext context) {
-    if (dismissible) Navigator.of(context).pop();
+    if (dismissible) Navigator.of(context).maybePop();
   }
 
   @override

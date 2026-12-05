@@ -418,9 +418,11 @@ final class CloudSongStorage implements SongStorage {
   /// moved on since that rev, the edit is merged per field against it, so
   /// an edit of another field on another device is kept. Throws a
   /// [SongStorageException] when the rev the song was built from is
-  /// unknown, rather than overwrite edits it never saw.
+  /// unknown, rather than overwrite edits it never saw, and when the track
+  /// was deleted in the cloud.
   @override
   Future<void> saveInfo(Song song) async {
+    if (manifestOf(song.uid) == null) throw _deletedInCloud(song);
     final base = _baseOf(song);
     if (base == null) {
       throw SongStorageException(
@@ -438,7 +440,9 @@ final class CloudSongStorage implements SongStorage {
     if (jsonEquals(ours, baseInfo)) return;
     final now = _clock().millisecondsSinceEpoch;
     final committed = await _commit(song, (current) {
-      if (current == null || current.rev == base.rev) {
+      // Committing without a base would bring the deleted track back
+      if (current == null) throw _deletedInCloud(song);
+      if (current.rev == base.rev) {
         return _Change(info: ours, infoUpdatedAt: now);
       }
       final merged = mergeInfo(
@@ -458,6 +462,12 @@ final class CloudSongStorage implements SongStorage {
     }
     _changes.add(SongStorageChange(song.uid, SongStorageAction.info));
   }
+
+  static SongStorageException _deletedInCloud(Song song) =>
+      SongStorageException(
+        "\"${song.displayName}\" was deleted in the cloud, so this edit "
+        "wasn't saved.",
+      );
 
   /// The manifest [song] was built from: the rev in its `hash`, as listed
   /// or as the current manifest. `null` when that rev isn't known.

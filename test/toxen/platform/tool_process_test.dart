@@ -62,6 +62,30 @@ void main() {
     startedWith = null;
   });
 
+  group("runTool through setsid", () {
+    test("a program setsid can't start is reported missing", () async {
+      startedThroughSetsid[process] = true;
+      final result = runTool(start, "yt-dlp", const [], missingMessage: "gone");
+      await process.finish(127);
+      await expectLater(
+        result,
+        throwsA(
+          isA<MediaToolsException>().having(
+            (error) => error.message,
+            "message",
+            "gone",
+          ),
+        ),
+      );
+    });
+
+    test("exit code 127 of a direct start is the tool's own", () async {
+      final result = runTool(start, "tool", const [], missingMessage: "gone");
+      await process.finish(127);
+      expect((await result).exitCode, 127);
+    });
+  });
+
   group("runTool output", () {
     test("joins a line split across chunks", () async {
       final json = '{"title":"${"x" * 300000}","n":1}';

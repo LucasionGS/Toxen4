@@ -68,6 +68,41 @@ void main() {
     });
   });
 
+  test("a paused engine never says synced", () {
+    expect(
+      syncStatusWhilePaused(SongLocation.both).status,
+      SyncStatus.localOnly,
+    );
+    expect(syncBadgeLook(syncStatusWhilePaused(SongLocation.both)), isNull);
+    expect(
+      syncStatusWhilePaused(SongLocation.cloudOnly).status,
+      SyncStatus.cloudOnly,
+    );
+    expect(
+      syncStatusWhilePaused(SongLocation.localOnly).status,
+      SyncStatus.localOnly,
+    );
+  });
+
+  testWidgets("a song in both places has no badge while sync is paused", (
+    tester,
+  ) async {
+    final song = Song.fromJson({"uid": "pBadgeTest000002"})
+      ..location = SongLocation.both;
+    expect(SyncEngine.isRunning, isFalse);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SyncBadge(song: song),
+          ),
+        ),
+      ),
+    );
+    expect(tester.getSize(find.byType(SyncBadge)), Size.zero);
+  });
+
   group("SyncBadge", () {
     Song song() => Song.fromJson({"uid": "pBadgeTest000001"});
 

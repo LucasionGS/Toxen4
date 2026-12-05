@@ -84,15 +84,37 @@ SyncDeleteScope? deleteScopeFor(Song song, SyncDeleteScope scope) {
   }
 }
 
+/// Whether deleting [song] with the [effective] scope (from
+/// [deleteScopeFor]) takes it out of the library: no copy is left on this
+/// device or in the cloud. Read it before the delete, while
+/// [Song.location] still says where the copies are.
+bool deleteLeavesLibrary(Song song, SyncDeleteScope effective) {
+  final location = song.location;
+  switch (effective) {
+    case SyncDeleteScope.device:
+      return !location.cloud;
+    case SyncDeleteScope.cloud:
+      return !location.local;
+    case SyncDeleteScope.everywhere:
+      return true;
+  }
+}
+
+/// Whether [scope] can be deleted from now: a [readOnly] library (before
+/// the Toxen3 import is applied or skipped) keeps its device copies.
+bool canDeleteScope(SyncDeleteScope scope, {required bool readOnly}) =>
+    !readOnly || scope == SyncDeleteScope.cloud;
+
 /// Asks where to delete [songs] from, then deletes them (Toxen3
 /// `DeleteSongDialog.tsx`, `LIB-18`, `SYNC-08`).
 ///
 /// Songs that live only on this device have the one choice "From this
 /// device"; signed in, songs in the cloud add "From cloud" and, for songs in
 /// both, "Everywhere". A read-only library (before the Toxen3 import is
-/// applied or skipped) says so and can't delete device copies. Deleted songs
-/// also leave the queue and [selection]. Failures are error toasts, one per
-/// song.
+/// applied or skipped) says so and can't delete device copies. Removing a
+/// download with changes the cloud lacks asks first. Songs that leave the
+/// library also leave the queue and [selection]. Failures are error toasts,
+/// one per song.
 Future<void> showDeleteSongDialog(
   BuildContext context,
   List<Song> songs,
@@ -111,20 +133,54 @@ Future<void> showDeleteSongDialog(
   Future<void> confirm(BuildContext dialogContext) async {
     busy.value = true;
     var deleted = 0;
-    for (final song in songs) {
-      final effective = deleteScopeFor(song, scope.value);
-      if (effective == null) continue;
+    // Device copies with changes the cloud lacks, removed only after asking
+    final unsynced = <Song>[];
+
+    Future<void> deleteOne(
+      Song song,
+      SyncDeleteScope effective, {
+      bool force = false,
+    }) async {
+      final leaves = deleteLeavesLibrary(song, effective);
       try {
         // A song that is only on the device never touches the cloud
         if (effective == SyncDeleteScope.device && !song.location.cloud) {
           await SongLibrary.delete(song);
         } else {
-          await SyncEngine.deleteFrom(song, effective);
+          await SyncEngine.deleteFrom(song, effective, force: force);
         }
-        queue.remove(song);
+        // A song that keeps a copy somewhere stays in the library and queue
+        if (leaves) queue.remove(song);
         deleted++;
+      } on UnsyncedChangesException {
+        unsynced.add(song);
       } on ToxenException catch (error) {
         Notify.error("Couldn't delete ${song.displayName}: ${error.message}");
+      }
+    }
+
+    for (final song in songs) {
+      final effective = deleteScopeFor(song, scope.value);
+      if (effective == null) continue;
+      await deleteOne(song, effective);
+    }
+    if (unsynced.isNotEmpty && dialogContext.mounted) {
+      final asked = [...unsynced];
+      unsynced.clear();
+      final confirmed = await confirmToxen(
+        dialogContext,
+        title: "Remove download?",
+        message:
+            "${asked.length == 1 ? "\"${asked.first.displayName}\" has" : "${asked.length} songs have"} "
+            "changes that haven't been uploaded yet. Removing the download now "
+            "will lose those changes.",
+        confirmLabel: "Remove anyway",
+        danger: true,
+      );
+      if (confirmed) {
+        for (final song in asked) {
+          await deleteOne(song, SyncDeleteScope.device, force: true);
+        }
       }
     }
     selection.retainOnly(SongLibrary.songs);
@@ -142,31 +198,45 @@ Future<void> showDeleteSongDialog(
       context,
       title: songs.length == 1 ? "Delete song" : "Delete songs",
       dismissible: true,
-      builder: (context) =>
-          DeleteSongBody(name: name, options: options, scope: scope),
-      footerBuilder: (dialogContext) => ValueListenableBuilder<bool>(
+      // Escape, the close button and the backdrop wait while it deletes
+      builder: (context) => ValueListenableBuilder<bool>(
         valueListenable: busy,
-        builder: (context, deleting, _) => Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            ToxenButton(
-              label: "Cancel",
-              variant: ToxenButtonVariant.outline,
-              onPressed: deleting
-                  ? null
-                  : () => Navigator.of(dialogContext).pop(),
-            ),
-            const SizedBox(width: 8),
-            ToxenButton(
-              label: deleting ? "Deleting…" : "Delete",
-              icon: "trash",
-              variant: ToxenButtonVariant.danger,
-              onPressed: deleting || options.isEmpty
-                  ? null
-                  : () => confirm(dialogContext),
-            ),
-          ],
-        ),
+        builder: (context, deleting, child) =>
+            PopScope<void>(canPop: !deleting, child: child!),
+        child: DeleteSongBody(name: name, options: options, scope: scope),
+      ),
+      footerBuilder: (dialogContext) => ListenableBuilder(
+        listenable: Listenable.merge([busy, scope]),
+        builder: (context, _) {
+          final deleting = busy.value;
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              ToxenButton(
+                label: "Cancel",
+                variant: ToxenButtonVariant.outline,
+                onPressed: deleting
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(),
+              ),
+              const SizedBox(width: 8),
+              ToxenButton(
+                label: deleting ? "Deleting…" : "Delete",
+                icon: "trash",
+                variant: ToxenButtonVariant.danger,
+                onPressed:
+                    deleting ||
+                        options.isEmpty ||
+                        !canDeleteScope(
+                          scope.value,
+                          readOnly: SongLibrary.isReadOnly,
+                        )
+                    ? null
+                    : () => confirm(dialogContext),
+              ),
+            ],
+          );
+        },
       ),
     );
   } finally {

@@ -99,6 +99,29 @@ void main() {
         SyncDeleteScope.cloud,
       );
     });
+
+    test("only a song without a copy left leaves the queue", () {
+      final both = _song(SongLocation.both);
+      final device = _song(SongLocation.localOnly);
+      final cloud = _song(SongLocation.cloudOnly);
+      expect(deleteLeavesLibrary(both, SyncDeleteScope.device), isFalse);
+      expect(deleteLeavesLibrary(both, SyncDeleteScope.cloud), isFalse);
+      expect(deleteLeavesLibrary(both, SyncDeleteScope.everywhere), isTrue);
+      expect(deleteLeavesLibrary(device, SyncDeleteScope.device), isTrue);
+      expect(deleteLeavesLibrary(cloud, SyncDeleteScope.cloud), isTrue);
+    });
+
+    test("a read-only library deletes only from the cloud", () {
+      for (final scope in SyncDeleteScope.values) {
+        expect(canDeleteScope(scope, readOnly: false), isTrue);
+      }
+      expect(canDeleteScope(SyncDeleteScope.cloud, readOnly: true), isTrue);
+      expect(canDeleteScope(SyncDeleteScope.device, readOnly: true), isFalse);
+      expect(
+        canDeleteScope(SyncDeleteScope.everywhere, readOnly: true),
+        isFalse,
+      );
+    });
   });
 
   group("song menu", () {

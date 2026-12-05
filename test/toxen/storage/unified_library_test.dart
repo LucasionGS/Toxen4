@@ -168,6 +168,72 @@ void main() {
     expect(SongLibrary.getSong("clouduid00000001"), isNull);
   });
 
+  test("refreshCloud keeps a device copy added while it listed", () async {
+    setCloud("clouduid00000001", "Only Cloud");
+    await SongLibrary.load(local, cloud: cloud);
+    final refresh = SongLibrary.refreshCloud();
+    // Sync downloads a song while the listing is read
+    SongLibrary.putDeviceCopy("dluid00000000001", {
+      "title": "Downloaded",
+      "paths": {"media": "a.mp3"},
+    }, dirname: "Downloaded");
+    await refresh;
+    final downloaded = SongLibrary.getSong("dluid00000000001");
+    expect(downloaded?.title, "Downloaded");
+    expect(downloaded?.location.local, isTrue);
+  });
+
+  test("a cloud song that can't be read hides only itself", () async {
+    setCloud("badcloud00000001", "Bad");
+    setCloud("goodcloud0000001", "Good");
+    // Song.fromJson refuses an info without a uid
+    state.songs["badcloud00000001"]!.remote = TrackManifest(
+      uid: "",
+      rev: 3,
+      info: {"uid": "", "title": "Bad"},
+      infoUpdatedAt: 1,
+      files: const {
+        "a.mp3": ManifestFileEntry(sha256: "0", size: 1, receivedAt: 1),
+      },
+    );
+    await SongLibrary.load(local, cloud: cloud);
+    expect(SongLibrary.getSong("badcloud00000001"), isNull);
+    expect(SongLibrary.getSong("goodcloud0000001")?.title, "Good");
+  });
+
+  test("replaced and removed songs are announced by uid", () async {
+    writeSong("Both", "bothuid000000001", "Both");
+    setCloud("bothuid000000001", "Both");
+    setCloud("clouduid00000001", "Only Cloud");
+    await SongLibrary.load(local, cloud: cloud);
+    final events = <SongReplacement>[];
+    final subscription = SongLibrary.events.replaced.listen(events.add);
+    addTearDown(subscription.cancel);
+    final device = SongLibrary.getSong("bothuid000000001")!;
+    final cloudOnly = SongLibrary.getSong("clouduid00000001")!;
+
+    // Sync removed the download; the cloud copy stays
+    SongLibrary.dropDeviceCopy(
+      "bothuid000000001",
+      cloudInfo: CloudSongStorage.toSongInfo(
+        state.songs["bothuid000000001"]!.remote!,
+      ),
+    );
+    expect(events.single.previous, same(device));
+    final replacement = events.single.song!;
+    expect(replacement.location, SongLocation.cloudOnly);
+    expect(SongLibrary.getSong("bothuid000000001"), same(replacement));
+
+    events.clear();
+    setCloud("clouduid00000001", "Only Cloud", deleted: true);
+    await SongLibrary.refreshCloud();
+    final removed = events.singleWhere(
+      (event) => event.uid == "clouduid00000001",
+    );
+    expect(removed.previous, same(cloudOnly));
+    expect(removed.song, isNull);
+  });
+
   test("a load without a cloud storage leaves every song local", () async {
     writeSong("Only here", "localuid00000001", "Only Here");
     await SongLibrary.load(local);

@@ -54,6 +54,7 @@ abstract final class SongLibrary {
   static Map<String, Song> _byUid = {};
   static SongStorage? _storage;
   static SongStorage? _cloud;
+  static Future<void> _cloudRefresh = Future.value();
   static SongStorage? _defaultCloud;
   static bool _isLoaded = false;
   static bool _isComplete = true;
@@ -199,7 +200,7 @@ abstract final class SongLibrary {
     }
 
     _cloud = cloud;
-    final cloudOnly = await _joinCloud(songs, cloud);
+    final cloudOnly = _joinCloud(songs, await _listCloud(cloud));
     songs.addAll(cloudOnly);
 
     _storage = storage;
@@ -226,27 +227,38 @@ abstract final class SongLibrary {
     return report;
   }
 
-  /// Sets the [Song.location] of the device songs in [local] from what
-  /// [cloud] lists, and returns the songs only the cloud has, ready to add.
-  /// Songs [local] has win over a cloud song with the same uid.
-  static Future<List<Song>> _joinCloud(
-    List<Song> local,
-    SongStorage? cloud,
-  ) async {
+  /// The songs [cloud] lists, by uid, as cloud-only songs. A listing that
+  /// can't be read lists nothing; a song whose info can't be read is
+  /// skipped alone.
+  static Future<Map<String, Song>> _listCloud(SongStorage? cloud) async {
     final cloudSongs = <String, Song>{};
-    if (cloud != null) {
+    if (cloud == null) return cloudSongs;
+    final SongListing listing;
+    try {
+      listing = await cloud.listSongs();
+    } on ToxenException {
+      return cloudSongs;
+    }
+    for (final listed in listing.songs) {
       try {
-        for (final listed in (await cloud.listSongs()).songs) {
-          final song = Song.fromJson(listed.info)
-            ..storage = cloud
-            ..location = SongLocation.cloudOnly;
-          cloudSongs[song.uid] = song;
-        }
-      } on ToxenException {
-        // A cloud listing that can't be read leaves the device songs as they
-        // are
+        final song = Song.fromJson(listed.info)
+          ..storage = cloud
+          ..location = SongLocation.cloudOnly;
+        cloudSongs[song.uid] = song;
+      } catch (error) {
+        debugPrint(
+          "Skipped the cloud song \"${listed.folderName}\", its info can't be "
+          "read. $error",
+        );
       }
     }
+    return cloudSongs;
+  }
+
+  /// Sets the [Song.location] of the device songs in [local] from
+  /// [cloudSongs] and returns the songs only the cloud has, ready to add.
+  /// Songs [local] has win over a cloud song with the same uid.
+  static List<Song> _joinCloud(List<Song> local, Map<String, Song> cloudSongs) {
     final onDevice = <String>{};
     for (final song in local) {
       onDevice.add(song.uid);
@@ -264,22 +276,41 @@ abstract final class SongLibrary {
   /// manifests: songs deleted from the cloud leave the library, new ones
   /// join it, and every song's [Song.location] is updated. Device songs keep
   /// their identity; cloud-only songs are replaced by fresh ones. Does
-  /// nothing without a [load] that was given a cloud storage.
-  static Future<void> refreshCloud() async {
+  /// nothing without a [load] that was given a cloud storage. Refreshes run
+  /// one at a time, and each joins the songs as they are once the listing
+  /// is read, so songs added or replaced meanwhile stay.
+  static Future<void> refreshCloud() {
+    final next = _cloudRefresh
+        .catchError((Object _) {})
+        .then((_) => _refreshCloudNow());
+    _cloudRefresh = next;
+    return next;
+  }
+
+  static Future<void> _refreshCloudNow() async {
     final cloud = _cloud;
     if (cloud == null || !_isLoaded) return;
+    final cloudSongs = await _listCloud(cloud);
+    // A load replaced the library while the listing was read
+    if (!identical(cloud, _cloud) || !_isLoaded) return;
     final local = [
       for (final song in _songs)
         if (song.location.local) song,
     ];
-    final cloudOnly = await _joinCloud(local, cloud);
-    final previous = _songs;
+    final cloudOnly = _joinCloud(local, cloudSongs);
+    final previous = _byUid;
     _songs = _sorted([...local, ...cloudOnly], _sortOrder);
     _byUid = {for (final song in _songs) song.uid: song};
-    for (final song in previous) {
-      if (!_byUid.containsKey(song.uid)) _addedAt.remove(song.uid);
+    for (final uid in previous.keys) {
+      if (!_byUid.containsKey(uid)) _addedAt.remove(uid);
     }
     _signal.notify();
+    for (final entry in previous.entries) {
+      final current = _byUid[entry.key];
+      if (!identical(current, entry.value)) {
+        events._replaced.add(SongReplacement(entry.value, current));
+      }
+    }
   }
 
   /// Sets the cloud storage [load] joins when it isn't given one, or
@@ -354,29 +385,47 @@ abstract final class SongLibrary {
       return;
     }
     parsed.location = SongLocation.localOnly;
-    _songs = _sorted([
-      for (final song in _songs)
-        if (song.uid != uid) song,
-      parsed,
-    ], _sortOrder);
-    _byUid = {..._byUid, uid: parsed};
+    _replace(uid, existing, parsed);
     _addedAt[uid] = DateTime.now();
-    _signal.notify();
   }
 
-  /// Removes the device song [uid] from [songs] after sync deleted its
-  /// folder. A copy still in the cloud comes back as a cloud-only song on
-  /// the next [refreshCloud]. Cloud-only songs are left alone.
-  static void dropDeviceCopy(String uid) {
+  /// Takes the device song [uid] out of [songs] after sync deleted its
+  /// folder. With [cloudInfo], the `info.json` of the copy still in the
+  /// cloud, it stays as a cloud-only song; without, it leaves the library
+  /// until the next [refreshCloud] lists it. Cloud-only songs are left
+  /// alone.
+  static void dropDeviceCopy(String uid, {Map<String, Object?>? cloudInfo}) {
     final existing = _byUid[uid];
     if (existing == null || !existing.location.local) return;
-    _songs = [
-      for (final song in _songs)
-        if (!identical(song, existing)) song,
-    ];
-    _byUid = {..._byUid}..remove(uid);
-    _addedAt.remove(uid);
+    final cloud = _cloud;
+    Song? cloudSong;
+    if (cloudInfo != null && cloud != null) {
+      try {
+        cloudSong = Song.fromJson({...cloudInfo, "uid": uid})
+          ..storage = cloud
+          ..location = SongLocation.cloudOnly;
+      } catch (error) {
+        debugPrint("The cloud copy of $uid can't be read as a song. $error");
+      }
+    }
+    if (cloudSong == null) _addedAt.remove(uid);
+    _replace(uid, existing, cloudSong);
+  }
+
+  /// Puts [song] in the place of [previous] (the song [uid], or `null` for
+  /// none), or takes [previous] out when [song] is `null`, and tells the
+  /// holders of [previous] on [SongLibraryEvents.replaced].
+  static void _replace(String uid, Song? previous, Song? song) {
+    _songs = _sorted([
+      for (final listed in _songs)
+        if (listed.uid != uid) listed,
+      ?song,
+    ], _sortOrder);
+    final byUid = {..._byUid}..remove(uid);
+    if (song != null) byUid[uid] = song;
+    _byUid = byUid;
     _signal.notify();
+    if (previous != null) events._replaced.add(SongReplacement(previous, song));
   }
 
   /// Moves [song]'s Toxen3 name-keyed playlist settings that name one of
@@ -765,4 +814,30 @@ final class SongLibraryEvents {
   /// A new song came in from a media file or a package. Sync offers it for
   /// upload (`SYNC-04`).
   Stream<Song> get imported => _imported.stream;
+
+  // Song replaced or removed (synchronous, so holders swap before the next
+  // frame)
+  final _replaced = StreamController<SongReplacement>.broadcast(sync: true);
+
+  /// The library's [Song] object of a uid was replaced by another one, or
+  /// left the library, without a [SongLibrary.load]: sync downloaded or
+  /// removed a copy, or the cloud listing changed. Whatever holds songs by
+  /// object (the play queue, the current song) swaps them by uid.
+  Stream<SongReplacement> get replaced => _replaced.stream;
+}
+
+/// One [SongLibraryEvents.replaced] event.
+@immutable
+final class SongReplacement {
+  /// Creates the event.
+  const SongReplacement(this.previous, this.song);
+
+  /// The object the library held before.
+  final Song previous;
+
+  /// The object the library holds now, or `null` when the song left it.
+  final Song? song;
+
+  /// The song's uid.
+  String get uid => previous.uid;
 }

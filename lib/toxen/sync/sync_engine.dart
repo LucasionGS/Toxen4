@@ -165,6 +165,8 @@ abstract final class SyncEngine {
   static int? Function() _readUserId = _accountUserId;
   static String Function() _readServer = _noServer;
   static ({int userId, String server, String library})? _prepared;
+  // The library storage `sync.json` was loaded for
+  static SyncableSongStorage? _preparedStorage;
 
   static bool _running = false;
   // init ran at least once, so account changes may start the engine
@@ -203,6 +205,9 @@ abstract final class SyncEngine {
   static int _generation = 0;
   static StreamSubscription<SongStorageChange>? _changes;
 
+  static bool _holdsSong(String uid) =>
+      _inFlight.contains(uid) || _locks.containsKey(uid);
+
   static int? _accountUserId() => Account.user?.id;
   static String _noServer() => "";
 
@@ -240,6 +245,7 @@ abstract final class SyncEngine {
     _timer = timer ?? Timer.new;
     SyncState.clock = _clock;
     SyncState.timer = _timer;
+    SyncState.isHeld = _holdsSong;
     _readUserId = readUserId ?? _accountUserId;
     final http = api is HttpSyncApi ? api : null;
     _readServer =
@@ -261,6 +267,7 @@ abstract final class SyncEngine {
     if (userId == null) {
       if (_prepared != null) await SyncState.unload();
       _prepared = null;
+      _preparedStorage = null;
       return false;
     }
     final server = _readServer();
@@ -272,12 +279,20 @@ abstract final class SyncEngine {
         prepared.server == server &&
         prepared.library == library &&
         SyncState.isLoaded) {
+      _preparedStorage = storage;
       return true;
     }
     await SyncState.load(storage, userId: userId, server: server);
     _prepared = (userId: userId, server: server, library: library);
+    _preparedStorage = storage;
     return true;
   }
+
+  /// Whether [storage] is the library storage `sync.json` was loaded for.
+  /// A missing folder in another library says nothing about this state, so
+  /// nothing is deleted from the cloud on it.
+  static bool _isPreparedStorage(SyncableSongStorage storage) =>
+      identical(storage, _preparedStorage);
 
   /// Starts syncing for the logged-in user, after the library loaded:
   /// `GET /v2/me`, the startup pass (pull, scan, queue), timers. Logged out
@@ -286,12 +301,14 @@ abstract final class SyncEngine {
   static Future<void> init() async {
     _initialized = true;
     if (_running) return;
+    // A stop while `sync.json` loads cancels this start too
+    final generation = _generation;
     if (!await prepare()) {
       _disable("Log in to sync your library.");
       return;
     }
+    if (generation != _generation) return;
     if (_abort.isCompleted) _abort = Completer();
-    final generation = _generation;
 
     try {
       final me = await _apiOrThrow.me(abort: _abort.future);
@@ -388,7 +405,10 @@ abstract final class SyncEngine {
     final userId = _readUserId();
     if (_prepared != null && userId == _prepared!.userId) return;
     await stop();
+    final generation = _generation;
     await prepare();
+    // Stopped again meanwhile (quit): don't start
+    if (generation != _generation) return;
     if (userId != null) {
       await init();
     } else {
@@ -629,8 +649,15 @@ abstract final class SyncEngine {
   }
 
   /// Deletes a song from this device, the cloud, or both (the Delete
-  /// dialog). Offline, the cloud delete waits in the queue.
-  static Future<void> deleteFrom(Song song, SyncDeleteScope scope) async {
+  /// dialog). Offline, the cloud delete waits in the queue. Removing the
+  /// device copy of a song that is also in the cloud throws an
+  /// [UnsyncedChangesException] like [removeDownload] when the copy has
+  /// changes the cloud lacks and [force] isn't set.
+  static Future<void> deleteFrom(
+    Song song,
+    SyncDeleteScope scope, {
+    bool force = false,
+  }) async {
     final uid = song.uid;
     final storage = _library?.localStorage;
     final state = SyncState.song(uid);
@@ -647,7 +674,7 @@ abstract final class SyncEngine {
             debugPrint("Unable to push local changes before removing. $error");
           }
         }
-        await removeDownload(song, force: true);
+        await removeDownload(song, force: force);
         return;
       }
       await _deleteLocalFolder(storage, local);
@@ -1246,6 +1273,7 @@ abstract final class SyncEngine {
           missing.length > missingCountLimit &&
           missing.length > based * missingRatioLimit;
       if (!library.isComplete ||
+          !_isPreparedStorage(storage) ||
           !await _libraryAvailable(storage) ||
           (tooMany && !_deletesConfirmed)) {
         _deletesBlocked = missing.length;
@@ -1357,6 +1385,12 @@ abstract final class SyncEngine {
     }
     // Local only, nobody asked to upload it
     if (hasFolder && !hasBase && remoteLive == null && !state.upload) return;
+    if (!hasFolder && hasBase && !_isPreparedStorage(storage)) {
+      throw const SyncException(
+        "The library changed while this song was syncing. Sync waits instead "
+        "of deleting it from the cloud.",
+      );
+    }
     if (!hasFolder &&
         hasBase &&
         !_deletesConfirmed &&

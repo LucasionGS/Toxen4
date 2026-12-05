@@ -44,6 +44,13 @@ abstract final class SyncState {
   static Timer Function(Duration delay, void Function() callback) timer =
       Timer.new;
 
+  /// Whether a running sync job holds the [SongSyncState] of a uid.
+  /// `SyncEngine` sets it, so merging `sync.json` from disk keeps those
+  /// entries attached instead of dropping them under the job.
+  static bool Function(String uid) isHeld = _notHeld;
+
+  static bool _notHeld(String uid) => false;
+
   //#region State
 
   static SyncStateData _data = SyncStateData.empty(null, "");
@@ -322,6 +329,12 @@ abstract final class SyncState {
         continue;
       }
       if (theirs == null) {
+        if (mine != null && isHeld(uid)) {
+          // A running job holds this entry and saves it again when it ends;
+          // dropping it would detach what the job writes
+          keptOverDisk = true;
+          continue;
+        }
         _data.songs.remove(uid);
       } else if (mine == null) {
         _data.songs[uid] = theirs;
