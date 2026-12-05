@@ -62,6 +62,7 @@ final class CloudSync {
   bool _started = false;
   // The library storage the engine was started on
   SyncableSongStorage? _engineStorage;
+  CloudSongStorage? _cloud;
 
   /// Creates the server bundle: an HTTP client that reads the server from
   /// the `remoteServer` setting ([ServerConfig.resolve]; with [dev] and
@@ -101,7 +102,7 @@ final class CloudSync {
   Future<String> configure() async {
     await SyncState.loadMachine(platform.appData);
 
-    final cloud = CloudSongStorage(
+    final cloud = _cloud = CloudSongStorage(
       api: services.sync,
       cache: SubFolderAccess(platform.appData, "cache/cloud"),
     );
@@ -230,6 +231,8 @@ final class CloudSync {
   }
 
   void _onAccountChanged(User? user) {
+    // Downloads of the old account's files stop now, not when they finish.
+    _cloud?.cancelDownloads();
     _serial(() async {
       if (_started && _engineStorage == null) {
         // Sync never started: the library was held or missing
