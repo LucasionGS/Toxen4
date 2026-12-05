@@ -126,7 +126,12 @@ SyncBadgeLook? syncBadgeLook(SyncSongStatus status) {
 /// engine (parity screens and tests).
 class SyncBadge extends StatefulWidget {
   /// Creates the badge of [song].
-  const SyncBadge({super.key, required this.song, this.status});
+  const SyncBadge({
+    super.key,
+    required this.song,
+    this.status,
+    this.trailingGap = gap,
+  });
 
   /// The song this badge belongs to.
   final Song song;
@@ -139,6 +144,9 @@ class SyncBadge extends StatefulWidget {
 
   /// Space between the badge and what follows it in the row.
   static const gap = 10.0;
+
+  /// Space after the badge; a grid tile passes 0.
+  final double trailingGap;
 
   @override
   State<SyncBadge> createState() => _SyncBadgeState();
@@ -255,7 +263,7 @@ class _SyncBadgeState extends State<SyncBadge> {
       );
     }
     return Padding(
-      padding: const EdgeInsets.only(right: SyncBadge.gap),
+      padding: EdgeInsets.only(right: widget.trailingGap),
       child: ToxenTooltip(message: look.tooltip, child: badge),
     );
   }

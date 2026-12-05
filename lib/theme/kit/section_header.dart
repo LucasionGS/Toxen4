@@ -32,9 +32,10 @@ class SectionHeader extends StatelessWidget {
     this.backdrop,
     this.animate = true,
     this.radius = ToxenMetrics.radiusLg,
+    this.compact = false,
   });
 
-  /// Section title, 28 px, white to accent gradient.
+  /// Section title, 28 px (22 px when [compact]), white to accent gradient.
   final String title;
 
   /// Line under the title, 20 px secondary text.
@@ -54,6 +55,10 @@ class SectionHeader extends StatelessWidget {
 
   /// Radius of the top corners.
   final double radius;
+
+  /// Whether the title is smaller, for the phone's library header where the
+  /// bar shares the screen with the list.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +96,7 @@ class SectionHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _GradientTitle(title),
+                  _GradientTitle(title, compact: compact),
                   if (subtitleText != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -138,6 +143,7 @@ class SliverSectionHeader extends StatelessWidget {
     this.backdrop,
     this.animate = true,
     this.radius = ToxenMetrics.radiusLg,
+    this.compact = false,
   });
 
   /// See [SectionHeader.title].
@@ -161,6 +167,9 @@ class SliverSectionHeader extends StatelessWidget {
   /// See [SectionHeader.radius].
   final double radius;
 
+  /// See [SectionHeader.compact].
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     return PinnedHeaderSliver(
@@ -172,15 +181,17 @@ class SliverSectionHeader extends StatelessWidget {
         backdrop: backdrop,
         animate: animate,
         radius: radius,
+        compact: compact,
       ),
     );
   }
 }
 
 class _GradientTitle extends StatelessWidget {
-  const _GradientTitle(this.title);
+  const _GradientTitle(this.title, {required this.compact});
 
   final String title;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +208,7 @@ class _GradientTitle extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontSize: 28,
+          fontSize: compact ? 22 : 28,
           fontWeight: FontWeight.w700,
           color: const Color(0xFFFFFFFF),
           shadows: [Shadow(color: colors.accentColorDim, blurRadius: 20)],

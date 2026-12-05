@@ -76,7 +76,7 @@ lib/
                             floating-title painters, EngineVisualizerInput, VideoLayer + VideoSurface (the only
                             code that imports media_kit: media_kit_video_surface.dart, media_kit_audio_off_*.dart)
     subtitles/              SubtitlesOverlay
-    song_panel/             SongPanel, SongElement, CurvedTrackList, queue, search, context menu, delete dialog
+    song_panel/             SongPanel, SongElement (list row), SongTile + SongGridDelegate (grid, `songView` setting: auto = grid on the mobile layout), PhoneSongHeader, ShowPlayingButton, CurvedTrackList, queue, search, context menu, delete dialog
     playlist_panel/         PlaylistPanel, PlaylistCard, create form, PlaylistManagerDialog
     music_controls/         MusicControls, ProgressBar, VolumeSlider
     effects_panel/          EffectsPanel

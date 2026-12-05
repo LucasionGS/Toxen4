@@ -2,13 +2,16 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/section_header.dart";
 import "../../theme/kit/toxen_button.dart";
+import "../../theme/toxen_layout_scope.dart";
 import "../../toxen/song.dart";
 import "../sync/sync_summary_line.dart";
+import "phone_song_header.dart";
 import "song_search_field.dart";
 
-/// The pinned header of the Music section: title, search, and the buttons
-/// Change Playlist, Reload Library and Show playing track (Toxen3
-/// `ToxenApp.tsx:827-886`, `LIB-04`, `LIB-22`).
+/// The header of the Music section: title, search, and the buttons Change
+/// Playlist, Reload Library and Show playing track (Toxen3
+/// `ToxenApp.tsx:827-886`, `LIB-04`, `LIB-22`), pinned on desktop. The mobile
+/// layout gets the [PhoneSongHeader] instead, which scrolls with the songs.
 ///
 /// A sliver for the panel's scroll view.
 class SongPanelHeader extends StatelessWidget {
@@ -27,6 +30,8 @@ class SongPanelHeader extends StatelessWidget {
     required this.onReload,
     required this.onShowPlaying,
     required this.isReloading,
+    required this.isGrid,
+    required this.onToggleView,
   });
 
   /// "All Tracks" or the active playlist's name.
@@ -65,8 +70,33 @@ class SongPanelHeader extends StatelessWidget {
   /// Whether a reload is running, which disables its button.
   final bool isReloading;
 
+  /// Whether the songs show as a grid.
+  final bool isGrid;
+
+  /// Called by the view button to switch between the grid and the list.
+  final VoidCallback onToggleView;
+
   @override
   Widget build(BuildContext context) {
+    if (ToxenLayoutScope.isMobileOf(context)) {
+      return SliverToBoxAdapter(
+        child: PhoneSongHeader(
+          title: title,
+          backdrop: backdrop,
+          animate: animate,
+          searchController: searchController,
+          searchFocus: searchFocus,
+          onApplySearch: onApplySearch,
+          sort: sort,
+          onSort: onSort,
+          isGrid: isGrid,
+          onToggleView: onToggleView,
+          onChangePlaylist: onChangePlaylist,
+          onReload: onReload,
+          isReloading: isReloading,
+        ),
+      );
+    }
     return SliverSectionHeader(
       title: title,
       backdrop: backdrop,
@@ -80,6 +110,8 @@ class SongPanelHeader extends StatelessWidget {
             onApply: onApplySearch,
             sort: sort,
             onSort: onSort,
+            isGrid: isGrid,
+            onToggleView: onToggleView,
           ),
           const SizedBox(height: 12),
           Row(

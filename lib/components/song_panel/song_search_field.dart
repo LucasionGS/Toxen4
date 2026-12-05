@@ -5,8 +5,8 @@ import "../../theme/kit/toxen_menu.dart";
 import "../../theme/kit/toxen_text_input.dart";
 import "../../toxen/song.dart";
 
-/// The search row of the Music header: search button, text field and the
-/// sort menu (Toxen3 `SearchField.tsx`, `LIB-11`, `P-04`).
+/// The search row of the Music header: search button, text field, the sort
+/// menu and the grid / list switch (Toxen3 `SearchField.tsx`, `LIB-11`, `P-04`).
 ///
 /// The search is applied by Enter or the search button; emptying the field
 /// applies at once. The field's text and focus belong to the panel, so a
@@ -20,6 +20,8 @@ class SongSearchField extends StatelessWidget {
     required this.onApply,
     required this.sort,
     required this.onSort,
+    required this.isGrid,
+    required this.onToggleView,
   });
 
   /// The text of the field.
@@ -36,6 +38,12 @@ class SongSearchField extends StatelessWidget {
 
   /// Called with the order the user picked.
   final ValueChanged<SongSort> onSort;
+
+  /// Whether the songs show as a grid.
+  final bool isGrid;
+
+  /// Called by the view button to switch between the grid and the list.
+  final VoidCallback onToggleView;
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +83,12 @@ class SongSearchField extends StatelessWidget {
             variant: ToxenButtonVariant.outline,
             onPressed: () => menu.isOpen ? menu.close() : menu.open(),
           ),
+        ),
+        const SizedBox(width: 12),
+        ToxenButton(
+          icon: isGrid ? "list" : "layout-grid",
+          variant: ToxenButtonVariant.outline,
+          onPressed: onToggleView,
         ),
       ],
     );

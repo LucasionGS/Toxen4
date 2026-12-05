@@ -603,16 +603,19 @@ class _RowContent extends StatelessWidget {
           ],
           SyncBadge(song: song, status: syncStatus),
           if (duration != null && duration > Duration.zero)
-            _DurationPill(label: formatSongDuration(duration)),
+            SongDurationPill(label: formatSongDuration(duration)),
         ],
       ),
     );
   }
 }
 
-class _DurationPill extends StatelessWidget {
-  const _DurationPill({required this.label});
+/// The small dark pill with a song's duration, on a row and on a grid tile.
+class SongDurationPill extends StatelessWidget {
+  /// Creates the pill showing [label], from [formatSongDuration].
+  const SongDurationPill({super.key, required this.label});
 
+  /// The duration text.
   final String label;
 
   @override

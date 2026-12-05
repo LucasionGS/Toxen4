@@ -294,6 +294,14 @@ abstract final class SettingKeys {
     isSynced: true,
   );
 
+  /// How the song list looks: `"auto"` (the grid on the mobile layout, the
+  /// list on desktop), `"list"` or `"grid"`.
+  static const songView = SettingKey<String>(
+    "songView",
+    SettingType.string,
+    "auto",
+  );
+
   /// Curvature of the song list.
   static const songWheelIntensity = SettingKey<double>(
     "songWheelIntensity",
@@ -752,6 +760,7 @@ abstract final class SettingKeys {
     lowPerformanceMode,
     visualizerUseWorker,
     songWheelEffect,
+    songView,
     songWheelIntensity,
     dragToScroll,
     theme,

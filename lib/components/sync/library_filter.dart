@@ -1,6 +1,7 @@
 import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_segmented.dart";
+import "../../theme/toxen_colors.dart";
 import "../../toxen/server/account.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/song.dart";
@@ -9,21 +10,24 @@ import "../../toxen/song.dart";
 /// saved as the `libraryFilter` setting.
 enum LibraryFilter {
   /// Every song.
-  all("all", "All"),
+  all("all", "All", "All"),
 
   /// Songs with a copy on this device.
-  local("local", "On this device"),
+  local("local", "On this device", "Device"),
 
   /// Songs with a copy in the cloud.
-  cloud("cloud", "In the cloud");
+  cloud("cloud", "In the cloud", "Cloud");
 
-  const LibraryFilter(this.json, this.label);
+  const LibraryFilter(this.json, this.label, this.chipLabel);
 
   /// The value in the setting.
   final String json;
 
   /// Text of the segment.
   final String label;
+
+  /// Shorter text of the phone's chip.
+  final String chipLabel;
 
   /// The filter saved in the settings; anything unknown is [all].
   static LibraryFilter get current =>
@@ -89,6 +93,102 @@ class LibraryFilterBar extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// The All / Device / Cloud choice as chips, for the phone's library header.
+/// It shows only while signed in, like [LibraryFilterBar].
+class LibraryFilterChips extends StatelessWidget {
+  /// Creates the chips.
+  const LibraryFilterChips({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        Account.listenable,
+        Settings.listenableFor(const [SettingKeys.libraryFilter]),
+      ]),
+      builder: (context, _) {
+        if (!Account.isLoggedIn) return const SizedBox.shrink();
+        final current = LibraryFilter.current;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final filter in LibraryFilter.values)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: _FilterChip(
+                  label: filter.chipLabel,
+                  selected: filter == current,
+                  onTap: () =>
+                      Settings.set(SettingKeys.libraryFilter, filter.json),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.toxenColors;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        // A 44 dp touch target around the 32 dp pill
+        child: SizedBox(
+          height: 44,
+          child: Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: selected ? colors.accentColorDim : colors.surfaceBgHover,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: selected ? colors.accentColor : colors.borderSecondary,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: SizedBox(
+                  height: 30,
+                  child: Center(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: selected ? FontWeight.w700 : null,
+                        color: selected
+                            ? colors.textPrimary
+                            : colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

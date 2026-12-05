@@ -4,6 +4,7 @@ import "package:flutter/rendering.dart" show RenderSliver;
 import "package:material_ui/material_ui.dart";
 
 import "../../theme/toxen_colors.dart";
+import "../../theme/toxen_layout_scope.dart";
 import "../../toxen/music_player_controller.dart";
 import "../../toxen/playlists.dart";
 import "../../toxen/server/account.dart";
@@ -20,21 +21,26 @@ import "../sync/library_filter.dart";
 import "../sync/song_sync_actions.dart";
 import "curved_track_list.dart";
 import "queue_playlist_dialog.dart";
+import "show_playing_button.dart";
 import "song_context_menu.dart";
 import "song_element.dart";
+import "song_grid_delegate.dart";
 import "song_menu_actions.dart";
 import "song_panel_header.dart";
 import "song_queue_panel.dart";
 import "song_search_state.dart";
 import "song_selection.dart";
+import "song_tile.dart";
+import "song_view_mode.dart";
 
 /// The Music section: header, search, queue and the song list (Toxen3
 /// `SongPanel.tsx`, `ToxenApp.tsx:827-886`; LIB-04, LIB-11, LIB-13-LIB-23,
 /// QH-04, QH-05, NAV-08).
 ///
-/// One scroll view: the header is pinned, then the queue block, then the
-/// songs as a lazy fixed-height list, so only the rows in view exist
-/// (`PERF-03`). Reads services with `ToxenScope.of(context)`, and reacts to
+/// One scroll view: the header (pinned on desktop, scrolling away on the
+/// mobile layout), then the queue block, then the songs as a lazy
+/// fixed-height list or a grid of covers (the `songView` setting), so only
+/// the rows or tiles in view exist (`PERF-03`). Reads services with `ToxenScope.of(context)`, and reacts to
 /// the shell's requests to focus the search or show the playing song.
 class SongPanel extends StatefulWidget {
   /// Creates the widget.
@@ -59,10 +65,18 @@ class _SongPanelState extends State<SongPanel> {
   final _listKey = GlobalKey();
   final _menuKey = GlobalKey<SongContextMenuHostState>();
 
+  /// Whether the "show playing track" button shows: the playing song is in
+  /// the list but off screen.
+  final _showPlayingVisible = ValueNotifier<bool>(false);
+
   late ToxenServices _services;
   late Listenable _sources;
   List<Song> _songs = const [];
   List<Song> _queued = const [];
+  // What the last build laid the songs out with, for scrolling to one
+  bool _isGrid = false;
+  EdgeInsets _listInsets = EdgeInsets.zero;
+  SongGridDelegate _gridDelegate = const SongGridDelegate();
   bool _isEntering = true;
   bool _isReloading = false;
   bool _isInitialized = false;
@@ -85,6 +99,7 @@ class _SongPanelState extends State<SongPanel> {
         SettingKeys.lowPerformanceMode,
         SettingKeys.songWheelEffect,
         SettingKeys.songWheelIntensity,
+        SettingKeys.songView,
         SettingKeys.libraryFilter,
       ]),
       Account.listenable,
@@ -94,11 +109,14 @@ class _SongPanelState extends State<SongPanel> {
     ]);
     _sources.addListener(_onSourcesChanged);
     _services.shell.requests.addListener(_onRequest);
+    _scroll.addListener(_updateShowPlaying);
     _refresh();
     _entranceTimer = Timer(_entranceWindow, () => _isEntering = false);
     // A request made before this panel was mounted
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _onRequest();
+      if (!mounted) return;
+      _onRequest();
+      _updateShowPlaying();
     });
   }
 
@@ -107,7 +125,9 @@ class _SongPanelState extends State<SongPanel> {
     _entranceTimer?.cancel();
     _sources.removeListener(_onSourcesChanged);
     _services.shell.requests.removeListener(_onRequest);
+    _scroll.removeListener(_updateShowPlaying);
     SongSearchState.draft = _searchController.text;
+    _showPlayingVisible.dispose();
     _scroll.dispose();
     _searchController.dispose();
     _searchFocus.dispose();
@@ -121,7 +141,16 @@ class _SongPanelState extends State<SongPanel> {
   void _onSourcesChanged() {
     _refresh();
     setState(() {});
+    // The layout of the new list is known after this frame
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _updateShowPlaying();
+    });
   }
+
+  void _toggleView() => Settings.set(
+    SettingKeys.songView,
+    (_isGrid ? SongViewMode.list : SongViewMode.grid).json,
+  );
 
   /// Works out the queue block and the main list, and hands the search
   /// results to the player (`QH-08`).
@@ -188,20 +217,50 @@ class _SongPanelState extends State<SongPanel> {
     scheduleMicrotask(() => _services.shell.requests.value = null);
   }
 
-  void _showPlayingSong() {
+  /// Where the playing song sits in the scroll view: its scroll offset and
+  /// its height, or `null` when it isn't in the list (filtered out, queued
+  /// or nothing plays) or the list isn't laid out.
+  ({double start, double extent})? _playingSpan() {
     final uid = _player.current?.uid;
-    if (uid == null || !_scroll.hasClients) return;
+    if (uid == null) return null;
     final index = _songs.indexWhere((song) => song.uid == uid);
     final sliver = _listKey.currentContext?.findRenderObject();
-    var target = 0.0;
-    if (index >= 0 && sliver is RenderSliver) {
-      final start = sliver.constraints.precedingScrollExtent + 12;
-      target =
-          start +
-          index * SongElement.extent +
-          SongElement.extent / 2 -
-          _scroll.position.viewportDimension / 2;
+    if (index < 0 || sliver is! RenderSliver) return null;
+    final top = sliver.constraints.precedingScrollExtent + _listInsets.top;
+    if (!_isGrid) {
+      return (
+        start: top + index * SongElement.extent,
+        extent: SongElement.extent,
+      );
     }
+    final width = sliver.constraints.crossAxisExtent - _listInsets.horizontal;
+    return (
+      start: top + _gridDelegate.scrollOffsetOf(index, width),
+      extent: _gridDelegate.tileHeightFor(width),
+    );
+  }
+
+  // The button shows while the playing song is out of the viewport
+  void _updateShowPlaying() {
+    var visible = false;
+    final span = _scroll.hasClients ? _playingSpan() : null;
+    if (span != null) {
+      final position = _scroll.position;
+      visible =
+          span.start + span.extent < position.pixels ||
+          span.start > position.pixels + position.viewportDimension;
+    }
+    if (_showPlayingVisible.value != visible) {
+      _showPlayingVisible.value = visible;
+    }
+  }
+
+  void _showPlayingSong() {
+    if (_player.current == null || !_scroll.hasClients) return;
+    final span = _playingSpan();
+    final target = span == null
+        ? 0.0
+        : span.start + span.extent / 2 - _scroll.position.viewportDimension / 2;
     unawaited(
       _scroll.animateTo(
         target.clamp(0.0, _scroll.position.maxScrollExtent),
@@ -222,7 +281,6 @@ class _SongPanelState extends State<SongPanel> {
     bool lowPerformance,
   ) {
     final song = list[index];
-    final isMobile = _services.platform.isMobile;
     return SongElement(
       key: ValueKey(song.uid),
       song: song,
@@ -237,9 +295,29 @@ class _SongPanelState extends State<SongPanel> {
           : null,
       onPlay: () => _player.playSong(song),
       onContextMenu: (position) => _showMenu(song, position),
-      onLongPress: isMobile ? () => _showMenu(song, Offset.zero) : null,
+      onLongPress: _hasTouch ? () => _showMenu(song, Offset.zero) : null,
     );
   }
+
+  /// One tile of the grid.
+  Widget _tile(int index, bool lowPerformance) {
+    final song = _songs[index];
+    return SongTile(
+      key: ValueKey(song.uid),
+      song: song,
+      selection: _selection,
+      isCurrent: song.uid == _player.current?.uid,
+      isPlaying: _player.isPlaying,
+      lowPerformance: lowPerformance,
+      onPlay: () => _player.playSong(song),
+      onContextMenu: (position) => _showMenu(song, position),
+      onLongPress: _hasTouch ? () => _showMenu(song, Offset.zero) : null,
+    );
+  }
+
+  // Touch has no right click, so a long press opens the song menu
+  bool get _hasTouch =>
+      _services.platform.isMobile || ToxenLayoutScope.isMobileOf(context);
 
   void _showMenu(Song song, Offset position) {
     final selected = _selection.pick([..._queued, ..._songs]);
@@ -285,60 +363,113 @@ class _SongPanelState extends State<SongPanel> {
     final curved = Settings.get(SettingKeys.songWheelEffect) && !lowPerformance;
     final intensity = Settings.get(SettingKeys.songWheelIntensity);
     final playlist = Playlists.active;
+    final isMobile = ToxenLayoutScope.isMobileOf(context);
+    final isGrid = SongViewMode.isGridOf(context);
+    final padding = SidepanelSection.paddingOf(context);
+    // `.song-list` 12px 8px inside the section's content padding; the grid
+    // has no hover shift, so it keeps the section's padding. The mobile
+    // layout leaves room under the list for the floating button.
+    final bottom = isMobile ? 12.0 + ShowPlayingButton.size + 16 : 12.0;
+    final insets = isGrid
+        ? padding.copyWith(top: 12, bottom: bottom)
+        : padding.copyWith(top: 12, bottom: bottom) +
+              const EdgeInsets.symmetric(horizontal: 8);
+    final labelScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    _isGrid = isGrid;
+    _listInsets = insets;
+    _gridDelegate = SongGridDelegate(
+      labelHeight: SongGridDelegate.defaultLabelHeight * labelScale,
+    );
     return SongContextMenuHost(
       key: _menuKey,
-      child: CustomScrollView(
-        controller: _scroll,
-        slivers: [
-          SongPanelHeader(
-            title: playlist?.name ?? "All Tracks",
-            backdrop: _backdrop(),
-            animate: !lowPerformance,
-            searchController: _searchController,
-            searchFocus: _searchFocus,
-            onApplySearch: _applySearch,
-            sort: SongLibrary.sortOrder,
-            onSort: (sort) => unawaited(SongLibrary.sortBy(sort)),
-            onChangePlaylist: () => _services.shell.openSection("playlist"),
-            onReload: _reload,
-            onShowPlaying: _showPlayingSong,
-            isReloading: _isReloading,
-          ),
-          SongQueuePanel(
-            songs: _queued,
-            itemBuilder: (context, index) =>
-                _row(_queued, _queueHovered, index, lowPerformance),
-            scroll: _scroll,
-            curved: curved,
-            intensity: intensity,
-            onClear: _player.queue.clear,
-            onCreatePlaylist: () => showQueuePlaylistDialog(context, _queued),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: SidepanelSection.paddingOf(context)
-                  .copyWith(top: 0, bottom: 0),
-              child: const LibraryFilterBar(),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          RefreshIndicator(
+            onRefresh: _reload,
+            // Pull to reload is for touch; a mouse can't pull
+            notificationPredicate: (notification) =>
+                isMobile && notification.depth == 0,
+            color: context.toxenColors.accentColor,
+            backgroundColor: context.toxenColors.primaryBg,
+            child: CustomScrollView(
+              controller: _scroll,
+              // Lets the pull work while the list is shorter than the screen
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SongPanelHeader(
+                  title: playlist?.name ?? "All Tracks",
+                  backdrop: _backdrop(),
+                  animate: !lowPerformance,
+                  searchController: _searchController,
+                  searchFocus: _searchFocus,
+                  onApplySearch: _applySearch,
+                  sort: SongLibrary.sortOrder,
+                  onSort: (sort) => unawaited(SongLibrary.sortBy(sort)),
+                  onChangePlaylist: () =>
+                      _services.shell.openSection("playlist"),
+                  onReload: _reload,
+                  onShowPlaying: _showPlayingSong,
+                  isReloading: _isReloading,
+                  isGrid: isGrid,
+                  onToggleView: _toggleView,
+                ),
+                SongQueuePanel(
+                  songs: _queued,
+                  itemBuilder: (context, index) =>
+                      _row(_queued, _queueHovered, index, lowPerformance),
+                  scroll: _scroll,
+                  curved: curved,
+                  intensity: intensity,
+                  onClear: _player.queue.clear,
+                  onCreatePlaylist: () =>
+                      showQueuePlaylistDialog(context, _queued),
+                ),
+                // The phone's header carries the filter as chips
+                if (!isMobile)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: padding.copyWith(top: 0, bottom: 0),
+                      child: const LibraryFilterBar(),
+                    ),
+                  ),
+                SliverPadding(
+                  key: _listKey,
+                  padding: insets,
+                  sliver: _songs.isEmpty
+                      ? SliverToBoxAdapter(
+                          child: _EmptyMessage(text: _emptyText()),
+                        )
+                      : isGrid
+                      ? SliverGrid(
+                          gridDelegate: _gridDelegate,
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) => _tile(index, lowPerformance),
+                            childCount: _songs.length,
+                            addAutomaticKeepAlives: false,
+                          ),
+                        )
+                      : CurvedTrackList(
+                          itemCount: _songs.length,
+                          itemBuilder: (context, index) =>
+                              _row(_songs, _listHovered, index, lowPerformance),
+                          scroll: _scroll,
+                          enabled: curved,
+                          intensity: intensity,
+                        ),
+                ),
+              ],
             ),
           ),
-          SliverPadding(
-            key: _listKey,
-            // `.song-list` 12px 8px inside the section's content padding
-            padding:
-                SidepanelSection.paddingOf(context)
-                    .copyWith(top: 12, bottom: 12) +
-                const EdgeInsets.symmetric(horizontal: 8),
-            sliver: _songs.isEmpty
-                ? SliverToBoxAdapter(child: _EmptyMessage(text: _emptyText()))
-                : CurvedTrackList(
-                    itemCount: _songs.length,
-                    itemBuilder: (context, index) =>
-                        _row(_songs, _listHovered, index, lowPerformance),
-                    scroll: _scroll,
-                    enabled: curved,
-                    intensity: intensity,
-                  ),
-          ),
+          if (isMobile)
+            Positioned(
+              right: 16,
+              bottom: 16,
+              child: ShowPlayingButton(
+                visible: _showPlayingVisible,
+                onPressed: _showPlayingSong,
+              ),
+            ),
         ],
       ),
     );

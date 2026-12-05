@@ -4,6 +4,7 @@ import "../../../theme/kit/toxen_checkbox.dart";
 import "../../../theme/kit/toxen_select.dart";
 import "../../../theme/kit/toxen_slider.dart";
 import "../../../toxen/settings.dart";
+import "../../song_panel/song_view_mode.dart";
 import "../file_setting_field.dart";
 import "../setting_actions.dart";
 import "../settings_page.dart";
@@ -19,6 +20,12 @@ class SidepanelTab extends StatelessWidget {
   static const _directions = [
     ToxenSelectOption(value: "left", label: "Left"),
     ToxenSelectOption(value: "right", label: "Right"),
+  ];
+
+  static const _songViews = [
+    ToxenSelectOption(value: "auto", label: "Automatic"),
+    ToxenSelectOption(value: "list", label: "List"),
+    ToxenSelectOption(value: "grid", label: "Grid"),
   ];
 
   @override
@@ -62,6 +69,15 @@ class SidepanelTab extends StatelessWidget {
                 "Scroll the panel by grabbing an empty spot and dragging "
                 "it, and let it glide to a stop when you let go. Sliders, "
                 "text fields and other controls keep working as normal.",
+          ),
+          ToxenSelect<String>(
+            label: "Song View",
+            description:
+                "Show the songs as a list or as a grid of covers. Automatic "
+                "uses the grid on the phone layout and the list on desktop.",
+            options: _songViews,
+            value: SongViewMode.current.json,
+            onChanged: (value) => applySetting(SettingKeys.songView, value),
           ),
           ToxenCheckbox(
             value: Settings.get(SettingKeys.songWheelEffect),

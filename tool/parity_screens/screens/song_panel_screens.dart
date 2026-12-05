@@ -28,6 +28,9 @@ final Map<String, ParitySetUp> songPanelScreens = {
     SongSelection.shared.add(SongLibrary.getSong("pGlassOrchard004")!);
     await _openMusic(context);
   },
+  "d-music-grid": (context) async {
+    await _openMusic(context);
+  },
   // Scrolled 60 px, so the rows curve at both ends
   "d-music-wheel": (context) async {
     await _openMusic(context);

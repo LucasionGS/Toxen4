@@ -12,6 +12,7 @@ arrow-right-bar
 arrow-up-circle
 arrows-move
 arrows-shuffle
+arrows-sort
 badge-cc
 border-style-2
 brackets-contain-end
@@ -42,11 +43,13 @@ cloud-up
 code
 color-swatch
 copy
+current-location
 device-floppy
 device-mobile
 disc
 door-exit
 dots
+dots-vertical
 download
 edit
 external-link
@@ -66,6 +69,7 @@ heading
 heartbeat
 info-circle
 language
+layout-grid
 layout-navbar-expand
 link
 list

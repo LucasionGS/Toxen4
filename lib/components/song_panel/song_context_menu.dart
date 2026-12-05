@@ -2,6 +2,7 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_action_sheet.dart";
 import "../../theme/kit/toxen_menu.dart";
+import "../../theme/toxen_layout_scope.dart";
 import "../shell/toxen_scope.dart";
 import "song_menu_actions.dart";
 
@@ -35,7 +36,9 @@ class SongContextMenuHostState extends State<SongContextMenuHost> {
     required List<SongMenuSpec> specs,
     required ValueChanged<SongMenuAction> onSelected,
   }) async {
-    if (ToxenScope.of(context).platform.isMobile) {
+    // A sheet for touch: a phone, or the phone layout of a narrow window
+    if (ToxenScope.of(context).platform.isMobile ||
+        ToxenLayoutScope.isMobileOf(context)) {
       final action = await showToxenActionSheet<SongMenuAction>(
         context,
         title: title,
