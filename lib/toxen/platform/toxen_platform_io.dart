@@ -19,10 +19,10 @@ import "../toxen_exception.dart";
 import "app_instance.dart";
 import "apple_links.dart";
 import "audio_service_media_session.dart";
-import "decoding_media_tools.dart";
-import "desktop_tray.dart";
 import "channel_app_instance.dart";
 import "channel_taskbar.dart";
+import "decoding_media_tools.dart";
+import "desktop_tray.dart";
 import "desktop_window_controller.dart";
 import "discord_presence.dart";
 import "dropped_files.dart";
@@ -34,7 +34,6 @@ import "media_session.dart";
 import "media_tools.dart";
 import "no_discord_presence.dart";
 import "no_hue_transport.dart";
-import "no_media_tools.dart";
 import "no_update_platform.dart";
 import "process_media_tools.dart";
 import "rust_discord_presence.dart";
@@ -315,17 +314,21 @@ final class ToxenPlatformIo implements ToxenPlatform {
     );
   }
 
+  @override
+  void openFiles(List<String> paths) {
+    if (paths.isEmpty) return;
+    unawaited(
+      expandDroppedPaths(paths).then((files) {
+        if (files.isNotEmpty && !_drops.isClosed) _drops.add(files);
+      }),
+    );
+  }
+
   /// Routes files that macOS and iOS opened with Toxen (Finder "Open With",
   /// Files, another app's share sheet) into [fileDrops], so they take the
   /// same import path as a drop.
   void _attachAppleOpens() {
-    AppleLinks.instance.openedFiles.listen((paths) {
-      unawaited(
-        expandDroppedPaths(paths).then((files) {
-          if (files.isNotEmpty && !_drops.isClosed) _drops.add(files);
-        }),
-      );
-    });
+    AppleLinks.instance.openedFiles.listen(openFiles);
     unawaited(
       AppleLinks.instance.start().catchError((Object error) {
         debugPrint("Apple links unavailable: $error");
@@ -421,7 +424,9 @@ final class ToxenPlatformIo implements ToxenPlatform {
       : const NoUpdatePlatform();
 
   @override
-  late final AppInstance instance = ChannelAppInstance();
+  late final AppInstance instance = AppleLinks.isSupported
+      ? AppleAppInstance(AppleLinks.instance)
+      : ChannelAppInstance();
 
   @override
   late final Taskbar taskbar = Platform.isWindows

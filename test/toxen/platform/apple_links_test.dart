@@ -2,6 +2,7 @@ import "package:flutter/foundation.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:toxen/toxen/platform/apple_links.dart";
+import "package:toxen/toxen/platform/deep_link_handler.dart";
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -56,6 +57,28 @@ void main() {
     expect(seenFiles, [
       ["/tmp/a.mp3", "/tmp/b.txz"],
     ]);
+    links.dispose();
+  });
+
+  test("hands Apple links to the deep link handler", () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    const channel = MethodChannel("test/apple_app_instance");
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async => null);
+    final links = AppleLinks(channel: channel);
+    final handler = DeepLinkHandler(AppleAppInstance(links));
+    var premium = 0;
+    handler.onPremium = () => premium++;
+
+    await handler.start();
+    await links.start();
+    await deliver(channel, {
+      "links": ["toxen://premium"],
+    });
+    await Future<void>.delayed(Duration.zero);
+
+    expect(premium, 1);
+    await handler.dispose();
     links.dispose();
   });
 }

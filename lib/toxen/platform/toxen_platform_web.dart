@@ -146,6 +146,9 @@ final class ToxenPlatformWeb implements ToxenPlatform {
   Stream<List<PickedFile>> get fileDrops => _fileInput.drops;
 
   @override
+  void openFiles(List<String> paths) {}
+
+  @override
   Future<bool> saveFile({
     required String fileName,
     required Uint8List bytes,

@@ -102,6 +102,20 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
     ]);
     _buffering?.dispose();
     _buffering = _bufferingOverlay(services.shell);
+    services.deepLinks
+      ..onFiles = services.platform.openFiles
+      ..onPremium = () => _onPremiumLink(services.shell);
+  }
+
+  /// `toxen://premium` (`DL-05`): the browser finished a checkout, so the
+  /// account is refreshed and Settings opens on the Sync tab, where the
+  /// storage and upgrade options are.
+  Future<void> _onPremiumLink(ShellController shell) async {
+    await Account.refresh();
+    if (!mounted) return;
+    Settings.set(SettingKeys.settingsTab, "sync");
+    shell.openSection("settings");
+    shell.reloadSection();
   }
 
   /// The buffering overlay over the cloud downloads, or `null` while the
@@ -127,6 +141,9 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
   @override
   void dispose() {
     SongLibrary.loadProgress.removeListener(_onLoadProgress);
+    _services?.deepLinks
+      ?..onFiles = null
+      ..onPremium = null;
     _cancelServiceSubscriptions();
     _buffering?.dispose();
     for (final subscription in _subscriptions) {

@@ -4,6 +4,7 @@ import "package:flutter/foundation.dart";
 import "package:flutter/services.dart";
 
 import "../toxen_exception.dart";
+import "app_instance.dart";
 
 /// What macOS and iOS hand to the app from outside: `toxen://` links
 /// (`DL-01`) and files opened with Toxen from Finder, Files or another app's
@@ -117,4 +118,25 @@ final class AppleLinks {
             if (item is String && item.isNotEmpty) item,
         ]
       : const [];
+}
+
+/// The [AppInstance] for macOS and iOS: `toxen://` links come from
+/// [AppleLinks.links] instead of launch arguments, since the system hands
+/// them to the app delegate. Files go through [AppleLinks.openedFiles] to
+/// the platform's drops, so they aren't forwarded here.
+final class AppleAppInstance implements AppInstance {
+  /// Creates the instance over [links].
+  AppleAppInstance(this.links);
+
+  /// The bridge the links come from.
+  final AppleLinks links;
+
+  /// Empty: a link that launched the app arrives on [forwardedArguments]
+  /// once [AppleLinks.start] runs, because the native side keeps it.
+  @override
+  Future<List<String>> launchArguments() async => const [];
+
+  @override
+  Stream<List<String>> get forwardedArguments =>
+      links.links.map((uri) => [uri.toString()]);
 }

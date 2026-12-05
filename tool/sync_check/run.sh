@@ -94,6 +94,7 @@ status=0
 timeout 300 dbus-run-session --config-file="$ROOT/bus.conf" -- \
   env -u XDG_RUNTIME_DIR HOME="$SCRATCH" XDG_DATA_HOME="$SCRATCH/.local/share" \
   XDG_CONFIG_HOME="$SCRATCH/.config" XDG_CACHE_HOME="$SCRATCH/.cache" \
+  TOXEN_MULTI_INSTANCE=1 \
   ALSA_CONFIG_PATH="$PWD/tool/silent_audio.conf" \
   xvfb-run -a -s "-screen 0 1280x800x24" \
   build/linux/x64/release/bundle/toxen > "$ROOT/app.log" 2>&1 || status=$?

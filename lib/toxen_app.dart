@@ -37,6 +37,7 @@ class _ToxenAppState extends State<ToxenApp> {
       player: startup.player,
       importer: startup.importer,
       server: startup.server,
+      deepLinks: startup.deepLinks,
     );
     configureSettingsResolver(
       player: startup.player,

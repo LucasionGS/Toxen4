@@ -152,6 +152,11 @@ abstract interface class ToxenPlatform {
   /// platforms without drag-and-drop (Android, iOS).
   Stream<List<PickedFile>> get fileDrops;
 
+  /// Imports the files and folders at [paths] as if they were dropped,
+  /// through [fileDrops]: the files a launch or a forwarded launch named
+  /// (`DSK-04`). Does nothing where there are no local paths (the web).
+  void openFiles(List<String> paths);
+
   /// How much storage the app's data uses, or `null` where that isn't
   /// tracked (everything but web).
   Future<DeviceStorageInfo?> deviceStorageInfo();
