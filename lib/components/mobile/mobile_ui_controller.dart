@@ -1,0 +1,94 @@
+import "package:flutter/foundation.dart";
+
+import "../shell/shell_controller.dart";
+
+/// UI state of the mobile layout that `ShellController` doesn't hold: the
+/// hero player and the More sheet, plus the Android back order (B-16).
+///
+/// One per [ShellController], found with [MobileUiController.of], so the
+/// mobile shell, the parity screens and the tests share it without a field
+/// in `ToxenServices`.
+class MobileUiController extends ChangeNotifier {
+  /// Creates a controller that closes the panel of [shell] on back.
+  @visibleForTesting
+  MobileUiController(this._shell);
+
+  static final _instances = Expando<MobileUiController>("MobileUiController");
+
+  /// The controller of [shell], created on first use.
+  static MobileUiController of(ShellController shell) =>
+      _instances[shell] ??= MobileUiController(shell);
+
+  final ShellController _shell;
+  bool _isHeroOpen = false;
+  bool _isSheetOpen = false;
+
+  /// Whether the hero (now playing) player is open.
+  bool get isHeroOpen => _isHeroOpen;
+
+  /// Whether the More sheet is open.
+  bool get isSheetOpen => _isSheetOpen;
+
+  /// Whether Android back has something to close: the hero player, the More
+  /// sheet or the panel. When false back leaves the app.
+  bool get hasBackTarget => _isHeroOpen || _isSheetOpen || _shell.isPanelOpen;
+
+  /// Opens the hero player. It is the "now playing" screen, so the panel and
+  /// the sheet close (Toxen3 `MobilePlayer.tsx:96-99`).
+  void openHero() {
+    _shell.closePanel();
+    _isSheetOpen = false;
+    _isHeroOpen = true;
+    notifyListeners();
+  }
+
+  /// Closes the hero player.
+  void closeHero() {
+    if (!_isHeroOpen) return;
+    _isHeroOpen = false;
+    notifyListeners();
+  }
+
+  /// Opens the More sheet.
+  void openSheet() {
+    if (_isSheetOpen) return;
+    _isSheetOpen = true;
+    notifyListeners();
+  }
+
+  /// Closes the More sheet.
+  void closeSheet() {
+    if (!_isSheetOpen) return;
+    _isSheetOpen = false;
+    notifyListeners();
+  }
+
+  /// Opens or closes the More sheet (the "More" tab).
+  void toggleSheet() => _isSheetOpen ? closeSheet() : openSheet();
+
+  /// Opens the panel on [section] and closes the sheet and the hero player.
+  /// Opening the section that is already open closes the panel (the tab
+  /// bar, `MobileNavBar.tsx`).
+  void selectSection(String section) {
+    _isSheetOpen = false;
+    _isHeroOpen = false;
+    _shell.openSection(section, closeIfActive: true);
+    notifyListeners();
+  }
+
+  /// Handles Android back: closes the hero player, else the More sheet, else
+  /// the panel. Returns false when none was open, and the app should be left
+  /// (B-16).
+  bool handleBack() {
+    if (_isHeroOpen) {
+      closeHero();
+    } else if (_isSheetOpen) {
+      closeSheet();
+    } else if (_shell.isPanelOpen) {
+      _shell.closePanel();
+    } else {
+      return false;
+    }
+    return true;
+  }
+}
