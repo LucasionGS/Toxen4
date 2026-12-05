@@ -59,8 +59,7 @@ final class WebFileInput {
     final List<PickedFile> files;
     if (_hasDirectoryPicker) {
       files = await _pickWithDirectoryPicker();
-    }
-    else if (_hasDirectoryInput) {
+    } else if (_hasDirectoryInput) {
       final chosen = await _chooseWithInput(
         accept: null,
         allowMultiple: true,
@@ -75,8 +74,7 @@ final class WebFileInput {
                 : file.webkitRelativePath,
           ),
       ];
-    }
-    else {
+    } else {
       throw const UnsupportedPlatformException(
         "This browser can't pick folders. Choose the files instead.",
       );
@@ -91,8 +89,7 @@ final class WebFileInput {
 
   bool get _hasDirectoryPicker => web.window.has("showDirectoryPicker");
 
-  bool get _hasDirectoryInput =>
-      web.HTMLInputElement().has("webkitdirectory");
+  bool get _hasDirectoryInput => web.HTMLInputElement().has("webkitdirectory");
 
   /// The `accept` attribute for [kind]: dotted extensions, plus the broad
   /// MIME types for media so phones list everything they can play.
@@ -192,8 +189,7 @@ final class WebFileInput {
           childPath,
           into,
         );
-      }
-      else {
+      } else {
         final file = await (handle as web.FileSystemFileHandle)
             .getFile()
             .toDart;
@@ -229,8 +225,7 @@ final class WebFileInput {
       final entry = item.webkitGetAsEntry();
       if (entry != null) {
         entries.add(entry);
-      }
-      else {
+      } else {
         final file = item.getAsFile();
         if (file != null) loose.add(file);
       }
@@ -273,8 +268,7 @@ final class WebFileInput {
       into.add(
         _WebPickedFile(file, path.startsWith("/") ? path.substring(1) : path),
       );
-    }
-    else if (entry.isDirectory) {
+    } else if (entry.isDirectory) {
       final reader = (entry as web.FileSystemDirectoryEntry).createReader();
       while (true) {
         final batch = await _readBatch(reader);

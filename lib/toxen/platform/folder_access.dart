@@ -1,7 +1,7 @@
 import "dart:typed_data";
 
 /// Reads and writes files in one folder: the app data folder, a Toxen3 data
-/// folder being imported, or (on web) a `localStorage` namespace.
+/// folder being imported, or (on web) an OPFS folder.
 ///
 /// Paths are relative to the folder with `/` separators. A path that would
 /// leave the folder (`..`, absolute) throws. Domain code such as [Settings],
@@ -11,7 +11,7 @@ import "dart:typed_data";
 /// every write, which is how the Toxen3 data folder is protected during an
 /// import.
 abstract interface class FolderAccess {
-  /// Absolute path of the folder, or a label such as `localStorage:toxen4.`
+  /// Absolute path of the folder, or a label such as `opfs:appdata`
   /// on web. Shown in reports and errors.
   String get path;
 
