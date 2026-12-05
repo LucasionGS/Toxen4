@@ -1,6 +1,8 @@
 import "package:material_ui/material_ui.dart";
 
 import "../../toxen/platform/toxen_platform.dart";
+import "../account/account_section.dart";
+import "../sync/sync_settings_tab.dart";
 import "tabs/advanced_tab.dart";
 import "tabs/audio_visualizer_tab.dart";
 import "tabs/background_tab.dart";
@@ -18,8 +20,7 @@ import "tabs/window_tab.dart";
 /// One settings tab (Toxen3 `SettingsPanel.tsx:34-76`, design §4.12).
 ///
 /// Extension point: a new tab is a [SettingsTab] in [settingsTabs] (or
-/// [visualsTabs] for Visuals' inner tabs). Account, Sync and Integrations
-/// join in Phase 7 the same way.
+/// [visualsTabs] for Visuals' inner tabs). Account and Sync join the list the same way.
 @immutable
 final class SettingsTab {
   /// Creates a tab.
@@ -82,6 +83,16 @@ final List<SettingsTab> settingsTabs = [
     id: "performance",
     title: "Performance",
     builder: (context) => const PerformanceTab(),
+  ),
+  SettingsTab(
+    id: "account",
+    title: "Account",
+    builder: (context) => const AccountSection(),
+  ),
+  SettingsTab(
+    id: "sync",
+    title: "Sync",
+    builder: (context) => const SyncSettingsTab(),
   ),
   SettingsTab(
     id: "integrations",

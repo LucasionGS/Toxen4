@@ -3,6 +3,7 @@ import "package:material_ui/material_ui.dart";
 import "../../theme/kit/section_header.dart";
 import "../../theme/kit/toxen_button.dart";
 import "../../toxen/song.dart";
+import "../sync/sync_summary_line.dart";
 import "song_search_field.dart";
 
 /// The pinned header of the Music section: title, search, and the buttons
@@ -113,6 +114,7 @@ class SongPanelHeader extends StatelessWidget {
               ),
             ],
           ),
+          const SyncSummaryLine(),
         ],
       ),
     );

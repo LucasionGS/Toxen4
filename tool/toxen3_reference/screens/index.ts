@@ -1,6 +1,7 @@
 /**
  * Every screen's steps, by id. One file per area, matching `tool/parity_screens/screens/<area>_screens.dart`.
  */
+import { ACCOUNT_SYNC_SCREENS } from "./account_sync.ts";
 import { BACKGROUND_SCREENS } from "./background.ts";
 import type { ScreenSteps } from "./driver.ts";
 import { EDIT_SONG_SCREENS } from "./edit_song.ts";
@@ -25,6 +26,7 @@ export const SCREEN_STEPS: Record<string, ScreenSteps> = {
   ...SUBTITLES_SCREENS,
   ...SUBTITLE_EDITOR_SCREENS,
   ...STORYBOARD_EDITOR_SCREENS,
+  ...ACCOUNT_SYNC_SCREENS,
   ...BACKGROUND_SCREENS,
   ...EDIT_SONG_SCREENS,
   ...MOBILE_SCREENS,

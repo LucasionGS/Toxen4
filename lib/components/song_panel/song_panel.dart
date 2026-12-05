@@ -6,6 +6,7 @@ import "package:material_ui/material_ui.dart";
 import "../../theme/toxen_colors.dart";
 import "../../toxen/music_player_controller.dart";
 import "../../toxen/playlists.dart";
+import "../../toxen/server/account.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/song.dart";
 import "../../toxen/song_library.dart";
@@ -15,6 +16,8 @@ import "../notifications/notify.dart";
 import "../shell/shell_controller.dart";
 import "../shell/toxen_scope.dart";
 import "../sidepanel/sidepanel_section.dart";
+import "../sync/library_filter.dart";
+import "../sync/song_sync_actions.dart";
 import "curved_track_list.dart";
 import "queue_playlist_dialog.dart";
 import "song_context_menu.dart";
@@ -82,7 +85,9 @@ class _SongPanelState extends State<SongPanel> {
         SettingKeys.lowPerformanceMode,
         SettingKeys.songWheelEffect,
         SettingKeys.songWheelIntensity,
+        SettingKeys.libraryFilter,
       ]),
+      Account.listenable,
       SongSearchState.applied,
       _player.queue,
       _player,
@@ -125,6 +130,7 @@ class _SongPanelState extends State<SongPanel> {
     var songs = playlist == null
         ? SongLibrary.songs
         : Playlists.songsOf(playlist, SongLibrary.getSong);
+    songs = applyLibraryFilter(songs);
     final queued = _player.queue.queue;
     if (queued.isNotEmpty) {
       final queuedUids = {for (final song in queued) song.uid};
@@ -246,6 +252,9 @@ class _SongPanelState extends State<SongPanel> {
       advanced: Settings.get(SettingKeys.showAdvancedSettings),
       canOpenFileManager: _services.platform.canOpenFileManager,
       canTrim: _services.platform.mediaTools.canTranscode,
+      downloadCount: SongSyncActions.downloadable(targets).length,
+      removeCount: SongSyncActions.removable(targets).length,
+      uploadCount: SongSyncActions.uploadable(targets).length,
     );
     final actions = SongActions(context: context, selection: _selection);
     _menuKey.currentState?.show(
@@ -304,6 +313,13 @@ class _SongPanelState extends State<SongPanel> {
             intensity: intensity,
             onClear: _player.queue.clear,
             onCreatePlaylist: () => showQueuePlaylistDialog(context, _queued),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: SidepanelSection.paddingOf(context)
+                  .copyWith(top: 0, bottom: 0),
+              child: const LibraryFilterBar(),
+            ),
           ),
           SliverPadding(
             key: _listKey,

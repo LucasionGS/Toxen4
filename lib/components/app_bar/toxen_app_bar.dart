@@ -7,6 +7,7 @@ import "../../theme/toxen_layout_scope.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/platform/window_controller.dart";
+import "../../toxen/server/account.dart";
 import "../shell/toxen_scope.dart";
 import "app_bar_button.dart";
 import "app_menu.dart";
@@ -101,9 +102,13 @@ class _Bar extends StatelessWidget {
               ),
             ),
           ),
-          AppBarButton(
-            icon: "user-circle",
-            onPressed: () => showUserDialog(context),
+          ListenableBuilder(
+            listenable: Account.listenable,
+            builder: (context, _) => AppBarButton(
+              icon: "user-circle",
+              tooltip: Account.user?.name,
+              onPressed: () => showUserDialog(context),
+            ),
           ),
           if (window.isAvailable) ...[
             AppBarButton(

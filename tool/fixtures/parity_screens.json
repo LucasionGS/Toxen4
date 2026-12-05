@@ -49,5 +49,9 @@
   { "id": "x-event-dialog", "title": "Storyboard Edit Event dialog", "design": "SB-28", "size": [1280, 768], "owner": "P7.1a", "play": { "uid": "pGlassOrchard004", "position": 81 } },
   { "id": "m-storyboard-editor", "title": "Mobile storyboard editor", "design": "§1.3 J, SB-24", "size": [412, 915], "mobile": true, "owner": "P7.1a", "play": { "uid": "pGlassOrchard004", "position": 81 } },
   { "id": "x-sync-conflicts", "title": "Review sync conflicts modal", "design": "SYNC-10", "size": [1280, 768], "owner": "P5b", "play": { "uid": "pGlassOrchard004", "position": 81 } },
-  { "id": "x-friends", "title": "Friends panel", "design": "FRN-01, FRN-03, FRN-05", "size": [1280, 768], "owner": "P5b", "play": { "uid": "pGlassOrchard004", "position": 81 } }
+  { "id": "x-friends", "title": "Friends panel", "design": "FRN-01, FRN-03, FRN-05", "size": [1280, 768], "owner": "P5b", "play": { "uid": "pGlassOrchard004", "position": 81 } },
+  { "id": "n-login-modal", "title": "Login modal (signed out)", "design": "ACC-02, ACC-05", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "n-account-tab", "title": "Settings > Account, signed in", "design": "ACC-06, ACC-07", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "n-sync-tab", "title": "Settings > Sync, signed in", "design": "SYNC-17, ACC-07", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "n-music-sync-badges", "title": "Music with sync badges", "design": "SYNC-02", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } }
 ]

@@ -2,6 +2,7 @@ import "dart:convert";
 import "dart:io";
 
 import "parity_screen.dart";
+import "screens/account_sync_screens.dart";
 import "screens/background_screens.dart";
 import "screens/conflicts_friends_screens.dart";
 import "screens/edit_song_screens.dart";
@@ -50,6 +51,7 @@ abstract final class ScreenCatalog {
     sectionsScreens,
     storyboardEditorScreens,
     conflictsFriendsScreens,
+    accountSyncScreens,
   ];
 
   /// Reads the JSON at [path] and returns the screens in its order, limited

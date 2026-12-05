@@ -3,11 +3,16 @@ import "dart:async";
 import "package:material_ui/material_ui.dart";
 
 import "../../toxen/platform/picked_file.dart";
+import "../../toxen/server/account.dart";
+import "../../toxen/server/friends.dart";
 import "../../toxen/settings.dart";
+import "../../toxen/song.dart";
 import "../../toxen/song_library.dart";
+import "../../toxen/sync/sync_engine.dart";
 import "../../toxen/toxen3_import_gate.dart";
 import "../import_panel/toxen3_import_modal.dart";
 import "../notifications/notify.dart";
+import "../sync/sync_notifications_host.dart";
 import "../whats_new/whats_new_modal.dart";
 import "file_drop_host.dart";
 import "toxen_scope.dart";
@@ -66,7 +71,9 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
     super.initState();
     _subscriptions
       ..add(Settings.events.saveFailed.listen(Notify.error))
-      ..add(SongLibrary.events.loaded.listen(_onLibraryLoaded));
+      ..add(SongLibrary.events.loaded.listen(_onLibraryLoaded))
+      ..add(SongLibrary.events.imported.listen(_onImported))
+      ..add(SyncEngine.events.applied.listen(_onSyncApplied));
     SongLibrary.loadProgress.addListener(_onLoadProgress);
     if (widget.startup != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onFirstFrame());
@@ -84,6 +91,7 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
       services.player.events.error.listen(Notify.error),
       services.subtitles.events.error.listen(Notify.error),
       services.storyboard.errors.listen(Notify.error),
+      services.player.events.started.listen(_sendNowPlaying),
     ]);
   }
 
@@ -102,6 +110,51 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
       unawaited(subscription.cancel());
     }
     super.dispose();
+  }
+
+  /// Offers a new import for upload while signed in with auto-sync on
+  /// (Toxen3 `SongLibrary` import; `SYNC-04`). Songs that were only local
+  /// before stay local until the user uploads them.
+  void _onImported(Song song) {
+    if (!Account.isLoggedIn || !SyncEngine.summary.autoSync) return;
+    SyncEngine.markForUpload(song.uid);
+  }
+
+  /// Sends what plays to the friends' presence (`FRN-06`; Toxen3
+  /// `MusicPlayerController` `sendNowPlaying`).
+  void _sendNowPlaying(Song song) {
+    if (!Account.isLoggedIn) return;
+    final duration = song.duration;
+    _services?.server.socket.sendNowPlaying(
+      NowPlaying(
+        title: song.title,
+        artist: song.artist,
+        album: song.album,
+        uid: song.uid,
+        duration: duration?.inMilliseconds,
+      ),
+    );
+  }
+
+  /// A sync change landed in the song that plays (`SYNC-13`): reloads its
+  /// subtitles and storyboard. The background follows by itself, because
+  /// the scene keys its images by the song's hash, which the changed info
+  /// replaced.
+  void _onSyncApplied(SyncApplied applied) {
+    final services = _services;
+    if (services == null || services.player.current?.uid != applied.uid) {
+      return;
+    }
+    final song = services.player.current;
+    final subtitles = song?.paths.subtitles;
+    final storyboard = song?.paths.storyboard;
+    bool touched(String? path) => path != null && applied.paths.contains(path);
+    if (applied.infoChanged || touched(subtitles)) {
+      unawaited(services.subtitles.reload());
+    }
+    if (applied.infoChanged || touched(storyboard)) {
+      unawaited(services.storyboard.reload());
+    }
   }
 
   /// Shows what the startup load reported before the UI listened, then the
@@ -184,5 +237,6 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
   }
 
   @override
-  Widget build(BuildContext context) => FileDropHost(child: widget.child);
+  Widget build(BuildContext context) =>
+      SyncNotificationsHost(child: FileDropHost(child: widget.child));
 }

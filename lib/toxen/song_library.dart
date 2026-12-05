@@ -535,6 +535,7 @@ abstract final class SongLibrary {
       _byUid = {..._byUid, song.uid: song};
       _addedAt[song.uid] = DateTime.now();
       _signal.notify();
+      events._imported.add(song);
       return Success(song);
     } on ToxenException catch (error) {
       return Failure("Couldn't import ${file.name}: ${error.message}");
@@ -592,6 +593,7 @@ abstract final class SongLibrary {
       _songs = _sorted([..._songs, song], _sortOrder);
       _byUid = {..._byUid, song.uid: song};
       _addedAt[song.uid] = DateTime.now();
+      events._imported.add(song);
       return Success(song);
     } on ToxenException catch (error) {
       await storage.deleteSong(draft).catchError((Object _) {});
@@ -756,4 +758,11 @@ final class SongLibraryEvents {
 
   /// A song's info was saved.
   Stream<Song> get saved => _saved.stream;
+
+  // Song imported
+  final _imported = StreamController<Song>.broadcast();
+
+  /// A new song came in from a media file or a package. Sync offers it for
+  /// upload (`SYNC-04`).
+  Stream<Song> get imported => _imported.stream;
 }

@@ -15,6 +15,7 @@ import "../edit_song/edit_song_target.dart";
 import "../notifications/notify.dart";
 import "../playlist_panel/playlist_manager_dialog.dart";
 import "../shell/toxen_scope.dart";
+import "../sync/song_sync_actions.dart";
 import "delete_song_dialog.dart";
 import "song_media_tools.dart";
 import "song_selection.dart";
@@ -65,6 +66,15 @@ enum SongMenuAction {
 
   /// Converts the song's media to MP3 (`YTD-10`).
   convertToMp3,
+
+  /// Downloads cloud-only songs and keeps them on this device (`SYNC-06`).
+  makeAvailableOffline,
+
+  /// Deletes the downloaded copy of songs that stay in the cloud.
+  removeDownload,
+
+  /// Uploads songs that are only on this device.
+  uploadToCloud,
 }
 
 /// One row of the song menu, or a divider when [action] is `null`.
@@ -99,7 +109,10 @@ final class SongMenuSpec {
 /// to queue" and "Remove from queue" to show; [playlist] is the active
 /// playlist, which adds the playlist-settings rows; [advanced] adds Copy UID
 /// and the file manager row (when [canOpenFileManager]). With [canTrim]
-/// (ffmpeg found) the single menu offers Trim and Convert to MP3.
+/// (ffmpeg found) the single menu offers Trim and Convert to MP3. The cloud
+/// rows (`SYNC-06`) show for [downloadCount], [removeCount] and
+/// [uploadCount] songs they apply to, with the count after the label when
+/// more than one song is picked.
 List<SongMenuSpec> songMenuSpecs({
   required int songCount,
   required bool inQueue,
@@ -107,8 +120,33 @@ List<SongMenuSpec> songMenuSpecs({
   required bool advanced,
   required bool canOpenFileManager,
   bool canTrim = false,
+  int downloadCount = 0,
+  int removeCount = 0,
+  int uploadCount = 0,
 }) {
   const divider = SongMenuSpec.divider();
+  String counted(String label, int count) =>
+      songCount > 1 ? "$label ($count)" : label;
+  final cloud = [
+    if (downloadCount > 0)
+      SongMenuSpec(
+        counted("Make available offline", downloadCount),
+        SongMenuAction.makeAvailableOffline,
+        icon: "cloud-down",
+      ),
+    if (removeCount > 0)
+      SongMenuSpec(
+        counted("Remove download", removeCount),
+        SongMenuAction.removeDownload,
+        icon: "cloud",
+      ),
+    if (uploadCount > 0)
+      SongMenuSpec(
+        counted("Upload to cloud", uploadCount),
+        SongMenuAction.uploadToCloud,
+        icon: "cloud-up",
+      ),
+  ];
   if (songCount > 1) {
     return [
       const SongMenuSpec("Deselect all", SongMenuAction.deselectAll, icon: "x"),
@@ -140,6 +178,7 @@ List<SongMenuSpec> songMenuSpecs({
         SongMenuAction.removeAllFromQueue,
         icon: "minus",
       ),
+      if (cloud.isNotEmpty) ...[divider, ...cloud],
       divider,
       const SongMenuSpec(
         "Delete all…",
@@ -185,6 +224,7 @@ List<SongMenuSpec> songMenuSpecs({
       SongMenuAction.toggleQueue,
       icon: inQueue ? "minus" : "plus",
     ),
+    if (cloud.isNotEmpty) ...[divider, ...cloud],
     if (canTrim) ...[
       divider,
       const SongMenuSpec("Trim…", SongMenuAction.trim, icon: "cut"),
@@ -285,6 +325,12 @@ class SongActions {
         await showTrimSongDialog(context, songs.first);
       case SongMenuAction.convertToMp3:
         await convertSongToMp3(context, songs.first);
+      case SongMenuAction.makeAvailableOffline:
+        await SongSyncActions.makeAvailableOffline(songs);
+      case SongMenuAction.removeDownload:
+        await SongSyncActions.removeDownload(context, songs);
+      case SongMenuAction.uploadToCloud:
+        await SongSyncActions.uploadToCloud(songs);
     }
   }
 

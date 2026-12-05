@@ -598,13 +598,13 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | ACC-01 | Server URL | `toxen/sync/ServerConfig` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| ACC-02 | Register and log in | `components/account/LoginForm` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
+| ACC-02 | Register and log in | `components/account/LoginForm` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; UI in `components/account/login_form.dart`, shown by the app bar's user button and Settings > Account (screens `n-login-modal`, `n-account-tab`) |
 | ACC-03 | Session | `toxen/sync/User` session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; S-02 (approved): token in the OS keychain (`flutter_secure_storage`) |
 | ACC-04 | Session refresh | `toxen/sync/User.refresh` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| ACC-05 | Log out | `toxen/sync/User.logout` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| ACC-06 | Account display | `components/account/AccountSection` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| ACC-07 | Storage tiers | `toxen/sync/StorageTiers` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| ACC-08 | Upgrade checkout | `toxen/sync/Billing.openUpgradeCheckout` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; return path DL-05 |
+| ACC-05 | Log out | `toxen/sync/User.logout` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; Log out in Settings > Account and the account dialog |
+| ACC-06 | Account display | `components/account/AccountSection` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; `account_section.dart`, `account_dialog.dart`, `premium_section.dart` |
+| ACC-07 | Storage tiers | `toxen/sync/StorageTiers` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; `account/storage_bar.dart` in Settings > Sync (screen `n-sync-tab`) |
+| ACC-08 | Upgrade checkout | `toxen/sync/Billing.openUpgradeCheckout` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; return path DL-05; Upgrade menu in the storage bar from 80% use; `startUpgradeCheckout` opens the browser, then polls `Account.refresh` for up to 10 min (the return link is `DL-05`) |
 | ACC-09 | Roles | `toxen/sync/User.hasRole` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
 
 ## Cloud sync
@@ -612,22 +612,22 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | SYNC-01 | Unified library | `toxen/storage/StorageSelector` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| SYNC-02 | Status badges | `components/song_panel/SyncBadge` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| SYNC-03 | Library filter | `components/song_panel/LibraryFilter` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | §2.9 |
-| SYNC-04 | Auto-sync | `toxen/sync/SyncEngine` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; R-10 |
-| SYNC-05 | Sync now | `toxen/sync/SyncEngine.syncNow` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| SYNC-06 | Make available offline / Remove download / Upload to cloud | `components/sync/songSyncActions` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| SYNC-07 | Auto-download new cloud songs | `toxen/sync/SyncEngine` auto-download | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | §2.9 |
-| SYNC-08 | Delete scopes | `components/song_panel/DeleteSongDialog` scopes | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
+| SYNC-02 | Status badges | `components/song_panel/SyncBadge` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; `components/sync/sync_badge.dart` on the song row; falls back to the song's location while the engine isn't running, as Toxen3 (screen `n-music-sync-badges`) |
+| SYNC-03 | Library filter | `components/song_panel/LibraryFilter` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | §2.9; `components/sync/library_filter.dart`, shown above the list while signed in |
+| SYNC-04 | Auto-sync | `toxen/sync/SyncEngine` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; R-10; New imports are marked for upload while signed in with auto-sync on (`SongLibrary.events.imported`), as Toxen3 |
+| SYNC-05 | Sync now | `toxen/sync/SyncEngine.syncNow` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; Sync now in Settings > Sync |
+| SYNC-06 | Make available offline / Remove download / Upload to cloud | `components/sync/songSyncActions` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; Song menu rows (single and selection) via `components/sync/song_sync_actions.dart`; Remove download asks first when there are unsynced changes |
+| SYNC-07 | Auto-download new cloud songs | `toxen/sync/SyncEngine` auto-download | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | §2.9; Switch in Settings > Sync (desktop) |
+| SYNC-08 | Delete scopes | `components/song_panel/DeleteSongDialog` scopes | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; `song_panel/delete_song_dialog.dart` offers From this device / From cloud / Everywhere |
 | SYNC-09 | Three-way merge | `toxen/sync/Merge` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; ported with Toxen3's 726-line merge table as a `flutter test` |
 | SYNC-10 | Conflict review | `components/sync_conflicts/SyncConflictModal` (`showSyncConflicts`), `components/helpers/LineDiff` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; text diff, info field and file choices, image side by side; media shows file facts, no audio preview |
 | SYNC-11 | Settings, themes and extensions sync | `toxen/sync/SyncedItems` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; extension list not synced (§2.7) |
 | SYNC-12 | Playlist sync | `toxen/sync/ItemMerge` playlists | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| SYNC-13 | Live updates | `toxen/sync/SyncEngine` socket events | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
+| SYNC-13 | Live updates | `toxen/sync/SyncEngine` socket events | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; The playing song's subtitles and storyboard reload on `events.applied` (`shell_events_host.dart`); the background follows the song's hash |
 | SYNC-14 | Mass-delete guard | `toxen/sync/SyncEngine.confirmMissingDeletes` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | §2.9 |
 | SYNC-15 | Quota handling | `toxen/sync/SyncEngine` quota handling | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| SYNC-16 | Sync notifications | `components/sync/SyncNotifications` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| SYNC-17 | Settings > Sync tab | `components/sync/SyncSettings` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
+| SYNC-16 | Sync notifications | `components/sync/SyncNotifications` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; `components/sync/sync_notifications_host.dart`; "Review" calls `SyncReview.open` (set by the conflict modal) |
+| SYNC-17 | Settings > Sync tab | `components/sync/SyncSettings` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; `components/sync/sync_settings_tab.dart` (screen `n-sync-tab`) |
 | SYNC-18 | Bookkeeping | `toxen/sync/SyncState` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; `.toxen/sync.json` read as is, `machine.json` not copied (§6.1 step 7) |
 | SYNC-19 | Streamed transfers | `toxen/sync/Transfer` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
 | SYNC-20 | Signed media URLs | `toxen/storage/CloudSongStorage` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |

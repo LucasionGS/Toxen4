@@ -31,6 +31,11 @@ final Map<String, ParitySetUp> settingsScreens = {
   "d-settings-advanced": (context) => _open(context, "advanced"),
 };
 
+/// Opens the Settings section on [tab] in the stand-in, for the screens of
+/// other areas that show a settings tab (`account_sync_screens.dart`).
+Future<void> openSettingsScreen(ParityContext context, String tab) =>
+    _open(context, tab);
+
 Future<void> _open(
   ParityContext context,
   String tab, {

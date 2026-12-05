@@ -12,8 +12,10 @@ import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/media_formats.dart";
 import "../../toxen/song.dart";
+import "../../toxen/sync/sync_engine_types.dart";
 import "../images/thumbnail_cache.dart";
 import "../shell/toxen_scope.dart";
+import "../sync/sync_badge.dart";
 import "song_equalizer.dart";
 import "song_selection.dart";
 import "song_thumbnail.dart";
@@ -40,6 +42,7 @@ class SongElement extends StatefulWidget {
     required this.onContextMenu,
     this.onLongPress,
     this.entranceDelay,
+    this.syncStatus,
   });
 
   /// Row height including the 4 px gap below it.
@@ -79,6 +82,10 @@ class SongElement extends StatefulWidget {
 
   /// Delay of the fade-in when the list opens; `null` = no entrance.
   final Duration? entranceDelay;
+
+  /// A fixed sync status for the badge instead of the engine's (parity
+  /// screens and tests).
+  final SyncSongStatus? syncStatus;
 
   @override
   State<SongElement> createState() => _SongElementState();
@@ -210,6 +217,7 @@ class _SongElementState extends State<SongElement> {
             thumbnail: thumbnail,
             isPlaying: widget.isPlaying,
             lowPerformance: widget.lowPerformance,
+            syncStatus: widget.syncStatus,
           ),
         ),
       ),
@@ -288,7 +296,10 @@ class _RowFrame extends StatelessWidget {
     required this.thumbnail,
     required this.isPlaying,
     required this.lowPerformance,
+    required this.syncStatus,
   });
+
+  final SyncSongStatus? syncStatus;
 
   static const _radius = ToxenMetrics.radius;
   static const _restFill = Color(0x09FFFFFF);
@@ -381,6 +392,7 @@ class _RowFrame extends StatelessWidget {
                 selected: selected,
                 playing: playing,
                 animateEqualizer: isPlaying && !lowPerformance,
+                syncStatus: syncStatus,
               ),
               if (playing) _RowProgress(selected: selected),
             ],
@@ -493,8 +505,10 @@ class _RowContent extends StatelessWidget {
     required this.selected,
     required this.playing,
     required this.animateEqualizer,
+    required this.syncStatus,
   });
 
+  final SyncSongStatus? syncStatus;
   final Song song;
   final bool active;
   final bool selected;
@@ -587,6 +601,7 @@ class _RowContent extends StatelessWidget {
             ),
             const SizedBox(width: 10),
           ],
+          SyncBadge(song: song, status: syncStatus),
           if (duration != null && duration > Duration.zero)
             _DurationPill(label: formatSongDuration(duration)),
         ],
