@@ -45,7 +45,7 @@ class _AboutSectionState extends State<AboutSection> {
   Widget build(BuildContext context) {
     final text = context.toxenText;
     return SingleChildScrollView(
-      padding: SidepanelSection.contentPadding,
+      padding: SidepanelSection.paddingOf(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

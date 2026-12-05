@@ -235,7 +235,7 @@ class _ThemeEditorPanelState extends State<ThemeEditorPanel> {
           ),
         ),
         SliverPadding(
-          padding: SidepanelSection.contentPadding,
+          padding: SidepanelSection.paddingOf(context),
           sliver: SliverToBoxAdapter(
             child: KeyedSubtree(
               key: ValueKey(_generation),

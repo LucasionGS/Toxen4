@@ -1,5 +1,6 @@
 import "package:material_ui/material_ui.dart";
 
+import "../../theme/toxen_layout_scope.dart";
 import "../../toxen/platform/toxen_platform.dart";
 
 /// One sidepanel section (Toxen3 `SidepanelSection`, design §2.1).
@@ -21,6 +22,12 @@ final class SidepanelSection {
 
   /// Padding around a section's content in the mobile layout (§1.6).
   static const mobileContentPadding = EdgeInsets.all(16);
+
+  /// [mobileContentPadding] in the mobile layout, [contentPadding] otherwise.
+  static EdgeInsets paddingOf(BuildContext context) =>
+      ToxenLayoutScope.isMobileOf(context)
+      ? mobileContentPadding
+      : contentPadding;
 
   /// Creates a section.
   const SidepanelSection({

@@ -3,6 +3,7 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_menu.dart";
 import "../../theme/toxen_colors.dart";
+import "../../theme/toxen_layout_scope.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/platform/window_controller.dart";
@@ -33,6 +34,10 @@ class ToxenAppBar extends StatelessWidget {
   /// group, the `h2` and the `span` inside one another, so the text ends up
   /// at 18 x 1.1^3 px, not the 1.1em the design doc reads from the `h2`.
   static const titleFontSize = 23.96;
+
+  /// Title size in the mobile layout: Toxen3's mobile rule sets the same
+  /// three nested elements to `0.95em !important`, so 18 x 0.95^3 px.
+  static const mobileTitleFontSize = 15.43;
 
   /// Title shown before a song plays.
   static const defaultTitle = "Toxen";
@@ -147,7 +152,9 @@ class _Title extends StatelessWidget {
             overflow: TextOverflow.clip,
             softWrap: false,
             style: context.toxenText.appBarTitle.copyWith(
-              fontSize: ToxenAppBar.titleFontSize,
+              fontSize: ToxenLayoutScope.isMobileOf(context)
+                  ? ToxenAppBar.mobileTitleFontSize
+                  : ToxenAppBar.titleFontSize,
             ),
           ),
         ),

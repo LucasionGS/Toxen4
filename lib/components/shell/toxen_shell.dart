@@ -3,6 +3,7 @@ import "package:material_ui/material_ui.dart";
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_interactive.dart";
 import "../../theme/toxen_colors.dart";
+import "../../theme/toxen_layout_scope.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../toxen/settings.dart";
 import "../app_bar/toxen_app_bar.dart";
@@ -39,9 +40,12 @@ class ToxenShell extends StatelessWidget {
     };
     return Material(
       color: context.toxenColors.primaryBg,
-      child: _IdleDetector(
-        hidesCursor: !isMobile,
-        child: isMobile ? const MobileShell() : const _DesktopShell(),
+      child: ToxenLayoutScope(
+        isMobile: isMobile,
+        child: _IdleDetector(
+          hidesCursor: !isMobile,
+          child: isMobile ? const MobileShell() : const _DesktopShell(),
+        ),
       ),
     );
   }
@@ -83,9 +87,7 @@ class _DesktopShell extends StatelessWidget {
         );
         return Stack(
           children: [
-            Positioned.fill(
-              child: BackgroundStack(scene: services.background),
-            ),
+            Positioned.fill(child: BackgroundStack(scene: services.background)),
             // The mini-player docks the controls full width at the bottom
             Positioned.fill(
               child: ListenableBuilder(

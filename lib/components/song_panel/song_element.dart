@@ -7,6 +7,7 @@ import "package:material_ui/material_ui.dart";
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_tooltip.dart";
 import "../../theme/toxen_colors.dart";
+import "../../theme/toxen_layout_scope.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/media_formats.dart";
@@ -326,7 +327,12 @@ class _RowFrame extends StatelessWidget {
     return AnimatedContainer(
       duration: ToxenMetrics.normal,
       curve: ToxenMetrics.spring,
-      transform: Matrix4.translationValues(_offset, 0, 0),
+      // Mobile has no hover, so rows don't shift (`SongElement.scss:315`)
+      transform: Matrix4.translationValues(
+        ToxenLayoutScope.isMobileOf(context) ? 0 : _offset,
+        0,
+        0,
+      ),
       decoration: decoration,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(_radius - 1),
@@ -514,6 +520,7 @@ class _RowContent extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: text.songTitle.copyWith(
+                    fontSize: ToxenLayoutScope.isMobileOf(context) ? 14 : null,
                     height: 1.25,
                     color: active ? const Color(0xFFFFFFFF) : null,
                     fontWeight: selected ? FontWeight.w700 : null,

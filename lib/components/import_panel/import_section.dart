@@ -108,7 +108,7 @@ class _ImportSectionState extends State<ImportSection> {
       builder: (context, _) {
         final isReadOnly = SongLibrary.isReadOnly;
         return SingleChildScrollView(
-          padding: SidepanelSection.contentPadding,
+          padding: SidepanelSection.paddingOf(context),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

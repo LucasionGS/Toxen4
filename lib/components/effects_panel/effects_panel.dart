@@ -35,7 +35,7 @@ class EffectsPanel extends StatelessWidget {
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: SidepanelSection.contentPadding,
+          padding: SidepanelSection.paddingOf(context),
           sliver: SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: _cardMargin),

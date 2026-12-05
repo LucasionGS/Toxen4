@@ -1,6 +1,7 @@
 import "package:material_ui/material_ui.dart";
 
 import "../toxen_colors.dart";
+import "../toxen_layout_scope.dart";
 import "../toxen_metrics.dart";
 
 /// Dark gradient of the sticky header and footer (`rgba(15,15,15,.95)` to
@@ -82,7 +83,10 @@ class SectionHeader extends StatelessWidget {
               child: IgnorePointer(child: _Shimmer(animate: animate)),
             ),
             Padding(
-              padding: const EdgeInsets.all(24),
+              // `.sidepanel-content` padding: 16 px in the mobile layout
+              padding: EdgeInsets.all(
+                ToxenLayoutScope.isMobileOf(context) ? 16 : 24,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,

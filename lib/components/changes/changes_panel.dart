@@ -59,7 +59,7 @@ class _ChangesPanelState extends State<ChangesPanel> {
                   : null,
             ),
             SliverPadding(
-              padding: SidepanelSection.contentPadding,
+              padding: SidepanelSection.paddingOf(context),
               sliver: SliverToBoxAdapter(
                 child: FutureBuilder<ChangeNotesText>(
                   future: notes,

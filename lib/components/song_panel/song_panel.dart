@@ -15,6 +15,7 @@ import "../images/folder_file_image.dart";
 import "../notifications/notify.dart";
 import "../shell/shell_controller.dart";
 import "../shell/toxen_scope.dart";
+import "../sidepanel/sidepanel_section.dart";
 import "curved_track_list.dart";
 import "queue_playlist_dialog.dart";
 import "song_context_menu.dart";
@@ -313,7 +314,11 @@ class _SongPanelState extends State<SongPanel> {
           ),
           SliverPadding(
             key: _listKey,
-            padding: const EdgeInsets.fromLTRB(32, 12, 32, 12),
+            // `.song-list` 12px 8px inside the section's content padding
+            padding:
+                SidepanelSection.paddingOf(context)
+                    .copyWith(top: 12, bottom: 12) +
+                const EdgeInsets.symmetric(horizontal: 8),
             sliver: _songs.isEmpty
                 ? SliverToBoxAdapter(child: _EmptyMessage(text: _emptyText()))
                 : CurvedTrackList(

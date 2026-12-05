@@ -56,7 +56,7 @@ class _PlaylistPanelState extends State<PlaylistPanel> {
               ),
             ),
             SliverPadding(
-              padding: SidepanelSection.contentPadding,
+              padding: SidepanelSection.paddingOf(context),
               sliver: SliverList.list(
                 children: [
                   if (_isFormOpen)

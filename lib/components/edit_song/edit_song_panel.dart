@@ -199,7 +199,7 @@ class _EditSongPanelState extends State<EditSongPanel> {
           animate: !Settings.get(SettingKeys.lowPerformanceMode),
         ),
         SliverPadding(
-          padding: SidepanelSection.contentPadding,
+          padding: SidepanelSection.paddingOf(context),
           sliver: SliverToBoxAdapter(
             child: session == null
                 ? const ToxenAlert(
