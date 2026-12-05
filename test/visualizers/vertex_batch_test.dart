@@ -35,11 +35,14 @@ void main() {
       expect(pixels.sublist(0, 4), [0, 0, 0, 0]);
     });
 
-    test("prepare can be called again and leaves the drawing unchanged", () async {
-      await VertexBatch.prepare();
-      final before = await draw();
-      await VertexBatch.prepare();
-      expect(await draw(), before);
-    });
+    test(
+      "prepare can be called again and leaves the drawing unchanged",
+      () async {
+        await VertexBatch.prepare();
+        final before = await draw();
+        await VertexBatch.prepare();
+        expect(await draw(), before);
+      },
+    );
   });
 }

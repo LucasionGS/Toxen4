@@ -45,9 +45,13 @@ Future<void> main() async {
     return [for (final entry in file.cases) entry.id.toJS].toJS;
   }).toJS;
   api["render"] = ((JSString id) {
-    return _render(file, host, spectrum, images, id.toDart)
-        .then((json) => json.toJS)
-        .toJS;
+    return _render(
+      file,
+      host,
+      spectrum,
+      images,
+      id.toDart,
+    ).then((json) => json.toJS).toJS;
   }).toJS;
   api["ready"] = true.toJS;
   globalContext["toxenCheck"] = api;
