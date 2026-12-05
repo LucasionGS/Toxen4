@@ -41,6 +41,7 @@ import "package:toxen/visualizers/visualizer_registry.dart";
 import "parity_root.dart";
 import "parity_screen.dart";
 import "screen_catalog.dart";
+import "screens/conflicts_friends_screens.dart";
 import "silent_audio_engine.dart";
 
 /// Where the screens and the fixtures are, relative to the repository root.
@@ -389,6 +390,8 @@ final class _Runner implements ParityContext {
       platform: platform,
       player: player,
       importer: Toxen3Importer(platform),
+      // An in-memory server, so no screen reaches a real one
+      server: ParityCloud.createServices(),
     );
   }
 

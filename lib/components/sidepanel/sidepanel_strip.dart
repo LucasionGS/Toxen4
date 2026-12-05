@@ -127,6 +127,7 @@ class _SidepanelStripState extends State<SidepanelStrip>
           isActive: section.id == widget.activeId,
           isEnabled: section.isAvailable(widget.platform),
           pulse: widget.animate && !widget.isOpen,
+          iconBuilder: section.iconBuilder,
           onTap: () => widget.onSelect(section.id),
           labelAnimation: _entranceController,
         ),
@@ -270,9 +271,11 @@ class _StripItem extends StatelessWidget {
     this.isEnabled = true,
     this.isToggle = false,
     this.pulse = false,
+    this.iconBuilder,
   });
 
   final String icon;
+  final Widget Function(BuildContext context, Widget icon)? iconBuilder;
   final String title;
   final bool isOpen;
   final bool isActive;
@@ -425,16 +428,17 @@ class _ItemBody extends StatelessWidget {
           )
         : text.stripLabel.copyWith(color: colors.textPrimary);
 
+    final icon = ToxenIcon(
+      item.icon,
+      size: _StripItem._iconSize,
+      color: colors.textPrimary,
+    );
     final row = Row(
       mainAxisAlignment: isOpen
           ? MainAxisAlignment.start
           : MainAxisAlignment.center,
       children: [
-        ToxenIcon(
-          item.icon,
-          size: _StripItem._iconSize,
-          color: colors.textPrimary,
-        ),
+        item.iconBuilder == null ? icon : item.iconBuilder!(context, icon),
         if (isOpen)
           Expanded(
             child: Padding(

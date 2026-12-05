@@ -1,3 +1,4 @@
+import "package:flutter/foundation.dart";
 import "package:material_ui/material_ui.dart";
 
 import "../../theme/toxen_layout_scope.dart";
@@ -38,6 +39,8 @@ final class SidepanelSection {
     this.separatorBefore = false,
     this.isAvailable = _always,
     this.mobileTab = false,
+    this.visibleWhen,
+    this.iconBuilder,
   });
 
   /// Id stored by `ShellController.section` (Toxen3 ids: `songPanel`…).
@@ -60,8 +63,20 @@ final class SidepanelSection {
   /// Playlist, Effects); the rest go in the More sheet.
   final bool mobileTab;
 
+  /// Shows the section only while the value is true; null = always shown.
+  /// Friends uses it to appear only while signed in. Consumers rebuild on
+  /// [sidepanelVisibility] (`sidepanel_sections.dart`).
+  final ValueListenable<bool>? visibleWhen;
+
+  /// Wraps the strip icon, e.g. to draw a badge over it; null = the plain
+  /// icon. Called with the icon widget (Toxen3's `FriendsIconBadge`).
+  final Widget Function(BuildContext context, Widget icon)? iconBuilder;
+
   /// Builds the section content. Mounted fresh on every switch.
   final WidgetBuilder builder;
+
+  /// Whether the section is shown now (see [visibleWhen]).
+  bool get isVisible => visibleWhen?.value ?? true;
 
   /// Whether the section has a strip entry.
   bool get isHidden => title == null;

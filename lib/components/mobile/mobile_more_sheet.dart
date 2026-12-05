@@ -29,7 +29,7 @@ class MobileMoreItem {
 abstract final class MobileMoreItems {
   /// Every titled section without a tab, in strip order, for [platform].
   static List<MobileMoreItem> of(ToxenPlatform platform) => [
-    for (final section in sidepanelSections)
+    for (final section in visibleSidepanelSections)
       if (!section.mobileTab && !section.isHidden)
         MobileMoreItem(
           section: section,

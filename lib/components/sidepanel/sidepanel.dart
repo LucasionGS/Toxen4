@@ -172,15 +172,18 @@ class _SidepanelState extends State<Sidepanel>
     final colors = context.toxenColors;
     final radius = layout.radius;
 
-    final strip = SidepanelStrip(
-      sections: sidepanelSections,
-      activeId: shell.section,
-      isOpen: isOpen,
-      platform: services.platform,
-      animate: !lowPerformance,
-      onToggle: shell.togglePanel,
-      onSelect: shell.openSection,
-      onOpen: shell.openPanel,
+    final strip = ListenableBuilder(
+      listenable: sidepanelVisibility,
+      builder: (context, _) => SidepanelStrip(
+        sections: visibleSidepanelSections,
+        activeId: shell.section,
+        isOpen: isOpen,
+        platform: services.platform,
+        animate: !lowPerformance,
+        onToggle: shell.togglePanel,
+        onSelect: shell.openSection,
+        onOpen: shell.openPanel,
+      ),
     );
     final resizer = SidepanelResizer(
       growsRight: !layout.isRight,

@@ -95,7 +95,7 @@ final class _Check {
 
   Future<void> _sections() async {
     _log("-- sections");
-    for (final section in sidepanelSections) {
+    for (final section in visibleSidepanelSections) {
       _services.shell.openSection(section.id);
       await _wait();
       final mounted = _find<SidepanelContent>()?.widget as SidepanelContent?;

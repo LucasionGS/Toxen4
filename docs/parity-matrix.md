@@ -620,7 +620,7 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | SYNC-07 | Auto-download new cloud songs | `toxen/sync/SyncEngine` auto-download | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | §2.9 |
 | SYNC-08 | Delete scopes | `components/song_panel/DeleteSongDialog` scopes | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
 | SYNC-09 | Three-way merge | `toxen/sync/Merge` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; ported with Toxen3's 726-line merge table as a `flutter test` |
-| SYNC-10 | Conflict review | `components/sync_conflicts/SyncConflictModal` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
+| SYNC-10 | Conflict review | `components/sync_conflicts/SyncConflictModal` (`showSyncConflicts`), `components/helpers/LineDiff` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; text diff, info field and file choices, image side by side; media shows file facts, no audio preview |
 | SYNC-11 | Settings, themes and extensions sync | `toxen/sync/SyncedItems` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; extension list not synced (§2.7) |
 | SYNC-12 | Playlist sync | `toxen/sync/ItemMerge` playlists | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
 | SYNC-13 | Live updates | `toxen/sync/SyncEngine` socket events | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
@@ -638,11 +638,11 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| FRN-01 | Friends panel | `components/friends/FriendsPanel` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| FRN-02 | Add friend | `toxen/sync/User.sendFriendRequest` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| FRN-03 | Requests | `components/friends/FriendsPanel` requests | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| FRN-04 | Remove friend | `toxen/sync/User.removeFriend` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| FRN-05 | Presence | `toxen/sync/FriendSocket` presence | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
+| FRN-01 | Friends panel | `components/friends/FriendsPanel` + `FriendsController` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; section shown only while signed in (`SidepanelSection.visibleWhen`) |
+| FRN-02 | Add friend | `components/friends/FriendsController.add` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; by e-mail, as in Toxen3 |
+| FRN-03 | Requests | `components/friends/FriendsController` accept, decline, live `friend_request` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
+| FRN-04 | Remove friend | `components/friends/FriendsController.remove` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
+| FRN-05 | Presence | `components/friends/FriendsController` presences + `FriendsIconBadge` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; online first, now playing line, online count on the strip icon |
 | FRN-06 | Now-playing broadcast | `toxen/sync/FriendSocket.nowPlaying` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; no privacy toggle in Toxen3 |
 | FRN-07 | Shared socket | `toxen/sync/FriendSocket` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
 
