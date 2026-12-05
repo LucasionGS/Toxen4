@@ -5,6 +5,7 @@ import "dart:ui" as ui;
 import "package:flutter/foundation.dart";
 import "package:material_ui/material_ui.dart";
 
+import "../../helpers/jpeg_encoder.dart";
 import "../../toxen/platform/folder_access.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/song.dart";
@@ -13,13 +14,20 @@ import "../../toxen/storage/song_storage.dart";
 import "../../toxen/toxen_exception.dart";
 
 /// Small decoded copies of song backgrounds for the song rows (`PERF-04`,
-/// Toxen3 `ImageCache.ts`).
+/// Toxen3 `ImageCache.ts`) and the square song covers.
 ///
-/// A thumbnail is the background's [PreviewSize.rowThumbnail] preview
-/// ([SongStorage.readPreview]) decoded to at least 160x90 (`targetWidth`
-/// decoding, so a 4K background never sits in memory at full size). Decoded
-/// thumbnails live in Flutter's image cache. Their PNGs are kept in
-/// `cache/thumbnails/<uid>-<key>.png` in the app data folder (P-13):
+/// A thumbnail is the background's preview ([SongStorage.readPreview]) in
+/// one of the [PreviewSize]s, decoded with a target size (so a 4K background
+/// never sits in memory at full size):
+///
+/// - [PreviewSize.rowThumbnail]: at least 160x90, kept as
+///   `cache/thumbnails/<uid>-<key>.png`;
+/// - [PreviewSize.cover]: centre-cropped to a 384x384 square, kept as
+///   `cache/thumbnails/<uid>-<key>.cover.jpg` ([JpegEncoder], about 40 to
+///   50 KB for a detailed picture where a PNG is about 300 KB).
+///
+/// Decoded thumbnails live in Flutter's image cache. Their files are kept in
+/// the app data folder (P-13):
 ///
 /// - always when the storage gives a [SongStorage.previewKey] (cloud songs,
 ///   keyed by the manifest's sha256), because making one again costs a
@@ -28,9 +36,9 @@ import "../../toxen/toxen_exception.dart";
 ///   where `<key>` hashes the file's size and modified time.
 ///
 /// A changed background gets a new key, and writing it deletes the song's
-/// older files. Which files each song has is listed from the folder once, at
-/// the first write, and kept current from then on. The folder is safe to
-/// delete.
+/// older files of the same size. Which files each song has is listed from
+/// the folder once, at the first write, and kept current from then on. The
+/// folder is safe to delete.
 ///
 /// A thumbnail that can't be made (offline, a failed download) leaves its
 /// row without one, quietly. It is tried again when a row asks for it after
@@ -54,8 +62,12 @@ final class ThumbnailCache {
     return _shared = ThumbnailCache._(appData, DateTime.now);
   }
 
-  /// The preview a thumbnail is made from.
+  /// The preview a row thumbnail is made from.
   static const size = PreviewSize.rowThumbnail;
+
+  /// JPEG quality of kept covers: 80 shows no artefacts at cover size and
+  /// is about half the bytes of 95.
+  static const coverQuality = 80;
 
   /// Folder inside the app data folder.
   static const folder = "cache/thumbnails";
@@ -73,14 +85,23 @@ final class ThumbnailCache {
   // Keyed by [_failureKey], not by the provider, which holds the song and
   // its storage and would keep a logged-out cloud storage alive
   final _failures = <String, _Failure>{};
+  final _writes = <Future<void>>{};
+  // Covers are encoded one at a time: a grid filling in asks for dozens at
+  // once, and an isolate for each would compete with the UI for the CPU
+  Future<void> _lastEncode = Future.value();
   DateTime? _nextPrune;
   Future<Map<String, Set<String>>>? _index;
 
   /// The thumbnail image of [song]'s background, or `null` when the song has
   /// no background or no library is loaded. [storage] defaults to the storage
   /// that loaded the song, so a cloud-only song's row reads its background
-  /// from the cloud, as the full-screen background does.
-  ImageProvider? thumbnail(Song song, {SongStorage? storage}) {
+  /// from the cloud, as the full-screen background does. [size] picks the
+  /// row thumbnail or the square cover.
+  ImageProvider? thumbnail(
+    Song song, {
+    SongStorage? storage,
+    PreviewSize size = PreviewSize.rowThumbnail,
+  }) {
     final relPath = song.paths.background;
     final source = storage ?? song.storage ?? SongLibrary.storage;
     if (relPath == null || relPath.isEmpty || source == null) return null;
@@ -91,6 +112,7 @@ final class ThumbnailCache {
       relPath,
       source.previewKey(song, relPath),
       _generations[song.uid] ?? 0,
+      size,
     );
   }
 
@@ -139,12 +161,12 @@ final class ThumbnailCache {
     }
   }
 
-  /// `<uid>|<storage>|<relPath>|<previewKey>`. The storage is told apart by
-  /// its identity hash, so a new storage (after a logout) tries at once, as
-  /// a new provider does.
+  /// `<uid>|<storage>|<relPath>|<previewKey>|<size>`. The storage is told
+  /// apart by its identity hash, so a new storage (after a logout) tries at
+  /// once, as a new provider does.
   static String _failureKey(ThumbnailImage key) =>
       "${key.song.uid}|${identityHashCode(key.storage)}|${key.relPath}|"
-      "${key.previewKey ?? ""}";
+      "${key.previewKey ?? ""}|${key.size.name}";
 
   /// Forgets failures whose retry time passed more than [maxRetryDelay] ago,
   /// at most once per [maxRetryDelay]. Nobody asked for those again, and
@@ -170,7 +192,7 @@ final class ThumbnailCache {
     final contentKey = key.previewKey;
     final String? fileName;
     if (contentKey != null) {
-      fileName = _fileName(key.song, contentKey);
+      fileName = _fileName(key.song, contentKey, key.size);
     } else if (Settings.get(SettingKeys.enableThumbnailCache)) {
       fileName = await _diskName(key);
     } else {
@@ -190,13 +212,14 @@ final class ThumbnailCache {
     }
 
     final image = await _decodePreview(key, decode, isWanted);
-    if (fileName != null) await _store(image, fileName);
+    if (fileName != null) await _store(image, fileName, key.size);
     return image;
   }
 
-  /// Reads the preview and decodes it at thumbnail size. The encoded bytes,
-  /// several MB for a full background, are referenced only in here, so they
-  /// can be freed as soon as the decoder has its copy.
+  /// Reads the preview and decodes it at [ThumbnailImage.size], cropping a
+  /// cover to its square. The encoded bytes, several MB for a full
+  /// background, are referenced only in here, so they can be freed as soon
+  /// as the decoder has its copy.
   Future<ui.Image> _decodePreview(
     ThumbnailImage key,
     ImageDecoderCallback decode,
@@ -205,7 +228,7 @@ final class ThumbnailCache {
     final bytes = await key.storage.readPreview(
       key.song,
       key.relPath,
-      size,
+      key.size,
       isWanted: isWanted,
     );
     if (bytes == null) {
@@ -216,9 +239,11 @@ final class ThumbnailCache {
     }
     final codec = await decode(
       await ui.ImmutableBuffer.fromUint8List(bytes),
-      getTargetSize: _targetSize,
+      getTargetSize: (width, height) => _targetSize(key.size, width, height),
     );
-    return _firstFrame(codec);
+    final image = await _firstFrame(codec);
+    if (!_isCover(key.size)) return image;
+    return _cropSquare(image, key.size.width);
   }
 
   static Future<ui.Image> _firstFrame(ui.Codec codec) async {
@@ -229,47 +254,154 @@ final class ThumbnailCache {
     }
   }
 
-  /// Writes [image] as a PNG in the background. A thumbnail that can't be
-  /// kept is still shown.
-  Future<void> _store(ui.Image image, String fileName) async {
+  /// Keeps [image] on disk in the background: a row thumbnail as the PNG
+  /// the engine encodes, a cover as a JPEG encoded in another isolate. A
+  /// thumbnail that can't be kept is still shown.
+  Future<void> _store(ui.Image image, String fileName, PreviewSize size) async {
     try {
-      final png = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (png == null) return;
-      final bytes = png.buffer.asUint8List(
-        png.offsetInBytes,
-        png.lengthInBytes,
-      );
-      unawaited(_writeDisk(fileName, bytes));
+      if (!_isCover(size)) {
+        final png = await image.toByteData(format: ui.ImageByteFormat.png);
+        if (png != null) _track(_writeDisk(fileName, _bytesOf(png)));
+        return;
+      }
+      final width = image.width;
+      final height = image.height;
+      // Read now, while the image is surely alive: the image cache may
+      // dispose of it before the encoder is done
+      final pixels = await image.toByteData();
+      if (pixels != null) {
+        _track(_writeCover(fileName, _bytesOf(pixels), width, height));
+      }
     } on Exception catch (error) {
       debugPrint("Thumbnail $fileName couldn't be cached: $error");
     }
   }
 
-  /// Decodes to the smallest size that still covers 160x90, never larger
-  /// than the source.
-  static ui.TargetImageSize _targetSize(int sourceWidth, int sourceHeight) {
+  Future<void> _writeCover(
+    String fileName,
+    Uint8List rgba,
+    int width,
+    int height,
+  ) async {
+    final encoded = _lastEncode.then(
+      (_) => compute(_encodeCover, (
+        rgba,
+        width,
+        height,
+      ), debugLabel: "encode cover"),
+    );
+    _lastEncode = encoded.then<void>((_) {}, onError: (Object _) {});
+    await _writeDisk(fileName, await encoded);
+  }
+
+  static Uint8List _encodeCover((Uint8List, int, int) pixels) {
+    final (rgba, width, height) = pixels;
+    return JpegEncoder.encodeRgba(rgba, width, height, quality: coverQuality);
+  }
+
+  static Uint8List _bytesOf(ByteData data) =>
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+
+  /// Runs [write] in the background, where [flush] can wait for it.
+  void _track(Future<void> write) {
+    final tracked = write.catchError((Object error) {
+      debugPrint("A thumbnail couldn't be cached: $error");
+    });
+    _writes.add(tracked);
+    unawaited(tracked.whenComplete(() => _writes.remove(tracked)));
+  }
+
+  /// Waits until every thumbnail being written in the background is on
+  /// disk.
+  @visibleForTesting
+  Future<void> flush() async {
+    while (_writes.isNotEmpty) {
+      await Future.wait([..._writes]);
+    }
+  }
+
+  /// Whether [size] is a square cover: centre-cropped and kept as a JPEG.
+  /// Otherwise the whole background is kept, as a PNG.
+  static bool _isCover(PreviewSize size) => switch (size) {
+    PreviewSize.rowThumbnail => false,
+    PreviewSize.cover => true,
+  };
+
+  /// The smallest decoded size that still covers [size], never larger than
+  /// the source. A cover's shorter side is set exactly, so its crop needs no
+  /// scaling.
+  static ui.TargetImageSize _targetSize(
+    PreviewSize size,
+    int sourceWidth,
+    int sourceHeight,
+  ) {
     final scale = max(size.width / sourceWidth, size.height / sourceHeight);
     if (scale >= 1) return ui.TargetImageSize(width: sourceWidth);
-    return ui.TargetImageSize(width: (sourceWidth * scale).ceil());
+    if (!_isCover(size)) {
+      return ui.TargetImageSize(width: (sourceWidth * scale).ceil());
+    }
+    return sourceWidth <= sourceHeight
+        ? ui.TargetImageSize(width: size.width)
+        : ui.TargetImageSize(height: size.height);
+  }
+
+  /// The centre square of [image], at most [maxSide] pixels wide, never
+  /// scaled up. Takes [image] over: it is disposed unless returned as is.
+  static Future<ui.Image> _cropSquare(ui.Image image, int maxSide) async {
+    final shorter = min(image.width, image.height);
+    if (image.width == image.height && shorter <= maxSide) return image;
+    final side = min(shorter, maxSide);
+    try {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawImageRect(
+        image,
+        // Whole-pixel offsets, so a crop at the decoded size copies pixels
+        // instead of blending neighbours
+        Rect.fromLTWH(
+          ((image.width - shorter) ~/ 2).toDouble(),
+          ((image.height - shorter) ~/ 2).toDouble(),
+          shorter.toDouble(),
+          shorter.toDouble(),
+        ),
+        Rect.fromLTWH(0, 0, side.toDouble(), side.toDouble()),
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      final picture = recorder.endRecording();
+      try {
+        return await picture.toImage(side, side);
+      } finally {
+        picture.dispose();
+      }
+    } finally {
+      image.dispose();
+    }
   }
 
   //#endregion
 
   //#region Disk
 
-  /// `<uid>-<key>.png`, with anything but letters, digits and `_` in the key
-  /// replaced, so the last `-` separates the uid from the key ([_songOf]).
-  static String _fileName(Song song, String key) {
+  /// `<uid>-<key><suffix>` ([_suffix]), with anything but letters, digits and
+  /// `_` in the key replaced, so the last `-` separates the uid from the key
+  /// ([_slotOf]).
+  static String _fileName(Song song, String key, PreviewSize size) {
     final unsafe = RegExp(r"[^A-Za-z0-9_]");
     final uid = song.uid.replaceAll(RegExp(r"[^A-Za-z0-9_-]"), "_");
-    return "$uid-${key.replaceAll(unsafe, "_")}.png";
+    return "$uid-${key.replaceAll(unsafe, "_")}${_suffix(size)}";
   }
+
+  /// The end of a kept file's name, which tells the sizes apart. Row
+  /// thumbnails keep the `.png` they had before covers existed.
+  static String _suffix(PreviewSize size) => switch (size) {
+    PreviewSize.rowThumbnail => ".png",
+    PreviewSize.cover => ".cover.jpg",
+  };
 
   Future<String?> _diskName(ThumbnailImage key) async {
     final stampKey = "${key.song.uid}|${key.relPath}|${key.generation}";
     final stamp = await (_stamps[stampKey] ??= _stampOf(key));
     if (stamp == null) return null;
-    return _fileName(key.song, stamp);
+    return _fileName(key.song, stamp, key.size);
   }
 
   /// A hash of the source file's name, size and modified time.
@@ -296,25 +428,25 @@ final class ThumbnailCache {
     }
   }
 
-  /// Writes [fileName] and deletes the other `<uid>-<key>.png` files of its
-  /// song, which belong to backgrounds it no longer has. Other songs' files
-  /// are never touched.
+  /// Writes [fileName] and deletes the other files of its song and size,
+  /// which belong to backgrounds it no longer has. Other songs' files and
+  /// the song's other sizes are never touched.
   Future<void> _writeDisk(String fileName, Uint8List bytes) async {
     try {
       await _appData.writeBytes("$folder/$fileName", bytes);
       final index = await _diskIndex();
-      final song = _songOf(fileName)!;
+      final slot = _slotOf(fileName)!;
       final stale = [
-        for (final name in index[song] ?? const <String>{})
+        for (final name in index[slot] ?? const <String>{})
           if (name != fileName) name,
       ];
-      index[song] = {fileName};
+      index[slot] = {fileName};
       for (final name in stale) {
         try {
           await _appData.delete("$folder/$name");
         } on ToxenException {
           // Still there: the song's next write tries again
-          (index[song] ??= {}).add(name);
+          (index[slot] ??= {}).add(name);
           rethrow;
         }
       }
@@ -323,11 +455,11 @@ final class ThumbnailCache {
     }
   }
 
-  /// The kept files of each song, by the uid part of their names ([_songOf]).
-  /// The folder is listed once, at the first write, instead of at every
-  /// write: on web each entry of a listing is an async step, and a first
-  /// scroll through thousands of cloud songs writes thousands of files. A
-  /// failed listing is tried again at the next write.
+  /// The kept files of each song and size, by [_slotOf]. The folder is
+  /// listed once, at the first write, instead of at every write: on web each
+  /// entry of a listing is an async step, and a first scroll through
+  /// thousands of cloud songs writes thousands of files. A failed listing is
+  /// tried again at the next write.
   Future<Map<String, Set<String>>> _diskIndex() async {
     final pending = _index ??= _listIndex();
     try {
@@ -342,18 +474,26 @@ final class ThumbnailCache {
     final index = <String, Set<String>>{};
     for (final entry in await _appData.list(folder)) {
       if (entry.isDirectory) continue;
-      final song = _songOf(entry.name);
-      if (song != null) (index[song] ??= {}).add(entry.name);
+      final slot = _slotOf(entry.name);
+      if (slot != null) (index[slot] ??= {}).add(entry.name);
     }
     return index;
   }
 
-  /// The uid part of a `<uid>-<key>.png` name, or `null` for anything else.
-  /// A key has no `-`, so `abc-def-1111.png` belongs to `abc-def`, not `abc`.
-  static String? _songOf(String name) {
-    if (!name.endsWith(".png")) return null;
-    final dash = name.lastIndexOf("-");
-    return dash > 0 ? name.substring(0, dash) : null;
+  /// `<uid><suffix>` for a `<uid>-<key><suffix>` name: one slot per song and
+  /// size, holding its single current file. `null` for anything else. A key
+  /// has no `-` or `.`, so `abc-def-1111.png` belongs to `abc-def`, not
+  /// `abc`.
+  static String? _slotOf(String name) {
+    for (final size in PreviewSize.values) {
+      final suffix = _suffix(size);
+      if (!name.endsWith(suffix)) continue;
+      final stem = name.substring(0, name.length - suffix.length);
+      final dash = stem.lastIndexOf("-");
+      if (dash <= 0 || stem.contains(".")) return null;
+      return "${stem.substring(0, dash)}$suffix";
+    }
+    return null;
   }
 
   static int _fnv1a(String text) {
@@ -387,6 +527,7 @@ class ThumbnailImage extends ImageProvider<ThumbnailImage> {
     this.relPath,
     this.previewKey,
     this.generation,
+    this.size,
   );
 
   final ThumbnailCache _cache;
@@ -407,6 +548,9 @@ class ThumbnailImage extends ImageProvider<ThumbnailImage> {
 
   /// Bumped by [ThumbnailCache.invalidate].
   final int generation;
+
+  /// The row thumbnail or the square cover.
+  final PreviewSize size;
 
   @override
   Future<ThumbnailImage> obtainKey(ImageConfiguration configuration) =>
@@ -430,7 +574,8 @@ class ThumbnailImage extends ImageProvider<ThumbnailImage> {
       other.song.uid == song.uid &&
       other.relPath == relPath &&
       other.previewKey == previewKey &&
-      other.generation == generation;
+      other.generation == generation &&
+      other.size == size;
 
   @override
   int get hashCode => Object.hash(
@@ -439,6 +584,7 @@ class ThumbnailImage extends ImageProvider<ThumbnailImage> {
     relPath,
     previewKey,
     generation,
+    size,
   );
 }
 
@@ -505,7 +651,9 @@ final class _ThumbnailCompleter extends ImageStreamCompleter {
       image.dispose();
       return;
     }
-    setImage(ImageInfo(image: image, debugLabel: "thumbnail ${_key.song.uid}"));
+    setImage(
+      ImageInfo(image: image, debugLabel: "${_key.size.name} ${_key.song.uid}"),
+    );
   }
 
   void _failed(Object error, StackTrace stack) {

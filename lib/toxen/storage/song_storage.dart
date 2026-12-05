@@ -149,7 +149,13 @@ abstract interface class SongStorage {
 /// size or format of preview starts as a value here.
 enum PreviewSize {
   /// A song row's background thumbnail, covering 160x90.
-  rowThumbnail(160, 90);
+  rowThumbnail(160, 90),
+
+  /// A song's square cover (the song grid, the players), the background
+  /// centre-cropped to 384x384: a grid tile of about 170 logical pixels is
+  /// 340 to 510 device pixels on 2x to 3x screens, so 384 is sharp on most
+  /// of them at 576 KB decoded, where 512 would cost 1 MB a tile.
+  cover(384, 384);
 
   const PreviewSize(this.width, this.height);
 

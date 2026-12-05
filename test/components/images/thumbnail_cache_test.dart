@@ -7,7 +7,9 @@ import "package:flutter_test/flutter_test.dart";
 import "package:toxen/components/images/thumbnail_cache.dart";
 import "package:toxen/toxen/platform/folder_access.dart";
 import "package:toxen/toxen/platform/memory_folder_access.dart";
+import "package:toxen/toxen/settings.dart";
 import "package:toxen/toxen/song.dart";
+import "package:toxen/toxen/storage/song_storage.dart";
 import "package:toxen/toxen/toxen_exception.dart";
 
 import "../../fakes/fake_preview_storage.dart";
@@ -399,6 +401,197 @@ void main() {
       );
       expect(cache.failureCount, 1);
     });
+
+    group("covers", () {
+      ImageProvider cover(Song row, [FakePreviewStorage? from]) => newCache()
+          .thumbnail(row, storage: from ?? storage, size: PreviewSize.cover)!;
+
+      String coverFile(String uid, String key) =>
+          "${ThumbnailCache.folder}/$uid-$key.cover.jpg";
+
+      test("is the background's centre square at 384x384", () async {
+        storage.files["song0001/bg.png"] = await _framed(1920, 1080);
+        final info = await resolve(cover(song("song0001")));
+        expect((info.image.width, info.image.height), (384, 384));
+        final pixels = await _rgba(info.image);
+        info.dispose();
+        Color at(int x, int y) {
+          final offset = (y * 384 + x) * 4;
+          return Color.fromARGB(
+            255,
+            pixels[offset],
+            pixels[offset + 1],
+            pixels[offset + 2],
+          );
+        }
+
+        // Blue on the left half of the square, yellow on the right, and
+        // none of the red bars outside it
+        for (final y in [3, 192, 380]) {
+          for (final x in [3, 100, 186]) {
+            expect(at(x, y), _near(const Color(0xFF2244CC)), reason: "$x,$y");
+          }
+          for (final x in [198, 300, 380]) {
+            expect(at(x, y), _near(const Color(0xFFEECC22)), reason: "$x,$y");
+          }
+        }
+      });
+
+      test(
+        "crops portrait backgrounds and never scales a small one up",
+        () async {
+          storage.files["song0001/bg.png"] = await _png(1080, 1920);
+          storage.files["song0002/bg.png"] = await _png(200, 120);
+          final tall = await resolve(cover(song("song0001")));
+          final small = await resolve(cover(song("song0002")));
+          expect((tall.image.width, tall.image.height), (384, 384));
+          expect((small.image.width, small.image.height), (120, 120));
+          tall.dispose();
+          small.dispose();
+        },
+      );
+
+      test("a cloud cover is kept as a small JPEG and a new cache shows it "
+          "offline", () async {
+        final cache = newCache();
+        final row = song("song0001");
+        (await resolve(
+          cache.thumbnail(row, storage: storage, size: PreviewSize.cover)!,
+        )).dispose();
+        await cache.flush();
+        final kept = appData.files[coverFile("song0001", "a" * 64)]!;
+        expect(kept.sublist(0, 3), [0xFF, 0xD8, 0xFF], reason: "a JPEG");
+        expect(kept.length, lessThan(40 * 1024));
+        expect(storage.reads, hasLength(1));
+
+        // The next start, without a network
+        PaintingBinding.instance.imageCache
+          ..clear()
+          ..clearLiveImages();
+        storage.offline = true;
+        final info = await resolve(cover(row));
+        expect((info.image.width, info.image.height), (384, 384));
+        info.dispose();
+        expect(storage.reads, hasLength(1), reason: "nothing downloaded again");
+      });
+
+      test("covers and row thumbnails are separate images, each keeping only "
+          "its newest file", () async {
+        const folderPath = ThumbnailCache.folder;
+        final old = Uint8List.fromList([1]);
+        appData.files.addAll({
+          "$folderPath/song0002-1111.cover.jpg": old,
+          "$folderPath/song0002-2222.png": old,
+          "$folderPath/song0003-3333.cover.jpg": old,
+        });
+        final cache = newCache();
+        final row = song("song0001");
+        final thumbnail = cache.thumbnail(row, storage: storage)!;
+        final square = cache.thumbnail(
+          row,
+          storage: storage,
+          size: PreviewSize.cover,
+        )!;
+        expect(square, isNot(thumbnail));
+        expect(
+          square,
+          cache.thumbnail(row, storage: storage, size: PreviewSize.cover),
+        );
+        (await resolve(thumbnail)).dispose();
+        (await resolve(square)).dispose();
+        (await resolve(
+          cache.thumbnail(
+            song("song0002"),
+            storage: storage,
+            size: PreviewSize.cover,
+          )!,
+        )).dispose();
+        await cache.flush();
+        expect(thumbnailFiles().toSet(), {
+          "$folderPath/song0001-${"a" * 64}.png",
+          coverFile("song0001", "a" * 64),
+          coverFile("song0002", "a" * 64),
+          // A row thumbnail isn't a stale cover
+          "$folderPath/song0002-2222.png",
+          "$folderPath/song0003-3333.cover.jpg",
+        });
+
+        // A sync changes the background: the new cover replaces the old one
+        // and leaves the row thumbnail to its own next write
+        storage.keys["song0001/bg.png"] = "b" * 64;
+        (await resolve(
+          cache.thumbnail(row, storage: storage, size: PreviewSize.cover)!,
+        )).dispose();
+        await cache.flush();
+        expect(
+          thumbnailFiles(),
+          containsAll([
+            "$folderPath/song0001-${"a" * 64}.png",
+            coverFile("song0001", "b" * 64),
+          ]),
+        );
+        expect(
+          thumbnailFiles(),
+          isNot(contains(coverFile("song0001", "a" * 64))),
+        );
+        (await resolve(cache.thumbnail(row, storage: storage)!)).dispose();
+        await cache.flush();
+        expect(
+          thumbnailFiles().where((path) => path.contains("song0001-")).toSet(),
+          {
+            "$folderPath/song0001-${"b" * 64}.png",
+            coverFile("song0001", "b" * 64),
+          },
+        );
+      });
+
+      test("a local cover is kept only with the setting on", () async {
+        storage.keys.clear();
+        addTearDown(
+          () => Settings.set(SettingKeys.enableThumbnailCache, false),
+        );
+        final cache = newCache();
+        (await resolve(
+          cache.thumbnail(
+            song("song0001"),
+            storage: storage,
+            size: PreviewSize.cover,
+          )!,
+        )).dispose();
+        await cache.flush();
+        expect(thumbnailFiles(), isEmpty);
+
+        Settings.set(SettingKeys.enableThumbnailCache, true);
+        (await resolve(
+          cache.thumbnail(
+            song("song0002"),
+            storage: storage,
+            size: PreviewSize.cover,
+          )!,
+        )).dispose();
+        await cache.flush();
+        expect(thumbnailFiles(), hasLength(1));
+        expect(thumbnailFiles().single, endsWith(".cover.jpg"));
+        expect(thumbnailFiles().single, contains("/song0002-"));
+      });
+
+      test(
+        "a cover that scrolled away before its download is dropped",
+        () async {
+          storage.gate = Completer();
+          final stream = cover(song("song0001"))
+              .resolve(ImageConfiguration.empty);
+          final tile = ImageStreamListener((info, _) => info.dispose());
+          stream.addListener(tile);
+          await pumpEventQueue();
+          stream.removeListener(tile);
+          storage.gate!.complete();
+          await pumpEventQueue();
+          expect(storage.bytesRead, 0);
+          expect(thumbnailFiles(), isEmpty);
+        },
+      );
+    });
   });
 }
 
@@ -472,3 +665,42 @@ Future<Uint8List> _png(int width, int height) async {
   image.dispose();
   return data!.buffer.asUint8List();
 }
+
+/// A [width]x[height] PNG: red bars left and right of the centre square,
+/// whose left half is blue and right half yellow.
+Future<Uint8List> _framed(int width, int height) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder);
+  final side = height.toDouble();
+  final left = (width - side) / 2;
+  canvas
+    ..drawRect(
+      ui.Rect.fromLTWH(0, 0, width.toDouble(), side),
+      ui.Paint()..color = const ui.Color(0xFFDD1111),
+    )
+    ..drawRect(
+      ui.Rect.fromLTWH(left, 0, side / 2, side),
+      ui.Paint()..color = const ui.Color(0xFF2244CC),
+    )
+    ..drawRect(
+      ui.Rect.fromLTWH(left + side / 2, 0, side / 2, side),
+      ui.Paint()..color = const ui.Color(0xFFEECC22),
+    );
+  final image = await recorder.endRecording().toImage(width, height);
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  return data!.buffer.asUint8List();
+}
+
+/// The RGBA pixels of [image].
+Future<Uint8List> _rgba(ui.Image image) async =>
+    (await image.toByteData())!.buffer.asUint8List();
+
+/// Matches a colour whose channels are within 10% of [expected]'s.
+Matcher _near(ui.Color expected) => predicate<ui.Color>(
+  (color) =>
+      (color.r - expected.r).abs() < 0.1 &&
+      (color.g - expected.g).abs() < 0.1 &&
+      (color.b - expected.b).abs() < 0.1,
+  "within 10% of $expected",
+);
