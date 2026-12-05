@@ -1,0 +1,61 @@
+import "package:flutter/foundation.dart";
+import "package:flutter/services.dart";
+import "package:flutter_test/flutter_test.dart";
+import "package:toxen/toxen/platform/apple_links.dart";
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+  Future<void> deliver(MethodChannel channel, Object? arguments) async {
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(MethodCall("open", arguments)),
+          (_) {},
+        );
+  }
+
+  test("does nothing off Apple platforms", () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    final links = AppleLinks();
+    await links.start();
+    expect(AppleLinks.isSupported, isFalse);
+    expect(await links.shareFiles(["/a.txz"]), isFalse);
+    links.dispose();
+  });
+
+  test("splits what the native side opens into links and files", () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    const channel = MethodChannel("test/apple_links");
+    final calls = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call.method);
+          return null;
+        });
+    final links = AppleLinks(channel: channel);
+    final seenLinks = <Uri>[];
+    final seenFiles = <List<String>>[];
+    links.links.listen(seenLinks.add);
+    links.openedFiles.listen(seenFiles.add);
+
+    await links.start();
+    await links.start();
+    expect(calls, ["ready"]);
+
+    await deliver(channel, {
+      "links": ["toxen://open?song=1", ""],
+      "files": ["/tmp/a.mp3", "/tmp/b.txz"],
+    });
+    await deliver(channel, "not a map");
+    await Future<void>.delayed(Duration.zero);
+
+    expect(seenLinks, [Uri.parse("toxen://open?song=1")]);
+    expect(seenFiles, [
+      ["/tmp/a.mp3", "/tmp/b.txz"],
+    ]);
+    links.dispose();
+  });
+}

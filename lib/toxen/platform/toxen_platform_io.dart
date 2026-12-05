@@ -8,6 +8,7 @@ import "package:desktop_drop/desktop_drop.dart";
 // ignore: implementation_imports
 import "package:desktop_drop/src/events.dart";
 import "package:file_picker/file_picker.dart";
+import "package:flutter/foundation.dart" show debugPrint;
 import "package:path/path.dart" as p;
 import "package:path_provider/path_provider.dart";
 import "package:url_launcher/url_launcher.dart";
@@ -16,6 +17,7 @@ import "../storage/local_song_storage.dart";
 import "../storage/song_storage.dart";
 import "../toxen_exception.dart";
 import "app_instance.dart";
+import "apple_links.dart";
 import "audio_service_media_session.dart";
 import "decoding_media_tools.dart";
 import "desktop_tray.dart";
@@ -73,6 +75,7 @@ final class ToxenPlatformIo implements ToxenPlatform {
   Future<void> init() async {
     final support = await getApplicationSupportDirectory();
     _appData = IoFolderAccess(support.path);
+    if (AppleLinks.isSupported) _attachAppleOpens();
     if (isDesktop) {
       _attachDrops();
       final temp = await getTemporaryDirectory();
@@ -308,6 +311,24 @@ final class ToxenPlatformIo implements ToxenPlatform {
     unawaited(
       expandDroppedPaths(paths).then((files) {
         if (files.isNotEmpty && !_drops.isClosed) _drops.add(files);
+      }),
+    );
+  }
+
+  /// Routes files that macOS and iOS opened with Toxen (Finder "Open With",
+  /// Files, another app's share sheet) into [fileDrops], so they take the
+  /// same import path as a drop.
+  void _attachAppleOpens() {
+    AppleLinks.instance.openedFiles.listen((paths) {
+      unawaited(
+        expandDroppedPaths(paths).then((files) {
+          if (files.isNotEmpty && !_drops.isClosed) _drops.add(files);
+        }),
+      );
+    });
+    unawaited(
+      AppleLinks.instance.start().catchError((Object error) {
+        debugPrint("Apple links unavailable: $error");
       }),
     );
   }

@@ -480,7 +480,7 @@ Phase 7 audit: [phase7-parity.md](phase7-parity.md) counts the Phase 7 rows by s
 | DSK-05 | Windows installer hooks | Windows installer (Inno Setup) | — | — | ✓ | — | — | — | 8 | Unsigned Inno Setup per-user installer (decided); MSIX later if signing is bought |
 | DSK-06 | Local file protocol | — (dropped) | — | — | — | — | — | — | — | Electron `file` protocol; soloud and `Image.file` read paths directly |
 | DSK-07 | Ignore TLS errors globally | — (dropped) | — | — | — | — | — | — | — | S-01 (approved): normal TLS verification; Hue bridge certificate handled in `toxen_hue` |
-| DSK-08 | App menu with accelerators | `Shortcuts`/`Actions` + macOS menu bar | ✓ | — | ✓ | ✓ | — | — | 4 | Hidden menu has no Flutter equivalent |
+| DSK-08 | App menu with accelerators | `Shortcuts`/`Actions` + macOS menu bar | ✓ | — | ✓ | ✓ | — | — | 4 | Hidden menu has no Flutter equivalent; Phase 8 macOS/iOS code written, CI build only, needs a Mac/iPhone to run: macOS: `components/shortcuts/MacosMenuBar` (`PlatformMenuBar`: Toxen, File, Playback, View, Window, Help) built from the shortcut registry; no menu on Linux or Windows; bare keys and Cmd+M not shown as accelerators |
 | DSK-09 | Fullscreen | `WindowController.toggleFullscreen` | ✓ | — | ✓ | ✓ | — | — | 4 |  |
 | DSK-10 | Mini-player | `WindowController.toggleMiniplayer` | ✓ | — | ✓ | ✓ | — | — | 4 |  |
 | DSK-11 | Restore window size | `WindowController.restoreSize` | ✓ | — | ✓ | ✓ | — | — | 4 | SET-11 |
@@ -667,7 +667,7 @@ Phase 7 audit: [phase7-parity.md](phase7-parity.md) counts the Phase 7 rows by s
 | PWA-01 | Installable PWA | Flutter web PWA manifest + icons | — | — | — | — | — | ✓ | 6 | Absolute start_url/scope for WebAPK |
 | PWA-02 | Offline app shell | Flutter service worker | — | — | — | — | — | ✓ | 6 | User media never precached |
 | PWA-03 | Device file server | — (dropped) | — | — | — | — | — | — | — | Replaced: `OpfsSongStorage` reads bytes, no `/__device/` server |
-| PWA-04 | Share to Toxen | `receive_sharing_intent` (native) + web `share_target` | — | ✓ | — | — | ✓ | ~ | 6 | Web: Android Chrome only; iOS share sheet in Phase 8 |
+| PWA-04 | Share to Toxen | `receive_sharing_intent` (native) + web `share_target` | — | ✓ | — | — | ✓ | ~ | 6 | Web: Android Chrome only; iOS share sheet in Phase 8; Phase 8 macOS/iOS code written, CI build only, needs a Mac/iPhone to run: iOS: document types (audio, video, `.txz`) plus `UIFileSharingEnabled`/`LSSupportsOpeningDocumentsInPlace`; opened files copied to a temp folder in Swift and imported through `fileDrops`; Share from Toxen: `AppleLinks.shareFiles` (UIActivityViewController), not yet wired to a button |
 | PWA-05 | Web persistence | `toxen/Settings` web store (`localStorage` `toxen4.`) | — | — | — | — | — | ✓ | 6 |  |
 | PWA-06 | Web-only build flag | — (dropped) | — | — | — | — | — | — | — | Build flag for SCSS; Flutter has `kIsWeb` |
 | PWA-07 | Mobile UI | `components/mobile/MobileShell` | — | ✓ | — | — | ✓ | ✓ | 4 | See MOB-01..06 (§4.1) |
