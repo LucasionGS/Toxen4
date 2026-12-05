@@ -38,8 +38,10 @@ fn read_wav(path: &Path) -> ParsedWav {
     assert_eq!(&bytes[36..40], b"data");
     assert_eq!(u32_at(40) as usize, bytes.len() - 44, "data size");
     let samples = bytes[44..]
-        .chunks_exact(2)
-        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| i16::from_le_bytes(*pair))
         .collect();
     ParsedWav {
         channels: u16_at(22),

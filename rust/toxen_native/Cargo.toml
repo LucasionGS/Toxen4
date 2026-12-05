@@ -13,6 +13,9 @@ flutter_rust_bridge = "=2.13.0"
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 toxen_decode = { path = "../crates/toxen_decode" }
 toxen_discord = { path = "../crates/toxen_discord" }
+
+# webrtc-util pulls in nix 0.26, which doesn't compile for iOS (no Hue there)
+[target.'cfg(not(any(target_family = "wasm", target_os = "ios")))'.dependencies]
 toxen_hue = { path = "../crates/toxen_hue" }
 
 [lints]

@@ -1,22 +1,23 @@
 //! Philips Hue Entertainment streaming for the desktop and Android apps.
 //!
 //! The functions exist on every target so the generated bridge compiles to
-//! WebAssembly too; where `toxen_hue` isn't built (the web), each one
-//! returns the same "not available" error.
+//! WebAssembly and iOS too; where `toxen_hue` isn't built (the web, and iOS,
+//! where its `nix` dependency doesn't compile), each one returns the same
+//! "not available" error.
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 static SESSION: std::sync::Mutex<Option<toxen_hue::Session>> = std::sync::Mutex::new(None);
 
 /// The shared session slot. A poisoned lock still holds a usable slot.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
 fn session() -> std::sync::MutexGuard<'static, Option<toxen_hue::Session>> {
     SESSION
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-#[cfg(target_family = "wasm")]
-const UNAVAILABLE: &str = "Philips Hue isn't available in the web app.";
+#[cfg(any(target_family = "wasm", target_os = "ios"))]
+const UNAVAILABLE: &str = "Philips Hue isn't available on this platform.";
 
 /// Opens the entertainment stream to the bridge at `bridge_ip` (UDP 2100),
 /// with `identity` as the PSK identity and the hex `client_key` as the key.
@@ -27,7 +28,7 @@ pub fn hue_connect(
     client_key: String,
     timeout_ms: u32,
 ) -> Result<(), String> {
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
     {
         let mut slot = session();
         if let Some(previous) = slot.take() {
@@ -46,7 +47,7 @@ pub fn hue_connect(
         *slot = Some(toxen_hue::Session::connect(config).map_err(|error| error.to_string())?);
         Ok(())
     }
-    #[cfg(target_family = "wasm")]
+    #[cfg(any(target_family = "wasm", target_os = "ios"))]
     {
         let _ = (bridge_ip, identity, client_key, timeout_ms);
         Err(UNAVAILABLE.to_string())
@@ -56,14 +57,14 @@ pub fn hue_connect(
 /// Sends one HueStream frame. Fails when no session is open or the bridge
 /// dropped it.
 pub fn hue_send(frame: Vec<u8>) -> Result<(), String> {
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
     {
         match session().as_ref() {
             Some(session) => session.send(&frame).map_err(|error| error.to_string()),
             None => Err(toxen_hue::Error::Closed.to_string()),
         }
     }
-    #[cfg(target_family = "wasm")]
+    #[cfg(any(target_family = "wasm", target_os = "ios"))]
     {
         let _ = frame;
         Err(UNAVAILABLE.to_string())
@@ -72,11 +73,11 @@ pub fn hue_send(frame: Vec<u8>) -> Result<(), String> {
 
 /// Whether a session is open and the bridge still holds it.
 pub fn hue_is_open() -> bool {
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
     {
         session().as_ref().is_some_and(toxen_hue::Session::is_open)
     }
-    #[cfg(target_family = "wasm")]
+    #[cfg(any(target_family = "wasm", target_os = "ios"))]
     {
         false
     }
@@ -85,7 +86,7 @@ pub fn hue_is_open() -> bool {
 /// Sends the close_notify and closes the session, waiting at most 800 ms.
 /// Does nothing when no session is open.
 pub fn hue_close() {
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
     {
         let previous = session().take();
         if let Some(previous) = previous {
