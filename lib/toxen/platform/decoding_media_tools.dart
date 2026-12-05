@@ -278,6 +278,10 @@ final class DecodingMediaTools implements MediaTools {
       _rest.installYtdlp(onProgress: onProgress);
 
   @override
+  Future<bool> checkYtdlpUpdate({void Function()? onUpdating}) =>
+      _rest.checkYtdlpUpdate(onUpdating: onUpdating);
+
+  @override
   Future<List<OnlineVideo>> fetchVideoInfo(String url) =>
       _rest.fetchVideoInfo(url);
 
