@@ -17,11 +17,13 @@ import "../shell/toxen_scope.dart";
 import "../sidepanel/sidepanel_section.dart";
 import "device_storage_section.dart";
 import "import_files.dart";
+import "media_downloader_modal.dart";
 import "toxen3_import_modal.dart";
 
 /// The Import section: add songs and song packages (`LIB-08`, `IMP-04`,
-/// `IMP-05`), the library folder (`LIB-02`) and the Toxen3 import (Toxen3
-/// `ImportPanel/*`, design §4.27). The media downloader joins in Phase 7.
+/// `IMP-05`), the library folder (`LIB-02`), the Toxen3 import (Toxen3
+/// `ImportPanel/*`, design §4.27), and on desktop the Media Downloader
+/// (`YTD-03`).
 ///
 /// Reads services with `ToxenScope.of(context)`.
 class ImportSection extends StatefulWidget {
@@ -143,6 +145,18 @@ class _ImportSectionState extends State<ImportSection> {
                     ),
                 ],
               ),
+              if (platform.isDesktop) ...[
+                const SizedBox(height: 12),
+                ToxenButton(
+                  icon: "download",
+                  label: "Media Downloader",
+                  variant: ToxenButtonVariant.filled,
+                  expand: true,
+                  onPressed: isReadOnly
+                      ? null
+                      : () => unawaited(showMediaDownloader(context)),
+                ),
+              ],
               if (!platform.isMobile) ...[
                 const SizedBox(height: 8),
                 Text(

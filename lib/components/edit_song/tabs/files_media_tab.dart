@@ -3,6 +3,7 @@ import "package:material_ui/material_ui.dart";
 import "../../../theme/kit/toxen_button.dart";
 import "../../../theme/kit/toxen_text_input.dart";
 import "../../../toxen/media_formats.dart";
+import "../../../toxen/settings.dart";
 import "../../shell/toxen_scope.dart";
 import "../../storyboard_editor/storyboard_editor_controller.dart";
 import "../background_file_selector.dart";
@@ -10,6 +11,7 @@ import "../background_file_source.dart";
 import "../edit_song_session.dart";
 import "../song_file_select.dart";
 import "../song_text_field.dart";
+import "../whisper_button.dart";
 
 /// Edit Song > Files & Media: media, background, subtitle and storyboard
 /// files, and the subtitle offset (Toxen3 `EditSong.tsx`; ED-04, ED-05,
@@ -17,8 +19,8 @@ import "../song_text_field.dart";
 ///
 /// While editing a playlist's settings only the background is shown: it is
 /// the only file a playlist can override. Provider songs are Phase 7, so
-/// their provider fields are read-only here. Whisper transcription is
-/// Phase 7 (`ED-06`).
+/// their provider fields are read-only here. Desktop with the advanced UI
+/// also shows Whisper transcription (`ED-06`).
 class EditSongFilesMediaTab extends StatelessWidget {
   /// Creates the tab for [session].
   const EditSongFilesMediaTab({super.key, required this.session});
@@ -110,6 +112,12 @@ class EditSongFilesMediaTab extends StatelessWidget {
             },
             onCommit: session.commit,
           ),
+          if (services.platform.isDesktop &&
+              Settings.get(SettingKeys.showAdvancedSettings))
+            WhisperButton(
+              key: ValueKey("whisper-${song.uid}"),
+              session: session,
+            ),
           SongFileSelect(
             key: ValueKey("storyboard-${song.uid}"),
             song: song,

@@ -245,6 +245,7 @@ class _SongPanelState extends State<SongPanel> {
       playlist: Playlists.active,
       advanced: Settings.get(SettingKeys.showAdvancedSettings),
       canOpenFileManager: _services.platform.canOpenFileManager,
+      canTrim: _services.platform.mediaTools.canTranscode,
     );
     final actions = SongActions(context: context, selection: _selection);
     _menuKey.currentState?.show(

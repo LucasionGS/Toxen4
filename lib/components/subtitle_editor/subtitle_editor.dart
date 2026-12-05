@@ -11,6 +11,9 @@ import "../../theme/toxen_layout_scope.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../toxen/interaction_mode.dart";
 import "../../toxen/music_player_controller.dart";
+import "../../toxen/platform/media_tools.dart";
+import "../../toxen/subtitles/whisper_subtitles.dart";
+import "../../toxen/toxen_exception.dart";
 import "../notifications/notify.dart";
 import "../shell/toxen_scope.dart";
 import "subtitle_cue_list.dart";
@@ -56,6 +59,9 @@ class _SubtitleEditorState extends State<SubtitleEditor> {
   double _playbackRate = 1;
   bool _isConfirming = false;
   bool _hasSetUp = false;
+
+  /// The running Whisper transcription's token, or null.
+  ToolCancelToken? _generating;
 
   @override
   void didChangeDependencies() {
@@ -104,6 +110,7 @@ class _SubtitleEditorState extends State<SubtitleEditor> {
 
   @override
   void dispose() {
+    _generating?.cancel();
     _player?.editorLock = null;
     _editor?.dispose();
     super.dispose();
@@ -127,6 +134,67 @@ class _SubtitleEditorState extends State<SubtitleEditor> {
       if (!proceed || !mounted) return;
     }
     await editor.save();
+  }
+
+  /// Transcribes the song with Whisper (`SUB-17`) and puts the result in
+  /// the editor, after asking when there are cues that it would replace.
+  Future<void> _generate() async {
+    final editor = _editor;
+    final tools = ToxenScope.of(context).platform.mediaTools;
+    if (editor == null || _isConfirming || _generating != null) return;
+    await tools.findWhisper();
+    if (!tools.canTranscribe) {
+      Notify.error(
+        "Whisper not found. Install it with `pip install openai-whisper` "
+        "and make sure it's on your PATH, then restart Toxen.",
+      );
+      return;
+    }
+    if (!mounted) return;
+    if (editor.cues.isNotEmpty) {
+      _isConfirming = true;
+      final proceed = await confirmToxen(
+        context,
+        title: "Generate subtitles",
+        message:
+            "Whisper's subtitles replace the cues in the editor. You can "
+            "undo this.",
+        confirmLabel: "Generate",
+      );
+      _isConfirming = false;
+      if (!proceed || !mounted) return;
+    }
+    final cancel = ToolCancelToken();
+    setState(() => _generating = cancel);
+    final toast = Notify.notify(
+      title: "Whisper",
+      message:
+          "Transcribing with Whisper... This may take a while depending on "
+          "the audio length.",
+      expiresIn: null,
+      disableClose: true,
+      progress: 0,
+    );
+    try {
+      final srt = await WhisperSubtitles.transcribe(
+        editor.song,
+        tools,
+        onProgress: (fraction) => toast.update(progress: fraction),
+        cancel: cancel,
+      );
+      editor.replaceWithSrt(srt);
+      Notify.log(
+        "Transcription completed. Check the cues, then save.",
+        expiresIn: const Duration(seconds: 4),
+      );
+    } on MediaToolsCancelled {
+      // The user stopped it.
+    } on ToxenException catch (error) {
+      Notify.error("Whisper transcription failed: ${error.message}");
+    } finally {
+      toast.close();
+      if (mounted) setState(() => _generating = null);
+    }
   }
 
   Future<void> _exit() async {
@@ -283,6 +351,11 @@ class _SubtitleEditorState extends State<SubtitleEditor> {
                           playbackRate: _playbackRate,
                           onPlaybackRateChanged: _setPlaybackRate,
                           onSave: _save,
+                          onGenerate:
+                              ToxenScope.of(context).platform.isDesktop &&
+                                  _generating == null
+                              ? _generate
+                              : null,
                           onExit: _exit,
                           onCopy: _copy,
                           onCut: _cut,

@@ -564,6 +564,23 @@ class SubtitleEditorController extends ChangeNotifier {
     host.showTrack(toTrack());
   }
 
+  /// Replaces every cue with the ones in [srt], generated subtitles from
+  /// Whisper (`SUB-17`). The file becomes an SRT file, named like the one
+  /// before, and the change can be undone. Throws a [ToxenException] when
+  /// [srt] can't be parsed.
+  void replaceWithSrt(String srt) {
+    final track = parseSubtitles(srt, SubtitleFormat.srt);
+    if (_format != SubtitleFormat.srt) {
+      final dot = _fileName.lastIndexOf(".");
+      final stem = dot > 0 ? _fileName.substring(0, dot) : _fileName;
+      _fileName = "$stem.srt";
+      _format = SubtitleFormat.srt;
+    }
+    _selected = const [];
+    loadWarnings = track.warnings;
+    _setDraft(SubtitleDraft.fromTrack(track), commit: true);
+  }
+
   void _schedulePreview() {
     _previewTimer?.cancel();
     _previewTimer = Timer(previewDelay, applyPreview);

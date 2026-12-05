@@ -72,7 +72,7 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | LIB-16 | Song context menu (single) | `components/song_panel/SongContextMenu` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Open in explorer desktop only; sync actions §2.9 |
 | LIB-17 | Song context menu (multi) | `components/song_panel/SongContextMenu` multi | ✓ | — | ✓ | ✓ | — | ✓ | 4 | Needs multi-select |
 | LIB-18 | Delete song | `components/song_panel/DeleteSongDialog` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Cloud and everywhere scopes need §2.9 |
-| LIB-19 | Trim song | `toxen/integrations/ProcessMediaTools.trim` + `TrimSongDialog` | ✓ | — | ✓ | ✓ | — | — | 7 | B-05: use the target song's duration |
+| LIB-19 | Trim song | `toxen/integrations/ProcessMediaTools.trim` + `TrimSongDialog` | ✓ | — | ✓ | ✓ | — | — | 7 | B-05: use the target song's duration Done in Phase 7 step 3 |
 | LIB-20 | Copy/paste song settings | `toxen/SongSettingsClipboard` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | System clipboard, marked JSON |
 | LIB-21 | Copy UID | `toxen/Song.copyUid` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Advanced UI flag |
 | LIB-22 | Music panel header | `components/song_panel/SongPanelHeader` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Sync button §2.9 |
@@ -91,7 +91,7 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | ED-03 | General tab | `components/edit_song/GeneralTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | ED-04 | Files & Media tab | `components/edit_song/FilesMediaTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Provider fields need Phase 7 |
 | ED-05 | Background picker | `components/edit_song/BackgroundFileSelector` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Cloud upload part §2.9 |
-| ED-06 | Whisper transcription | `toxen/integrations/ProcessMediaTools.whisper` | ✓ | — | ✓ | ✓ | — | — | 7 | Advanced UI flag; needs openai-whisper installed |
+| ED-06 | Whisper transcription | `toxen/integrations/ProcessMediaTools.whisper` | ✓ | — | ✓ | ✓ | — | — | 7 | Advanced UI flag; needs openai-whisper installed Done: `WhisperRunner`, `components/edit_song/whisper_button.dart` and the subtitle editor Generate button; needs `whisper` (openai-whisper) on the PATH, so not possible on mobile and web (no processes) |
 | ED-07 | Visualizer tab | `components/edit_song/VisualizerTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | ED-08 | Effects tab | `components/edit_song/EffectsTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | ED-09 | Floating Title tab | `components/edit_song/FloatingTitleTab` + `ScreenPositionSelector` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Swapped help texts in Toxen3 not copied |
@@ -314,7 +314,7 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | SUB-14 | Formats and lossy warning | `components/subtitle_editor/SubtitleEditorController.save` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Lossy-format warning kept |
 | SUB-15 | Live preview | `components/subtitle_editor/SubtitleEditorController.applyPreview` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 |  |
 | SUB-16 | Editor undo/redo and clipboard | `components/subtitle_editor/SubtitleEditorController` history + clipboard | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 |  |
-| SUB-17 | Whisper generation | `toxen/integrations/ProcessMediaTools.whisper` | ✓ | — | ✓ | ✓ | — | — | 7 | See ED-06 |
+| SUB-17 | Whisper generation | `toxen/integrations/ProcessMediaTools.whisper` | ✓ | — | ✓ | ✓ | — | — | 7 | See ED-06 Done: `WhisperRunner`, `components/edit_song/whisper_button.dart` and the subtitle editor Generate button; needs `whisper` (openai-whisper) on the PATH, so not possible on mobile and web (no processes) |
 
 ## Audio effects
 
@@ -545,16 +545,16 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| YTD-01 | yt-dlp install | `toxen/integrations/ProcessMediaTools.installYtdlp` | ✓ | — | ✓ | ✓ | — | — | 7 | Downloads to the data folder |
-| YTD-02 | "Media Downloader" terms gate | `components/import_panel/MediaDownloaderTerms` | ✓ | — | ✓ | ✓ | — | — | 7 |  |
-| YTD-03 | Import from URL | `components/import_panel/ImportOnlineMedia` + `VideoCard` | ✓ | — | ✓ | ✓ | — | — | 7 |  |
-| YTD-04 | Audio download | `toxen/integrations/ProcessMediaTools.importAudio` | ✓ | — | ✓ | ✓ | — | — | 7 |  |
-| YTD-05 | Subtitle download | `toxen/integrations/ProcessMediaTools.downloadSubtitles` | ✓ | — | ✓ | ✓ | — | — | 7 |  |
-| YTD-06 | YouTube playlist import | `components/import_panel/PlaylistImportView` | ✓ | — | ✓ | ✓ | — | — | 7 |  |
-| YTD-07 | ffmpeg binary | `toxen/integrations/ProcessMediaTools.ffmpegPath` (system or installed) | ✓ | — | ✓ | ✓ | — | — | 3 | Needed by PB-15 in Phase 3; no `ffmpeg-static` bundle |
-| YTD-08 | Live transcoding | `toxen/integrations/ProcessMediaTools.transcode` | ✓ | — | ✓ | ✓ | — | — | 3 | Streams to a temp file, not memory |
-| YTD-09 | Trim | `toxen/integrations/ProcessMediaTools.trim` | ✓ | — | ✓ | ✓ | — | — | 7 | LIB-19, B-05 |
-| YTD-10 | Convert | `toxen/integrations/ProcessMediaTools.convert` | ✓ | — | ✓ | ✓ | — | — | 7 |  |
+| YTD-01 | yt-dlp install | `toxen/integrations/ProcessMediaTools.installYtdlp` | ✓ | — | ✓ | ✓ | — | — | 7 | Downloads to the data folder Done: `YtdlpRunner.install` downloads the release binary into the tools folder, or use `pacman`/`apt` (hints in the error) |
+| YTD-02 | "Media Downloader" terms gate | `components/import_panel/MediaDownloaderTerms` | ✓ | — | ✓ | ✓ | — | — | 7 |  Done: `media_downloader_modal.dart` (`acceptedResponsibility`) |
+| YTD-03 | Import from URL | `components/import_panel/ImportOnlineMedia` + `VideoCard` | ✓ | — | ✓ | ✓ | — | — | 7 |  Done: `media_downloader_modal.dart`, progress and cancel per card |
+| YTD-04 | Audio download | `toxen/integrations/ProcessMediaTools.importAudio` | ✓ | — | ✓ | ✓ | — | — | 7 |  Done: `YtdlpRunner.downloadAudio` + `OnlineMediaImporter`; file names keep Unicode letters (Toxen3 turned them into `_`) |
+| YTD-05 | Subtitle download | `toxen/integrations/ProcessMediaTools.downloadSubtitles` | ✓ | — | ✓ | ✓ | — | — | 7 |  Done: `YtdlpRunner` (SRT or VTT only; Toxen3 also took TTML and ASS, which Toxen cannot read) |
+| YTD-06 | YouTube playlist import | `components/import_panel/PlaylistImportView` | ✓ | — | ✓ | ✓ | — | — | 7 |  Done: playlist view in `media_downloader_modal.dart` |
+| YTD-07 | ffmpeg binary | `toxen/integrations/ProcessMediaTools.ffmpegPath` (system or installed) | ✓ | — | ✓ | ✓ | — | — | 3 | Needed by PB-15 in Phase 3; no `ffmpeg-static` bundle Done (Phase 3) |
+| YTD-08 | Live transcoding | `toxen/integrations/ProcessMediaTools.transcode` | ✓ | — | ✓ | ✓ | — | — | 3 | Streams to a temp file, not memory Done (Phase 3) |
+| YTD-09 | Trim | `toxen/integrations/ProcessMediaTools.trim` | ✓ | — | ✓ | ✓ | — | — | 7 | LIB-19, B-05 Done: `MediaTools.trim`, `song_media_tools.dart` |
+| YTD-10 | Convert | `toxen/integrations/ProcessMediaTools.convert` | ✓ | — | ✓ | ✓ | — | — | 7 |  Done: `MediaTools.convert`; song menu "Convert to MP3", storyboard "Convert to .OGG" |
 
 ## Providers
 
@@ -688,7 +688,7 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | IMP-10 | Theme export | `toxen/theme` export | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Zip if the theme has images; web downloads json |
 | IMP-11 | Copy/paste song settings | `toxen/SongSettingsClipboard` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | LIB-20 |
 | IMP-12 | Copy UID | `toxen/Song.copyUid` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | LIB-21 |
-| IMP-13 | Import from URL / playlist | `components/import_panel/ImportOnlineMedia` | ✓ | — | ✓ | ✓ | — | — | 7 | See YTD-03..06 |
+| IMP-13 | Import from URL / playlist | `components/import_panel/ImportOnlineMedia` | ✓ | — | ✓ | ✓ | — | — | 7 | See YTD-03..06 Done in Phase 7 step 3 |
 | IMP-14 | Toxen2 migration | — (dropped) | — | — | — | — | — | — | — | Dead in Toxen3 (panel unregistered) |
 | IMP-15 | Playlist import/export, settings backup | — (not in Toxen3) | — | — | — | — | — | — | — | No playlist files in Toxen3; out of scope |
 

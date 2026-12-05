@@ -16,6 +16,7 @@ import "../notifications/notify.dart";
 import "../playlist_panel/playlist_manager_dialog.dart";
 import "../shell/toxen_scope.dart";
 import "delete_song_dialog.dart";
+import "song_media_tools.dart";
 import "song_selection.dart";
 
 /// What a row of the song menu does (`LIB-16`, `LIB-17`).
@@ -58,6 +59,12 @@ enum SongMenuAction {
 
   /// Shows the song's folder in the file manager.
   openInFileManager,
+
+  /// Opens the trim dialog (`LIB-19`).
+  trim,
+
+  /// Converts the song's media to MP3 (`YTD-10`).
+  convertToMp3,
 }
 
 /// One row of the song menu, or a divider when [action] is `null`.
@@ -91,13 +98,15 @@ final class SongMenuSpec {
 /// multi variant (`LIB-17`). [inQueue] tells the single variant which of "Add
 /// to queue" and "Remove from queue" to show; [playlist] is the active
 /// playlist, which adds the playlist-settings rows; [advanced] adds Copy UID
-/// and the file manager row (when [canOpenFileManager]).
+/// and the file manager row (when [canOpenFileManager]). With [canTrim]
+/// (ffmpeg found) the single menu offers Trim and Convert to MP3.
 List<SongMenuSpec> songMenuSpecs({
   required int songCount,
   required bool inQueue,
   required Playlist? playlist,
   required bool advanced,
   required bool canOpenFileManager,
+  bool canTrim = false,
 }) {
   const divider = SongMenuSpec.divider();
   if (songCount > 1) {
@@ -176,6 +185,15 @@ List<SongMenuSpec> songMenuSpecs({
       SongMenuAction.toggleQueue,
       icon: inQueue ? "minus" : "plus",
     ),
+    if (canTrim) ...[
+      divider,
+      const SongMenuSpec("Trim…", SongMenuAction.trim, icon: "cut"),
+      const SongMenuSpec(
+        "Convert to MP3",
+        SongMenuAction.convertToMp3,
+        icon: "refresh",
+      ),
+    ],
     divider,
     const SongMenuSpec(
       "Delete…",
@@ -263,6 +281,10 @@ class SongActions {
         await _copy(songs.first.uid, "UID copied.");
       case SongMenuAction.openInFileManager:
         await _openFolder(songs.first);
+      case SongMenuAction.trim:
+        await showTrimSongDialog(context, songs.first);
+      case SongMenuAction.convertToMp3:
+        await convertSongToMp3(context, songs.first);
     }
   }
 

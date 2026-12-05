@@ -8,15 +8,12 @@ import "package:path/path.dart" as p;
 import "../media_formats.dart";
 import "../toxen_exception.dart";
 import "media_tools.dart";
+import "tool_process.dart";
+import "whisper_runner.dart";
+import "ytdlp_runner.dart";
 
-/// Starts a process, as [Process.start] does.
-typedef ProcessStarter = Future<Process> Function(
-  String executable,
-  List<String> arguments,
-);
-
-/// [MediaTools] that runs ffmpeg as a process. Desktop only: created by
-/// `toxen_platform_io.dart`.
+/// [MediaTools] that runs ffmpeg, yt-dlp and Whisper as processes. Desktop
+/// only: created by `toxen_platform_io.dart`.
 ///
 /// Converted files go into [tempFolder] and are named after the source path
 /// and its modification time, so playing the same file again reuses the
@@ -26,12 +23,32 @@ typedef ProcessStarter = Future<Process> Function(
 /// deletes the files a crashed run left behind.
 final class ProcessMediaTools implements MediaTools {
   /// Creates tools that keep converted files in [tempFolder] and look for
-  /// ffmpeg in [toolsFolder] after the `PATH`. [startProcess] runs ffmpeg.
+  /// ffmpeg, yt-dlp and whisper in [toolsFolder] after the `PATH`.
+  /// [startProcess] runs them, [lookUp] searches the `PATH` and [download]
+  /// fetches yt-dlp; tests replace all three.
   ProcessMediaTools({
     required this.tempFolder,
     required this.toolsFolder,
     this.startProcess = Process.start,
-  });
+    this.lookUp = lookUpOnPath,
+    FileDownloader download = downloadFile,
+  }) {
+    _ytdlp = YtdlpRunner(
+      tempFolder: p.join(tempFolder, "downloads"),
+      toolsFolder: toolsFolder,
+      startProcess: startProcess,
+      lookUp: lookUp,
+      ffmpegPath: () => _ffmpeg,
+      download: download,
+    );
+    _whisper = WhisperRunner(
+      tempFolder: p.join(tempFolder, "whisper"),
+      toolsFolder: toolsFolder,
+      startProcess: startProcess,
+      lookUp: lookUp,
+      probeDuration: probeDuration,
+    );
+  }
 
   /// Absolute path of the folder for converted files.
   final String tempFolder;
@@ -43,6 +60,11 @@ final class ProcessMediaTools implements MediaTools {
   /// Runs ffmpeg; [Process.start] unless a test replaces it.
   final ProcessStarter startProcess;
 
+  /// Searches the `PATH`; [lookUpOnPath] unless a test replaces it.
+  final PathLookup lookUp;
+
+  late final YtdlpRunner _ytdlp;
+  late final WhisperRunner _whisper;
   String? _ffmpeg;
   bool _isSwept = false;
 
@@ -101,7 +123,7 @@ final class ProcessMediaTools implements MediaTools {
   /// deletes converted files left in [tempFolder] by a run that crashed.
   @override
   Future<String?> findFfmpeg() async {
-    _ffmpeg = await _findOnPath() ?? await _findInToolsFolder();
+    _ffmpeg = await findTool("ffmpeg", toolsFolder, lookUp);
     if (!_isSwept) {
       _isSwept = true;
       await _sweep();
@@ -126,29 +148,6 @@ final class ProcessMediaTools implements MediaTools {
     } on FileSystemException {
       // An unreadable temp folder only costs disk space.
     }
-  }
-
-  Future<String?> _findOnPath() async {
-    try {
-      final result = await Process.run(_isWindows ? "where" : "which", [
-        "ffmpeg",
-      ]);
-      if (result.exitCode != 0) return null;
-      final lines = const LineSplitter()
-          .convert(result.stdout as String)
-          .map((line) => line.trim())
-          .where((line) => line.isNotEmpty);
-      if (lines.isEmpty) return null;
-      final path = lines.first;
-      return await File(path).exists() ? path : null;
-    } on ProcessException {
-      return null;
-    }
-  }
-
-  Future<String?> _findInToolsFolder() async {
-    final path = p.join(toolsFolder, _binaryName);
-    return await File(path).exists() ? path : null;
   }
 
   @override
@@ -307,6 +306,11 @@ final class ProcessMediaTools implements MediaTools {
   /// Runs ffmpeg from [inputPath] to [outputPath] with [outputArgs], through
   /// a temp file renamed into place when done. With [audioCodecs], fails
   /// unless the input's first audio stream is one of them.
+  ///
+  /// [inputArgs] go before `-i`. Video is dropped unless [keepVideo].
+  /// [tempPath] names the temp file; it must keep the extension of
+  /// [outputPath] when [outputArgs] don't name the format. Progress is
+  /// measured against [expectedLength], else the input's length.
   Future<String> _runFfmpeg(
     String ffmpeg,
     String inputPath,
@@ -314,34 +318,32 @@ final class ProcessMediaTools implements MediaTools {
     List<String> outputArgs,
     void Function(double fraction) onProgress, {
     Set<String>? audioCodecs,
+    List<String> inputArgs = const [],
+    bool keepVideo = false,
+    String? tempPath,
+    Duration? expectedLength,
+    ToolCancelToken? cancel,
   }) async {
-    final tempPath = "$outputPath.tmp-${_randomSuffix()}";
-    final Process process;
-    try {
-      process = await startProcess(ffmpeg, [
-        "-hide_banner",
-        "-nostdin",
-        "-y",
-        "-i",
-        inputPath,
-        "-vn",
-        ...outputArgs,
-        tempPath,
-      ]);
-    } on ProcessException catch (error) {
-      throw MediaToolsException(_missingMessage(inputPath), cause: error);
-    }
-    unawaited(process.stdout.drain<void>());
-    Duration? total;
+    final temp = tempPath ?? "$outputPath.tmp-${_randomSuffix()}";
+    Duration? total = expectedLength;
     String? codec; // The input's first audio stream, listed before output's
-    final tail = <String>[];
-    await process.stderr
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .expand((chunk) => chunk.split(RegExp(r"[\r\n]+")))
-        .forEach((line) {
-          if (line.isEmpty) return;
-          tail.add(line);
-          if (tail.length > 8) tail.removeAt(0);
+    final ToolResult result;
+    try {
+      result = await runTool(
+        startProcess,
+        ffmpeg,
+        [
+          "-hide_banner",
+          "-nostdin",
+          "-y",
+          ...inputArgs,
+          "-i",
+          inputPath,
+          if (!keepVideo) "-vn",
+          ...outputArgs,
+          temp,
+        ],
+        onStderr: (line) {
           total ??= _parseTime(_durationPattern.firstMatch(line));
           codec ??= _audioStreamPattern.firstMatch(line)?.group(1);
           final time = _parseTime(_timePattern.firstMatch(line));
@@ -351,30 +353,37 @@ final class ProcessMediaTools implements MediaTools {
               (time.inMicroseconds / length.inMicroseconds).clamp(0.0, 1.0),
             );
           }
-        });
-    final exitCode = await process.exitCode;
-    if (exitCode != 0) {
-      await _deleteQuietly(tempPath);
+        },
+        cancel: cancel,
+        missingMessage: _missingMessage(inputPath),
+      );
+    } on MediaToolsException {
+      await _deleteQuietly(temp);
+      rethrow;
+    }
+    if (result.exitCode != 0) {
+      await _deleteQuietly(temp);
+      final tail = result.tail;
       throw MediaToolsException(
         "ffmpeg could not convert ${p.basename(inputPath)} (exit code "
-        "$exitCode: ${tail.isEmpty ? "no output" : tail.last}). Check that "
-        "the file plays in another player, or convert it to MP3 or FLAC.",
+        "${result.exitCode}: ${tail.isEmpty ? "no output" : tail.last}). Check "
+        "that the file plays in another player, or convert it to MP3 or FLAC.",
       );
     }
     if (audioCodecs != null && !audioCodecs.contains(codec)) {
-      await _deleteQuietly(tempPath);
+      await _deleteQuietly(temp);
       throw MediaToolsException(
         "The audio of ${p.basename(inputPath)} is ${codec ?? "unknown"}, "
         "which Toxen can't play from Ogg.",
       );
     }
     try {
-      await File(tempPath).rename(outputPath);
+      await File(temp).rename(outputPath);
     } on FileSystemException catch (error) {
-      await _deleteQuietly(tempPath);
+      await _deleteQuietly(temp);
       throw MediaToolsException(
-        "Could not save the converted ${p.basename(inputPath)} in "
-        "$tempFolder. Check that the folder is writable and the disk isn't "
+        "Could not save the converted ${p.basename(inputPath)} as "
+        "$outputPath. Check that the folder is writable and the disk isn't "
         "full.",
         cause: error,
       );
@@ -382,6 +391,155 @@ final class ProcessMediaTools implements MediaTools {
     onProgress(1);
     return outputPath;
   }
+
+  /// Extensions whose files keep their video when converted or trimmed.
+  static const _videoExtensions = {
+    ".mp4",
+    ".mkv",
+    ".webm",
+    ".mov",
+    ".avi",
+    ".m4v",
+  };
+
+  /// A temp name beside [outputPath] that keeps its extension.
+  static String _tempBeside(String outputPath) =>
+      "${p.withoutExtension(outputPath)}.tmp-${_randomSuffix()}"
+      "${p.extension(outputPath)}";
+
+  String _requireFfmpeg(String inputPath) {
+    final ffmpeg = _ffmpeg;
+    if (ffmpeg == null) throw MediaToolsException(_missingMessage(inputPath));
+    return ffmpeg;
+  }
+
+  @override
+  Future<Duration?> probeDuration(String path) async {
+    final ffmpeg = _ffmpeg;
+    if (ffmpeg == null) return null;
+    try {
+      // ffmpeg prints the input's length, then fails for lack of an output
+      Duration? length;
+      await runTool(
+        startProcess,
+        ffmpeg,
+        ["-hide_banner", "-nostdin", "-i", path],
+        onStderr: (line) =>
+            length ??= _parseTime(_durationPattern.firstMatch(line)),
+        missingMessage: _missingMessage(path),
+      );
+      return length;
+    } on MediaToolsException {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> trim(
+    String inputPath,
+    String outputPath, {
+    required Duration start,
+    required Duration end,
+    void Function(double fraction)? onProgress,
+    ToolCancelToken? cancel,
+  }) async {
+    final ffmpeg = _requireFfmpeg(inputPath);
+    if (end <= start) {
+      throw const MediaToolsException(
+        "The end of the trim must be after its start.",
+      );
+    }
+    final length = end - start;
+    // Seconds with fractions; -ss before -i seeks the input, as Toxen3 did
+    String seconds(Duration value) =>
+        (value.inMicroseconds / 1e6).toStringAsFixed(3);
+    await _runFfmpeg(
+      ffmpeg,
+      inputPath,
+      outputPath,
+      ["-t", seconds(length)],
+      onProgress ?? (_) {},
+      inputArgs: ["-ss", seconds(start)],
+      keepVideo: true,
+      tempPath: _tempBeside(outputPath),
+      expectedLength: length,
+      cancel: cancel,
+    );
+  }
+
+  @override
+  Future<void> convert(
+    String inputPath,
+    String outputPath, {
+    void Function(double fraction)? onProgress,
+    ToolCancelToken? cancel,
+  }) async {
+    final ffmpeg = _requireFfmpeg(inputPath);
+    await _runFfmpeg(
+      ffmpeg,
+      inputPath,
+      outputPath,
+      const [],
+      onProgress ?? (_) {},
+      keepVideo: _videoExtensions.contains(
+        p.extension(outputPath).toLowerCase(),
+      ),
+      tempPath: _tempBeside(outputPath),
+      cancel: cancel,
+    );
+  }
+
+  //#region yt-dlp
+
+  @override
+  bool get canDownload => _ytdlp.isFound;
+
+  @override
+  Future<String?> findYtdlp() => _ytdlp.find();
+
+  @override
+  Future<String> installYtdlp({void Function(double fraction)? onProgress}) =>
+      _ytdlp.install(onProgress: onProgress);
+
+  @override
+  Future<List<OnlineVideo>> fetchVideoInfo(String url) =>
+      _ytdlp.fetchVideoInfo(url);
+
+  @override
+  Future<List<OnlineVideo>> fetchPlaylist(String url) =>
+      _ytdlp.fetchPlaylist(url);
+
+  @override
+  Future<DownloadedMedia> downloadAudio(
+    OnlineVideo video, {
+    String? subtitleLanguage,
+    void Function(double fraction)? onProgress,
+    ToolCancelToken? cancel,
+  }) => _ytdlp.downloadAudio(
+    video,
+    subtitleLanguage: subtitleLanguage,
+    onProgress: onProgress,
+    cancel: cancel,
+  );
+
+  //#endregion
+
+  //#region Whisper
+
+  @override
+  bool get canTranscribe => _whisper.isFound;
+
+  @override
+  Future<String?> findWhisper() => _whisper.find();
+
+  @override
+  Future<String> transcribe(
+    String mediaPath, {
+    void Function(double fraction)? onProgress,
+    ToolCancelToken? cancel,
+  }) => _whisper.transcribe(mediaPath, onProgress: onProgress, cancel: cancel);
+
+  //#endregion
 
   @override
   Future<void> convertToOgg(

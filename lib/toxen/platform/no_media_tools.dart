@@ -34,6 +34,72 @@ final class NoMediaTools implements MediaTools {
     );
   }
 
+  static const _unavailable = UnsupportedPlatformException(
+    "This is only available in the desktop app, which runs ffmpeg, yt-dlp "
+    "and Whisper.",
+  );
+
+  @override
+  Future<Duration?> probeDuration(String path) async => null;
+
+  @override
+  Future<void> trim(
+    String inputPath,
+    String outputPath, {
+    required Duration start,
+    required Duration end,
+    void Function(double fraction)? onProgress,
+    ToolCancelToken? cancel,
+  }) async => throw _unavailable;
+
+  @override
+  Future<void> convert(
+    String inputPath,
+    String outputPath, {
+    void Function(double fraction)? onProgress,
+    ToolCancelToken? cancel,
+  }) async => throw _unavailable;
+
+  @override
+  bool get canDownload => false;
+
+  @override
+  Future<String?> findYtdlp() async => null;
+
+  @override
+  Future<String> installYtdlp({
+    void Function(double fraction)? onProgress,
+  }) async => throw _unavailable;
+
+  @override
+  Future<List<OnlineVideo>> fetchVideoInfo(String url) async =>
+      throw _unavailable;
+
+  @override
+  Future<List<OnlineVideo>> fetchPlaylist(String url) async =>
+      throw _unavailable;
+
+  @override
+  Future<DownloadedMedia> downloadAudio(
+    OnlineVideo video, {
+    String? subtitleLanguage,
+    void Function(double fraction)? onProgress,
+    ToolCancelToken? cancel,
+  }) async => throw _unavailable;
+
+  @override
+  bool get canTranscribe => false;
+
+  @override
+  Future<String?> findWhisper() async => null;
+
+  @override
+  Future<String> transcribe(
+    String mediaPath, {
+    void Function(double fraction)? onProgress,
+    ToolCancelToken? cancel,
+  }) async => throw _unavailable;
+
   @override
   Future<void> release(TranscodedMedia media) async {}
 }
