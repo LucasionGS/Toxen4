@@ -105,7 +105,10 @@ final class ThumbnailCache {
     );
     if (fileName == null) return codec;
     try {
-      return await _storeAndReload(codec, fileName, decode);
+      final stored = await _storeAndReload(codec, fileName, decode);
+      // The stored PNG replaces it
+      codec.dispose();
+      return stored;
     } on Exception catch (error) {
       debugPrint("Thumbnail $fileName couldn't be cached: $error");
       return codec;
@@ -175,8 +178,26 @@ final class ThumbnailCache {
   Future<void> _writeDisk(String fileName, Uint8List bytes) async {
     try {
       await _appData.writeBytes("$folder/$fileName", bytes);
+      await deleteStale(_appData, fileName);
     } on ToxenException catch (error) {
       debugPrint("Thumbnail $fileName couldn't be cached: ${error.message}");
+    }
+  }
+
+  /// Deletes the other `<uid>-<hash>.png` files of [fileName]'s song, which
+  /// belong to backgrounds it no longer has. Only this cache's own folder is
+  /// touched.
+  @visibleForTesting
+  static Future<void> deleteStale(FolderAccess appData, String fileName) async {
+    final prefix = fileName.substring(0, fileName.lastIndexOf("-") + 1);
+    for (final entry in await appData.list(folder)) {
+      final name = entry.name;
+      if (entry.isDirectory || name == fileName) continue;
+      if (!name.startsWith(prefix) || !name.endsWith(".png")) continue;
+      // A hash has no `-`, so a longer uid that starts with this one isn't it
+      final hash = name.substring(prefix.length, name.length - 4);
+      if (hash.contains("-")) continue;
+      await appData.delete("$folder/$name");
     }
   }
 

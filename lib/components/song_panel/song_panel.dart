@@ -79,7 +79,13 @@ class _SongPanelState extends State<SongPanel> {
     _sources = Listenable.merge([
       SongLibrary.listenable,
       Playlists.listenable,
-      Settings.listenable,
+      // Only the settings this panel shows, not every slider step
+      Settings.listenableFor(const [
+        SettingKeys.showAdvancedSettings,
+        SettingKeys.lowPerformanceMode,
+        SettingKeys.songWheelEffect,
+        SettingKeys.songWheelIntensity,
+      ]),
       SongSearchState.applied,
       _player.queue,
       _player,

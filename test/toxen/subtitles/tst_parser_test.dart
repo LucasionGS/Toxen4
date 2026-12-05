@@ -274,4 +274,16 @@ void main() {
       expect(reread.styleEvents.single.style.italic, isTrue);
     });
   });
+
+  group("TST huge numbers", () {
+    test("skips a cue whose time overflows instead of throwing", () {
+      final track = parseSubtitles(
+        "00:00:01,000 | 99999999999999999999:00:00,000\nBroken\n\n"
+        "00:00:03,000 | 00:00:04,000\nFine\n",
+        SubtitleFormat.tst,
+      );
+      expect(track.cues.map((cue) => cue.text), ["Fine"]);
+      expect(track.warnings.single, contains("invalid time"));
+    });
+  });
 }

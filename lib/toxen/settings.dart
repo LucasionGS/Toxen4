@@ -40,6 +40,13 @@ abstract final class Settings {
   static Listenable get listenable => _signal;
   static final _signal = ChangeSignal();
 
+  /// Notifies only when the stored value of one of [keys] changes, so a
+  /// widget that shows a few settings doesn't rebuild on every slider step of
+  /// another. Also notifies after [load] and [replaceAll] when one of the
+  /// values differs.
+  static Listenable listenableFor(Iterable<SettingKey<dynamic>> keys) =>
+      _KeyedListenable([for (final key in keys) key.name]);
+
   //#region State
 
   static final _data = <String, Object?>{};
@@ -253,6 +260,48 @@ abstract final class Settings {
       return true;
     }
     return a == b;
+  }
+}
+
+/// The [Listenable] of [Settings.listenableFor]. It listens to the settings
+/// only while it has listeners of its own.
+final class _KeyedListenable implements Listenable {
+  _KeyedListenable(this._names);
+
+  final List<String> _names;
+  final _listeners = <VoidCallback>[];
+  List<Object?> _snapshot = const [];
+
+  List<Object?> _read() => [for (final name in _names) Settings.raw(name)];
+
+  @override
+  void addListener(VoidCallback listener) {
+    if (_listeners.isEmpty) {
+      _snapshot = _read();
+      Settings.listenable.addListener(_onSettingsChanged);
+    }
+    _listeners.add(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    if (!_listeners.remove(listener)) return;
+    if (_listeners.isEmpty) {
+      Settings.listenable.removeListener(_onSettingsChanged);
+    }
+  }
+
+  void _onSettingsChanged() {
+    final current = _read();
+    var isChanged = false;
+    for (var i = 0; i < current.length; i++) {
+      if (!Settings._jsonEquals(current[i], _snapshot[i])) isChanged = true;
+    }
+    if (!isChanged) return;
+    _snapshot = current;
+    for (final listener in List.of(_listeners)) {
+      listener();
+    }
   }
 }
 

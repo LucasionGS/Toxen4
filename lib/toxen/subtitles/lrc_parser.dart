@@ -9,6 +9,10 @@ const lrcLastCueDuration = Duration(milliseconds: 1500);
 final _line = RegExp(r"^\s*((?:\[\d+:\d+(?:[.:]\d+)?\])+)(.*)$");
 final _stamp = RegExp(r"\[(\d+):(\d+)(?:[.:](\d+))?\]");
 final _metadataTag = RegExp(r"^\s*\[[A-Za-z]+:.*\]\s*$");
+
+/// The largest minute or second number a stamp may hold before it counts as
+/// garbage (and could overflow a [Duration]).
+const _maxStampNumber = 999999999;
 final _wordStamp = RegExp(r"<\d+:\d+(?:[.:]\d+)?>");
 
 /// Parses LRC lyrics (`SUB-03`, Toxen3 `parseLrc`).
@@ -24,6 +28,7 @@ final _wordStamp = RegExp(r"<\d+:\d+(?:[.:]\d+)?>");
 SubtitleTrack parseLrc(String text) {
   final lines = splitSubtitleLines(text);
   final starts = <(Duration, String)>[];
+  final warnings = <String>[];
   var hasTag = false;
   int? firstContentLine;
 
@@ -38,7 +43,12 @@ SubtitleTrack parseLrc(String text) {
     }
     final cueText = match.group(2)!.replaceAll(_wordStamp, "").trim();
     for (final stamp in _stamp.allMatches(match.group(1)!)) {
-      starts.add((_time(stamp), cueText));
+      final start = _time(stamp);
+      if (start == null) {
+        warnings.add("Line ${i + 1}: Skipped a time stamp that is too big.");
+        continue;
+      }
+      starts.add((start, cueText));
     }
   }
 
@@ -56,6 +66,7 @@ SubtitleTrack parseLrc(String text) {
   ]);
   return SubtitleTrack(
     format: SubtitleFormat.lrc,
+    warnings: warnings,
     cues: [
       for (var i = 0; i < cues.length; i++)
         SubtitleCue(
@@ -80,13 +91,15 @@ String writeLrc(SubtitleTrack track) {
   return buffer.toString();
 }
 
-Duration _time(RegExpMatch stamp) {
-  final minutes = int.parse(stamp.group(1)!);
-  final seconds = int.parse(stamp.group(2)!);
+Duration? _time(RegExpMatch stamp) {
+  final minutes = int.tryParse(stamp.group(1)!);
+  final seconds = int.tryParse(stamp.group(2)!);
   final fraction = stamp.group(3) ?? "";
   final milliseconds = fraction.isEmpty
       ? 0
-      : int.parse(fraction.padRight(3, "0").substring(0, 3));
+      : int.tryParse(fraction.padRight(3, "0").substring(0, 3));
+  if (minutes == null || seconds == null || milliseconds == null) return null;
+  if (minutes > _maxStampNumber || seconds > _maxStampNumber) return null;
   return Duration(
     minutes: minutes,
     seconds: seconds,

@@ -86,4 +86,15 @@ void main() {
       );
     });
   });
+
+  group("LRC huge numbers", () {
+    test("skips a stamp that overflows instead of throwing", () {
+      final track = parseSubtitles(
+        "[99999999999999999999:00.00]Broken\n[00:02.00]Fine\n",
+        SubtitleFormat.lrc,
+      );
+      expect(track.cues.map((cue) => cue.text), ["Fine"]);
+      expect(track.warnings.single, contains("too big"));
+    });
+  });
 }

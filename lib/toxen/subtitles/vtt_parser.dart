@@ -63,6 +63,7 @@ SubtitleTrack parseVtt(String text) {
       timingIndex = i + 1;
     }
     final match = _timing.firstMatch(lines[timingIndex])!;
+    final timingLine = timingIndex + 1;
     i = timingIndex + 1;
     final textLines = <String>[];
     while (i < lines.length &&
@@ -73,13 +74,13 @@ SubtitleTrack parseVtt(String text) {
       i++;
     }
     if (textLines.isEmpty) continue;
-    cues.add(
-      SubtitleCue(
-        start: _time(match, 1),
-        end: _time(match, 5),
-        text: textLines.join("\n"),
-      ),
-    );
+    final start = subtitleClockFromMatch(match, 1);
+    final end = subtitleClockFromMatch(match, 5);
+    if (start == null || end == null) {
+      warnings.add("Line $timingLine: Skipped a cue with an invalid time.");
+      continue;
+    }
+    cues.add(SubtitleCue(start: start, end: end, text: textLines.join("\n")));
   }
 
   if (cues.isEmpty && !hasHeader && firstContentLine != null) {
@@ -111,10 +112,4 @@ String writeVtt(SubtitleTrack track) {
       ..writeln();
   }
   return buffer.toString();
-}
-
-Duration _time(RegExpMatch match, int firstGroup) {
-  int number(int offset) =>
-      int.tryParse(match.group(firstGroup + offset) ?? "") ?? 0;
-  return subtitleClock(number(0), number(1), number(2), number(3));
 }

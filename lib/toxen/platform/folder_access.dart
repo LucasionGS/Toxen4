@@ -43,6 +43,10 @@ abstract interface class FolderAccess {
   /// Copies [relPath] to [targetRelPath] in the same folder, replacing it.
   /// Used to keep `settings.json.corrupt` copies.
   Future<void> copy(String relPath, String targetRelPath);
+
+  /// Deletes the file at [relPath]. A file that doesn't exist is not an
+  /// error. Throws a [SongStorageException] when the folder is read-only.
+  Future<void> delete(String relPath);
 }
 
 /// One entry of [FolderAccess.list].

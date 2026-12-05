@@ -48,16 +48,23 @@ SubtitleTrack parseSrt(String text) {
     }
     if (!_timing.hasMatch(lines[i])) i++;
     final match = _timing.firstMatch(lines[i])!;
+    final timingLine = i + 1;
     i++;
     final textLines = <String>[];
     while (i < lines.length && !isBlankLine(lines[i]) && !startsCue(i)) {
       textLines.add(lines[i]);
       i++;
     }
+    final start = subtitleClockFromMatch(match, 1);
+    final end = subtitleClockFromMatch(match, 5);
+    if (start == null || end == null) {
+      warnings.add("Line $timingLine: Skipped a cue with an invalid time.");
+      continue;
+    }
     cues.add(
       SubtitleCue(
-        start: _time(match, 1),
-        end: _time(match, 5),
+        start: start,
+        end: end,
         text: textLines.join(subtitleLineBreakTag),
       ),
     );
@@ -92,9 +99,4 @@ String writeSrt(SubtitleTrack track) {
       ..writeln();
   }
   return buffer.toString();
-}
-
-Duration _time(RegExpMatch match, int firstGroup) {
-  int number(int offset) => int.parse(match.group(firstGroup + offset)!);
-  return subtitleClock(number(0), number(1), number(2), number(3));
 }

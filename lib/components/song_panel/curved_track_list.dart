@@ -145,6 +145,11 @@ class _RenderCurvedRow extends RenderProxyBox {
   Listenable _repaint;
   double _intensity;
 
+  // Kept so a repaint updates the layers in place instead of rebuilding them
+  final LayerHandle<OpacityLayer> _opacityLayer = LayerHandle<OpacityLayer>();
+  final LayerHandle<TransformLayer> _transformLayer =
+      LayerHandle<TransformLayer>();
+
   set repaint(Listenable value) {
     if (identical(_repaint, value)) return;
     if (attached) _repaint.removeListener(markNeedsPaint);
@@ -196,17 +201,29 @@ class _RenderCurvedRow extends RenderProxyBox {
     final child = this.child;
     if (child == null) return;
     final factor = _factor;
-    if (factor == null) return context.paintChild(child, offset);
+    if (factor == null) {
+      _opacityLayer.layer = null;
+      _transformLayer.layer = null;
+      return context.paintChild(child, offset);
+    }
     final transform = curveTransform(size, factor, _intensity);
     final alpha = (255 * (1 - _fade * factor)).round().clamp(0, 255);
-    context.pushOpacity(offset, alpha, (context, offset) {
-      context.pushTransform(
+    _opacityLayer.layer = context.pushOpacity(offset, alpha, (context, offset) {
+      _transformLayer.layer = context.pushTransform(
         true,
         offset,
         transform,
         (context, offset) => context.paintChild(child, offset),
+        oldLayer: _transformLayer.layer,
       );
-    });
+    }, oldLayer: _opacityLayer.layer);
+  }
+
+  @override
+  void dispose() {
+    _opacityLayer.layer = null;
+    _transformLayer.layer = null;
+    super.dispose();
   }
 
   @override

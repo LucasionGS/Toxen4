@@ -66,6 +66,17 @@ class _ShimmerState extends State<_Shimmer>
   }
 
   @override
+  void didUpdateWidget(_Shimmer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animate == oldWidget.animate) return;
+    if (widget.animate) {
+      _controller.repeat();
+    } else {
+      _controller.stop();
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();

@@ -177,6 +177,34 @@ void main() {
       Settings.listenable.removeListener(onChange);
       await sub.cancel();
     });
+
+    test("listenableFor notifies only for its keys", () async {
+      await Settings.load(_folder('{"volume": 10, "repeat": true}'));
+      final listenable = Settings.listenableFor([
+        SettingKeys.volume,
+        SettingKeys.shuffle,
+      ]);
+      var notifications = 0;
+      void onChange() => notifications++;
+      listenable.addListener(onChange);
+
+      Settings.set(SettingKeys.repeat, false);
+      expect(notifications, 0);
+      Settings.set(SettingKeys.volume, 10.0);
+      expect(notifications, 0, reason: "the same value isn't a change");
+      Settings.set(SettingKeys.volume, 20.0);
+      expect(notifications, 1);
+      Settings.set(SettingKeys.shuffle, true);
+      expect(notifications, 2);
+      Settings.replaceAll({"volume": 20, "shuffle": true, "repeat": true});
+      expect(notifications, 2);
+      await Settings.load(_folder('{"volume": 90}'));
+      expect(notifications, 3);
+
+      listenable.removeListener(onChange);
+      Settings.set(SettingKeys.volume, 30.0);
+      expect(notifications, 3);
+    });
   });
 
   group("save", () {

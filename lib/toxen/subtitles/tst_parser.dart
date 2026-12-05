@@ -108,8 +108,17 @@ SubtitleTrack parseTst(String text) {
       }
       continue;
     }
+    final timingLine = i + 1;
     i++;
-    final start = _time(match, 1);
+    final start = subtitleClockFromMatch(match, 1);
+    final end = subtitleClockFromMatch(match, 5);
+    if (start == null || end == null) {
+      warnings.add("Line $timingLine: Skipped a cue with an invalid time.");
+      while (i < lines.length && !isBlankLine(lines[i])) {
+        i++;
+      }
+      continue;
+    }
     for (final block in pending) {
       place(block, start);
     }
@@ -126,7 +135,7 @@ SubtitleTrack parseTst(String text) {
     cues.add(
       SubtitleCue(
         start: start,
-        end: _time(match, 5),
+        end: end,
         text: textLines.join(subtitleLineBreakTag),
         style: cueStyle,
       ),
@@ -198,11 +207,6 @@ String writeTst(SubtitleTrack track) {
 final _escape = RegExp(r"\\(.)");
 
 String _unescape(Match match) => match.group(1)!;
-
-Duration _time(RegExpMatch match, int firstGroup) {
-  int number(int offset) => int.parse(match.group(firstGroup + offset)!);
-  return subtitleClock(number(0), number(1), number(2), number(3));
-}
 
 SubtitleStyle _styleOf(Map<String, String> options) {
   bool? flag(String key) {

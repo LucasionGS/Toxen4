@@ -124,9 +124,10 @@ final class FloatingTitleLayout {
 /// `FloatingTitle.ts`, `VIS-41`-`VIS-43`, design §4.22).
 ///
 /// Toxen3 draws `${size}px Calibri Light`; Toxen4 asks for Calibri Light and
-/// falls back to the bundled Carlito, which has Calibri's metrics. Measured
-/// widths and built paragraphs are cached, since the text only changes with
-/// the song, the subtitle line or the reactive size.
+/// falls back to the bundled Carlito, which has Calibri's metrics. Paragraphs
+/// are built once per text at [referenceFontSize] and drawn scaled, so the
+/// reactive size and a fade never invalidate them: widths scale linearly and
+/// the fade is a layer alpha.
 final class FloatingTitleRenderer {
   /// The family Toxen3 asks for.
   static const fontFamily = "Calibri Light";
@@ -140,10 +141,18 @@ final class FloatingTitleRenderer {
   /// Base font size at a 1280 px wide drawing area, px.
   static const baseFontSize = 48.0;
 
+  /// The font size the paragraphs are built at; drawing scales them to the
+  /// frame's size.
+  static const referenceFontSize = 48.0;
+
   /// Most paragraphs kept before the cache is emptied.
   static const _maxCached = 256;
 
+  /// Steps per px of the outline width baked into a stroked paragraph.
+  static const _strokeSteps = 20;
+
   final Map<_ParagraphKey, ui.Paragraph> _paragraphs = {};
+  final Map<String, double> _widths = {};
   final Paint _underlinePaint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 2;
@@ -159,7 +168,9 @@ final class FloatingTitleRenderer {
     double dynamicDim,
   ) {
     // Emptied here, before anything of this frame is drawn from it
-    if (_paragraphs.length >= _maxCached) _clear();
+    if (_paragraphs.length >= _maxCached || _widths.length >= _maxCached) {
+      _clear();
+    }
     final subWidthMultiplier = options.isMiniplayer ? 0.9 : 0.5;
     final base =
         baseFontSize *
@@ -235,7 +246,13 @@ final class FloatingTitleRenderer {
     Color color,
     double opacity,
   ) {
-    final fill = color.withValues(alpha: color.a * opacity);
+    final ratio = layout.fontSize / referenceFontSize;
+    // The outline stays 1 px wide however much the text is scaled
+    final strokeSteps = (_strokeSteps / ratio).round().clamp(1, 1 << 16);
+    final faded = opacity < 1;
+    final layerPaint = faded
+        ? (Paint()..color = Color.fromRGBO(0, 0, 0, opacity.clamp(0.0, 1.0)))
+        : null;
     final outline = options.outlineColor.withValues(
       alpha: options.outlineColor.a * opacity,
     );
@@ -257,22 +274,48 @@ final class FloatingTitleRenderer {
         );
       }
 
-      final filled = _paragraph(line, layout.fontSize, fill, stroke: false);
-      final stroked = _paragraph(line, layout.fontSize, outline, stroke: true);
-      final top = textY - filled.alphabeticBaseline;
+      final filled = _paragraph(line, color.toARGB32(), stroke: false);
+      final stroked = _paragraph(
+        line,
+        options.outlineColor.toARGB32(),
+        stroke: true,
+        strokeSteps: strokeSteps,
+      );
+      final top = textY - filled.alphabeticBaseline * ratio;
+      final bounds = Rect.fromLTWH(
+        textX - 4,
+        top - 4,
+        lineWidth + 8,
+        filled.height * ratio + 8,
+      );
+      if (layerPaint != null) canvas.saveLayer(bounds, layerPaint);
       canvas
-        ..drawParagraph(filled, Offset(textX, top))
-        ..drawParagraph(stroked, Offset(textX, top));
+        ..save()
+        ..translate(textX, top)
+        ..scale(ratio)
+        ..drawParagraph(filled, Offset.zero)
+        ..drawParagraph(stroked, Offset.zero)
+        ..restore();
+      if (layerPaint != null) canvas.restore();
     }
   }
 
   /// Width of [text] at [fontSize] px.
-  double measure(String text, double fontSize) => _paragraph(
-    text,
-    fontSize,
-    const Color(0xFFFFFFFF),
-    stroke: false,
-  ).maxIntrinsicWidth;
+  double measure(String text, double fontSize) {
+    var width = _widths[text];
+    if (width == null) {
+      final paragraph = _build(
+        text,
+        const Color(0xFFFFFFFF).toARGB32(),
+        stroke: false,
+        strokeSteps: _strokeSteps,
+      );
+      width = paragraph.maxIntrinsicWidth;
+      paragraph.dispose();
+      _widths[text] = width;
+    }
+    return width * fontSize / referenceFontSize;
+  }
 
   /// Wraps [text] to [maxWidth] on spaces (`wrapText`).
   List<String> _wrap(String text, double maxWidth, double fontSize) {
@@ -293,33 +336,44 @@ final class FloatingTitleRenderer {
 
   ui.Paragraph _paragraph(
     String text,
-    double fontSize,
-    Color color, {
+    int color, {
     required bool stroke,
+    int strokeSteps = _strokeSteps,
   }) {
-    final key = _ParagraphKey(text, fontSize, color.toARGB32(), stroke);
-    final cached = _paragraphs[key];
-    if (cached != null) return cached;
+    final key = _ParagraphKey(text, color, stroke, stroke ? strokeSteps : 0);
+    return _paragraphs[key] ??= _build(
+      text,
+      color,
+      stroke: stroke,
+      strokeSteps: strokeSteps,
+    );
+  }
 
+  ui.Paragraph _build(
+    String text,
+    int color, {
+    required bool stroke,
+    required int strokeSteps,
+  }) {
+    final paintColor = Color(color);
     final style = ui.TextStyle(
       fontFamily: fontFamily,
       fontFamilyFallback: const [fallbackFamily],
-      fontSize: fontSize,
+      fontSize: referenceFontSize,
       fontWeight: FontWeight.w300,
-      color: stroke ? null : color,
+      color: stroke ? null : paintColor,
       foreground: stroke
           ? (Paint()
               ..style = PaintingStyle.stroke
-              ..strokeWidth = 1
-              ..color = color)
+              ..strokeWidth = strokeSteps / _strokeSteps
+              ..color = paintColor)
           : null,
     );
     final builder = ui.ParagraphBuilder(ui.ParagraphStyle(maxLines: 1))
       ..pushStyle(style)
       ..addText(text);
-    final paragraph = builder.build()
+    return builder.build()
       ..layout(const ui.ParagraphConstraints(width: double.infinity));
-    return _paragraphs[key] = paragraph;
   }
 
   void _clear() {
@@ -327,6 +381,7 @@ final class FloatingTitleRenderer {
       paragraph.dispose();
     }
     _paragraphs.clear();
+    _widths.clear();
   }
 
   /// Frees the cached paragraphs.
@@ -335,21 +390,23 @@ final class FloatingTitleRenderer {
 
 @immutable
 final class _ParagraphKey {
-  const _ParagraphKey(this.text, this.fontSize, this.color, this.stroke);
+  const _ParagraphKey(this.text, this.color, this.stroke, this.strokeSteps);
 
   final String text;
-  final double fontSize;
   final int color;
   final bool stroke;
+
+  /// The outline width in 1/20 px steps, 0 for the fill.
+  final int strokeSteps;
 
   @override
   bool operator ==(Object other) =>
       other is _ParagraphKey &&
       other.text == text &&
-      other.fontSize == fontSize &&
       other.color == color &&
-      other.stroke == stroke;
+      other.stroke == stroke &&
+      other.strokeSteps == strokeSteps;
 
   @override
-  int get hashCode => Object.hash(text, fontSize, color, stroke);
+  int get hashCode => Object.hash(text, color, stroke, strokeSteps);
 }

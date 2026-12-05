@@ -22,6 +22,24 @@ Duration subtitleClock(int hours, int minutes, int seconds, int milliseconds) {
   );
 }
 
+/// The largest hour, minute, second or millisecond number a time stamp may
+/// hold. Bigger numbers are garbage and could overflow a [Duration].
+const _maxClockNumber = 999999999;
+
+/// The time in the four consecutive groups of [match] starting at
+/// [firstGroup] (hours, minutes, seconds, milliseconds), or `null` when a
+/// number is too big to be a real time. A missing group counts as zero.
+Duration? subtitleClockFromMatch(RegExpMatch match, int firstGroup) {
+  final numbers = <int>[];
+  for (var offset = 0; offset < 4; offset++) {
+    final text = match.group(firstGroup + offset);
+    final number = text == null ? 0 : int.tryParse(text);
+    if (number == null || number > _maxClockNumber) return null;
+    numbers.add(number);
+  }
+  return subtitleClock(numbers[0], numbers[1], numbers[2], numbers[3]);
+}
+
 /// [time] as `hh:mm:ss<separator>mmm`, hours not wrapping at 24. A negative
 /// [time] is written as zero.
 String formatSubtitleClock(Duration time, {String separator = ","}) {

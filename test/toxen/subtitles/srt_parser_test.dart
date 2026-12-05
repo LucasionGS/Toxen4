@@ -119,4 +119,16 @@ void main() {
       expect(SubtitleFormat.fromPath("srt"), isNull);
     });
   });
+
+  group("SRT huge numbers", () {
+    test("skips a cue whose time overflows instead of throwing", () {
+      final track = parseSubtitles(
+        "1\n99999999999999999999:00:00,000 --> 00:00:02,000\nBroken\n\n"
+        "2\n00:00:03,000 --> 00:00:04,000\nFine\n",
+        SubtitleFormat.srt,
+      );
+      expect(track.cues.map((cue) => cue.text), ["Fine"]);
+      expect(track.warnings.single, contains("invalid time"));
+    });
+  });
 }

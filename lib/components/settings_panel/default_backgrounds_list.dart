@@ -45,7 +45,7 @@ class _DefaultBackgroundsListState extends State<DefaultBackgroundsList> {
     );
   }
 
-  Future<void> _add(ToxenPlatform platform, List<String> current) async {
+  Future<void> _add(ToxenPlatform platform) async {
     try {
       final picked = await platform.pickFiles(
         kind: PickFileKind.images,
@@ -53,6 +53,8 @@ class _DefaultBackgroundsListState extends State<DefaultBackgroundsList> {
         title: "Add background(s)",
       );
       if (picked.isEmpty) return;
+      // Read after the picker: the list may have changed while it was open.
+      final current = Settings.get(SettingKeys.defaultBackgrounds);
       final merged = {...current, ...picked}.toList();
       applySetting(SettingKeys.defaultBackgrounds, merged);
     } on ToxenException catch (error) {
@@ -100,9 +102,7 @@ class _DefaultBackgroundsListState extends State<DefaultBackgroundsList> {
                 ToxenButton(
                   icon: "folder-open",
                   label: "Add background(s)",
-                  onPressed: platform.isWeb
-                      ? null
-                      : () => _add(platform, backgrounds),
+                  onPressed: platform.isWeb ? null : () => _add(platform),
                 ),
                 ToxenButton(
                   icon: "trash",
@@ -201,7 +201,11 @@ class _Tile extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(color: colors.primaryBg),
         child: Image(
-          image: FolderFileImage(folder, p.basename(path)),
+          // Decoded at the tile's size, not the full picture's.
+          image: ResizeImage(
+            FolderFileImage(folder, p.basename(path)),
+            width: (size.width * MediaQuery.devicePixelRatioOf(context)).ceil(),
+          ),
           fit: BoxFit.cover,
           errorBuilder: (context, error, stack) =>
               Center(child: ToxenIcon("photo", color: colors.textMuted)),

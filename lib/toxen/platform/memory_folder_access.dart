@@ -84,6 +84,13 @@ final class MemoryFolderAccess implements FolderAccess {
     files[target] = Uint8List.fromList(bytes);
   }
 
+  @override
+  Future<void> delete(String relPath) async {
+    final path = _normalize(relPath);
+    _checkWritable(path);
+    files.remove(path);
+  }
+
   void _checkWritable(String relPath) {
     if (isReadOnly) {
       throw SongStorageException(

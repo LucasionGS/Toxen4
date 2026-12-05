@@ -115,8 +115,21 @@ class _SongElementState extends State<SongElement> {
 
   @override
   void dispose() {
-    widget.hovered.removeListener(_onHoveredChanged);
+    final hovered = widget.hovered;
+    final index = widget.index;
+    hovered.removeListener(_onHoveredChanged);
     widget.selection.removeListener(_onSelectionChanged);
+    // A removed row never gets its pointer-exit, which would leave the rows
+    // below it fanned out.
+    if (hovered.value == index) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        try {
+          if (hovered.value == index) hovered.value = null;
+        } on FlutterError {
+          // The list is gone and took the notifier with it
+        }
+      });
+    }
     super.dispose();
   }
 

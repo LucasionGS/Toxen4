@@ -127,8 +127,6 @@ class _StatisticsTab extends StatefulWidget {
 
 class _StatisticsTabState extends State<_StatisticsTab> {
   Timer? _timer;
-  bool _isLoading = false;
-  String _message = "";
 
   @override
   void initState() {
@@ -147,32 +145,17 @@ class _StatisticsTabState extends State<_StatisticsTab> {
 
   Future<void> _loadDurations() async {
     final engine = ToxenScope.of(context).player.engine;
-    setState(() {
-      _isLoading = true;
-      _message = "";
-    });
-    try {
-      final result = await loadMissingDurations(
-        engine,
-        SongLibrary.songs,
-        onProgress: (done, total) {
-          if (!mounted) return;
-          setState(() => _message = "Calculated $done/$total durations");
-        },
+    final result = await DurationLoadJob.start(engine, SongLibrary.songs);
+    if (result.isReadOnly) {
+      Notify.warn(
+        "The library is read-only, so measured lengths can't be saved. "
+        "They are saved the first time each song plays.",
       );
-      if (result.skipped > 0) {
-        Notify.warn(
-          "${result.skipped} songs couldn't be measured now. Their length is "
-          "saved the first time they play.",
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _message = "";
-        });
-      }
+    } else if (result.skipped > 0) {
+      Notify.warn(
+        "${result.skipped} songs couldn't be measured now. Their length is "
+        "saved the first time they play.",
+      );
     }
   }
 
@@ -207,20 +190,31 @@ class _StatisticsTabState extends State<_StatisticsTab> {
               ),
             ]),
             _Line([TextSpan(text: "${_literal(total)} total track duration")]),
-            if (missing > 0)
-              ToxenButton(
-                label: _isLoading
-                    ? "Loading..."
-                    : "Load $missing missing durations",
-                onPressed: _isLoading
-                    ? null
-                    : () => unawaited(_loadDurations()),
-              ),
-            if (_message.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: _Line([TextSpan(text: _message)]),
-              ),
+            ValueListenableBuilder<String?>(
+              valueListenable: DurationLoadJob.progress,
+              builder: (context, progress, _) {
+                final isLoading = progress != null;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (missing > 0 || isLoading)
+                      ToxenButton(
+                        label: isLoading
+                            ? "Loading..."
+                            : "Load $missing missing durations",
+                        onPressed: isLoading
+                            ? null
+                            : () => unawaited(_loadDurations()),
+                      ),
+                    if (isLoading)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: _Line([TextSpan(text: progress)]),
+                      ),
+                  ],
+                );
+              },
+            ),
           ],
         );
       },

@@ -95,6 +95,21 @@ final class IoFolderAccess implements FolderAccess {
     await AtomicFileWriter.copy(source, target);
   }
 
+  @override
+  Future<void> delete(String relPath) async {
+    final full = _resolve(relPath);
+    _checkWritable(full);
+    try {
+      await File(full).delete();
+    } on PathNotFoundException {
+      // Already gone
+    } on FileSystemException catch (error) {
+      throw SongStorageException(
+        "Couldn't delete \"$full\": ${error.message}.",
+      );
+    }
+  }
+
   void _checkWritable(String full) {
     if (!isReadOnly) return;
     throw SongStorageException(

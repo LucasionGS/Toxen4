@@ -48,6 +48,14 @@ class _SidepanelState extends State<Sidepanel>
     parent: _open,
     curve: ToxenMetrics.spring,
   );
+  // Only the settings the panel lays out and animates by, not every slider step
+  final _settings = Settings.listenableFor(const [
+    SettingKeys.panelWidth,
+    SettingKeys.panelDirection,
+    SettingKeys.panelVerticalTransition,
+    SettingKeys.exposePanelIcons,
+    SettingKeys.lowPerformanceMode,
+  ]);
   late ShellController _shell;
   bool _isListening = false;
   double? _dragWidth; // while resizing; null = the saved width
@@ -123,7 +131,7 @@ class _SidepanelState extends State<Sidepanel>
     final shell = _shell;
     final isOpen = shell.isPanelOpen;
     return ListenableBuilder(
-      listenable: Settings.listenable,
+      listenable: _settings,
       builder: (context, _) => LayoutBuilder(
         builder: (context, constraints) {
           final body = constraints.biggest;

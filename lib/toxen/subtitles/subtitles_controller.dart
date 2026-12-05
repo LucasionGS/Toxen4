@@ -135,6 +135,10 @@ class SubtitlesController extends ChangeNotifier {
             : "$path, line $line: ${error.message}",
       );
       setTrack(null);
+    } on Object catch (error) {
+      debugPrint("Parsing the subtitles \"$path\" failed: $error");
+      events._error.add("$path: The subtitles couldn't be read.");
+      setTrack(null);
     }
   }
 
