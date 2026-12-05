@@ -160,7 +160,13 @@ jobs:
           workspaces: rust
           cache-targets: false
       - run: flutter build macos --release
-      - run: flutter build ios --release --no-codesign
+      - run: |
+          # On failure, show the Xcode errors that flutter's summary hides.
+          flutter build ios --release --no-codesign -v > ios-build.log 2>&1 || {
+            grep -E "error:|requires a development team|Signing for|code ?sign" ios-build.log | sort -u | head -60
+            tail -40 ios-build.log
+            exit 1
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: toxen-macos
