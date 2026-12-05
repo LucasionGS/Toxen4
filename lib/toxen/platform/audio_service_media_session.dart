@@ -98,7 +98,8 @@ final class AudioServiceMediaSession implements MediaSession {
               : _androidChannelId,
           androidNotificationChannelName: _displayName,
           androidNotificationChannelDescription: "Playback controls",
-          androidNotificationIcon: "mipmap/ic_launcher",
+          // A white silhouette: Android draws notification icons in one colour
+          androidNotificationIcon: "drawable/ic_notification",
           // Keeping the service in the foreground while paused avoids
           // ForegroundServiceStartNotAllowedException on Android 12+ when
           // playback resumes from the notification in the background. A

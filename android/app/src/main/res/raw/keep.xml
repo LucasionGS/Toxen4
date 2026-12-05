@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- audio_service looks its notification icons up by name (MediaControl.androidIcon),
-     which the release build's resource shrinker can't see. Without them every
-     playback state fails to build and Android shows no media controls -->
+<!-- audio_service looks its notification icons up by name (MediaControl.androidIcon and
+     androidNotificationIcon), which the release build's resource shrinker can't see.
+     Without them every playback state fails to build and Android shows no media controls -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/audio_service_*" />
+    tools:keep="@drawable/audio_service_*,@drawable/ic_notification" />

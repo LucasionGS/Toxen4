@@ -23,7 +23,7 @@ The script compiles `toxen_native` to `web/pkg` (`flutter_rust_bridge build-web`
 so the site works offline once cached and under cross-origin isolation. `web/flutter_bootstrap.js` is our own
 template: it loads the app without registering Flutter's (deprecated) service worker.
 
-`tool/web_icons.sh` regenerates the favicon and the PWA icons from `assets/images/skull_max.png`.
+`tool/app_icons.sh` regenerates the favicon and the PWA icons, along with every other platform's app icon, from `tool/icons/toxen_logo.png`.
 
 ## Hosting
 
