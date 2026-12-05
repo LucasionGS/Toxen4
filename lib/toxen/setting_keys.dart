@@ -549,6 +549,14 @@ abstract final class SettingKeys {
     true,
   );
 
+  /// Install new versions by themselves. `null` = the platform default: on
+  /// for Windows and macOS, off for Linux.
+  static const autoUpdate = SettingKey<bool?>(
+    "autoUpdate",
+    SettingType.boolean,
+    null,
+  );
+
   /// Hue streaming.
   static const hueEnabled = SettingKey<bool>(
     "hueEnabled",
@@ -773,6 +781,7 @@ abstract final class SettingKeys {
     settingsUpdatedAt,
     discordPresence,
     discordPresenceDetailed,
+    autoUpdate,
     hueEnabled,
     hueBridgeIp,
     hueBridgeId,

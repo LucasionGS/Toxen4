@@ -12,6 +12,7 @@ import "secret_store.dart";
 import "toxen_platform_io.dart"
     if (dart.library.js_interop) "toxen_platform_web.dart";
 import "tray.dart";
+import "update_platform.dart";
 import "window_controller.dart";
 
 export "picked_file.dart";
@@ -196,6 +197,10 @@ abstract interface class ToxenPlatform {
   /// Philips Hue networking (`HUE-*`), or [NoHueTransport] where there is no
   /// UDP. Only `HueManager` uses it.
   HueTransport get hueTransport;
+
+  /// Downloading and installing app updates (`DIST-01`), or
+  /// `NoUpdatePlatform` where the site or a store delivers them.
+  UpdatePlatform get updates;
 }
 
 /// What [ToxenPlatform.pickFiles] lets the user choose.

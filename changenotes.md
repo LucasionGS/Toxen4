@@ -15,6 +15,9 @@ Toxen4 is a rewrite of Toxen3 in Flutter and Rust. This is an early alpha: it re
 - **Playback** - Play, pause, seek, shuffle, repeat and volume, with a queue, crossfade and audio effects (reverb, echo, bass boost and 3D audio).
   - Files the audio engine can't open natively are converted with ffmpeg when it is installed.
 - **Visualizers and backgrounds** - The visualizer styles, dim, floating title, background images and storyboards of Toxen3 are drawn on the same layers.
+- **Updates** - Toxen checks GitHub for a new version when it starts and every 6 hours.
+  - On Windows and macOS it installs the update by itself and restarts. On Linux it only does that when `Settings > Advanced > Install updates automatically` is on and Toxen runs from an unpacked tarball.
+  - Otherwise an "Update available" message links to the release.
 - **Subtitles** - Lyric and subtitle files show over the background while a song plays.
 - **Playlists** - Create playlists and play from them, with per-playlist overrides of song settings.
 - **Edit song** - Change a song's details, files, visualizer, effects and floating title.

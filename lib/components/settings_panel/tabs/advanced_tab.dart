@@ -5,13 +5,14 @@ import "package:material_ui/material_ui.dart";
 import "../../../theme/kit/toxen_button.dart";
 import "../../../theme/kit/toxen_checkbox.dart";
 import "../../../toxen/settings.dart";
+import "../../../toxen/updater.dart";
 import "../../shell/toxen_scope.dart";
 import "../../song_panel/song_media_tools.dart";
 import "../setting_actions.dart";
 import "../settings_page.dart";
 
 /// Settings > Advanced (Toxen3 `SettingsPanel.tsx`; SET-32, SET-34, SET-35,
-/// SET-36, SET-72, DIS-06).
+/// SET-36, SET-72, DIS-06, DIST-01).
 ///
 /// The Discord checkboxes show only where Discord presence is available, and
 /// "Convert all necessary audio files" (LIB-24) only on desktop with the
@@ -26,6 +27,7 @@ class AdvancedTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final platform = ToxenScope.of(context).platform;
     final hasDiscord = platform.discordPresence.isAvailable;
+    final updates = platform.updates;
     return ListenableBuilder(
       listenable: Settings.listenable,
       builder: (context, child) => SettingsPage(
@@ -59,6 +61,17 @@ class AdvancedTab extends StatelessWidget {
             label: "Progress Bar: Show milliseconds",
             help: "Enables showing the milliseconds in the progress bar.",
           ),
+          if (updates.isSupported)
+            ToxenCheckbox(
+              value: Updater.autoUpdateEnabled(updates),
+              onChanged: (value) => applySetting(SettingKeys.autoUpdate, value),
+              label: "Install updates automatically",
+              help:
+                  "Downloads new versions of Toxen and installs them "
+                  "by itself, then restarts. When this is off, or when this "
+                  "install can't replace itself (a package install), Toxen "
+                  "only tells you that an update is available.",
+            ),
           if (hasDiscord) ...[
             ToxenCheckbox(
               value: Settings.get(SettingKeys.discordPresence),

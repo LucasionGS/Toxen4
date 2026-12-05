@@ -1,10 +1,14 @@
 import "dart:async";
+import "dart:ui" show AppExitType;
 
 import "package:flutter/foundation.dart";
+import "package:flutter/services.dart";
+import "package:http/http.dart" as http;
 
 import "cloud_sync.dart";
 import "components/about/app_version.dart";
 import "components/notifications/notify.dart";
+import "components/notifications/update_notifier.dart";
 import "src/rust/api/ping.dart" as native;
 import "src/rust/frb_generated.dart";
 import "toxen/audio/soloud_audio_engine.dart";
@@ -26,6 +30,7 @@ import "toxen/theme/themes.dart";
 import "toxen/toxen3_import_gate.dart";
 import "toxen/toxen_exception.dart";
 import "toxen/tray_bridge.dart";
+import "toxen/updater.dart";
 import "visualizers/visualizer_registry.dart";
 
 /// Result of one startup step, shown on the loading screen and in diagnostics.
@@ -284,6 +289,20 @@ Future<StartupResult> bootstrap({ServerSocket? socket}) async {
       );
     }
   }
+
+  // Checks in the background; a failed check is only logged. Closing goes
+  // through the exit handler, which saves the settings first.
+  Updater(
+    platform: platform.updates,
+    currentVersion: appVersion,
+    client: http.Client(),
+    isDebugBuild: kDebugMode,
+    requestExit: () async {
+      await ServicesBinding.instance.exitApplication(AppExitType.cancelable);
+    },
+    openUrl: platform.openExternalUrl,
+    notifier: const NotifyUpdateNotifier(),
+  ).start();
 
   return StartupResult(
     platform: platform,

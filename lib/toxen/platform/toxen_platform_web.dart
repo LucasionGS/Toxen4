@@ -15,10 +15,12 @@ import "media_tools.dart";
 import "no_discord_presence.dart";
 import "no_hue_transport.dart";
 import "no_media_tools.dart";
+import "no_update_platform.dart";
 import "save_file_dialog.dart";
 import "secret_store.dart";
 import "toxen_platform.dart";
 import "tray.dart";
+import "update_platform.dart";
 import "web/web_fetch.dart";
 import "web/web_file_input.dart";
 import "web/web_isolation.dart";
@@ -194,6 +196,9 @@ final class ToxenPlatformWeb implements ToxenPlatform {
 
   @override
   HueTransport get hueTransport => const NoHueTransport();
+
+  @override
+  UpdatePlatform get updates => const NoUpdatePlatform();
 
   @override
   late final MediaSession mediaSession = createWebMediaSession(

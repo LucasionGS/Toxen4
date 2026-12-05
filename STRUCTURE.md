@@ -29,6 +29,8 @@ lib/
     settings_migrations.dart  Toxen3 settings migrations (pure)
     settings_resolver.dart  SettingsResolver, ResolverKeys table (storyboard > playlist > song > global > default)
     statistics.dart         Statistics static manager (statistics.json)
+    updater.dart            Updater: GitHub release check every 6 h, self-update or 'Update available' notice (DIST-01)
+    semver.dart             SemVer parse and ordering
     media_formats.dart      extension lists, MediaKind, MediaPlaybackRoute (pure)
     play_queue.dart         PlayQueue (history + manual queue), resolvePlayableSongs (pure)
     music_player_controller.dart  MusicPlayerController: play token, next/prev/shuffle/repeat, crossfade trigger
@@ -41,7 +43,7 @@ lib/
     import/                 Toxen3Importer (dry run + apply), ImportReport, TxzPackage (song packages), ThemePackage
                             (theme json/zip), DropImporter + DropPlan (what a drop does), SongFileExport (Edit Song
                             Export tab), archive_paths (zip-slip check)
-    platform/               ToxenPlatform (+ _io/_web), FolderAccess (io/memory), MediaTools (process/no-op), pickers,
+    platform/               ToxenPlatform (+ _io/_web), FolderAccess (io/memory), MediaTools (process/no-op), UpdatePlatform (io/no-op), pickers,
                             WindowController (desktop window_manager / no-op), desktop drag-and-drop (desktop_drop,
                             dropped_files.dart), save dialog (save_file_dialog.dart), MediaSession (audio_service on
                             Android/iOS/macOS, MPRIS on Linux, SMTC on Windows / no-op in tools), PickedFile

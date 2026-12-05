@@ -24,10 +24,13 @@ import "dropped_files.dart";
 import "folder_access.dart";
 import "hue_transport.dart";
 import "io_folder_access.dart";
+import "io_update_platform.dart";
 import "media_session.dart";
 import "media_tools.dart";
 import "no_discord_presence.dart";
 import "no_hue_transport.dart";
+import "no_media_tools.dart";
+import "no_update_platform.dart";
 import "process_media_tools.dart";
 import "rust_discord_presence.dart";
 import "rust_hue_transport.dart";
@@ -37,6 +40,7 @@ import "secret_store.dart";
 import "secure_secret_store.dart";
 import "toxen_platform.dart";
 import "tray.dart";
+import "update_platform.dart";
 import "window_controller.dart";
 
 /// The [ToxenPlatform] of this build. Picked by conditional import in
@@ -385,6 +389,11 @@ final class ToxenPlatformIo implements ToxenPlatform {
   late final HueTransport hueTransport = isDesktop || Platform.isAndroid
       ? const RustHueTransport()
       : const NoHueTransport();
+
+  @override
+  late final UpdatePlatform updates = isDesktop
+      ? IoUpdatePlatform()
+      : const NoUpdatePlatform();
 
   /// The user's home folder from `HOME` (`USERPROFILE` on Windows), as
   /// Toxen3's `os.homedir()` reads it.

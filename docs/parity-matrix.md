@@ -396,7 +396,7 @@ Phase 7 audit: [phase7-parity.md](phase7-parity.md) counts the Phase 7 rows by s
 | NTF-05 | Confirm dialogs | `components/modals/ToxenModal.confirm` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | NTF-06 | Settings saved toast | `toxen/Settings.save` toast | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | NTF-07 | Library problem toasts | `toxen/SongLibrary` skipped and missing-media toasts | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 |  |
-| NTF-08 | Update notifications | `toxen/Updater` toast | ✓ | — | ✓ | ✓ | — | — | 8 | 'Update available' toast with release link when self-update is off or impossible; see DIST-01 |
+| NTF-08 | Update notifications | `toxen/Updater` toast | ✓ | — | ✓ | ✓ | — | — | 8 | `components/notifications/NotifyUpdateNotifier`: 'Update available' toast with a View release button when self-update is off or impossible. Done (Phase 8) |
 | NTF-09 | Desktop-only notice | `ToxenPlatform` capabilities + `NoX` implementations | — | ✓ | — | — | ✓ | ✓ | 4 | PLAN hides the action instead of throwing |
 
 ## Keyboard shortcuts
@@ -501,7 +501,7 @@ Phase 7 audit: [phase7-parity.md](phase7-parity.md) counts the Phase 7 rows by s
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| DIST-01 | Auto-update | `toxen/Updater` | ✓ | — | ✓ | ✓ | — | — | 8 | Self-update default on Win/mac; Linux opt-in (tarball only), else 'Update available' toast; key `autoUpdate` |
+| DIST-01 | Auto-update | `toxen/Updater` | ✓ | — | ✓ | ✓ | — | — | 8 | Done (Phase 8): checks at startup and every 6 h; key `autoUpdate` (`null` = on for Win/mac, off for Linux), row in Settings > Advanced. Win: silent installer; mac: `.app` swap; Linux: tarball folder swap, never `/opt`, `/usr`, AppImage or a `package-managed` marker; else the notice. SHA-256 checked against `SHA256SUMS`. Dev and debug builds skip. Untested: real Windows installer run and macOS swap |
 | DIST-02 | What's New modal | `components/whats_new/WhatsNewModal` + `components/changes/ChangesPanel` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | NTF-04 |
 | DIST-03 | yt-dlp self-update | `toxen/platform/YtdlpRunner.checkUpdate` (`MediaTools.checkYtdlpUpdate`) | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `YtdlpRunner.checkUpdate` (`MediaTools.checkYtdlpUpdate`, Toxen3 `checkMediaDownloader`) runs at startup on desktop without being awaited: it compares the `--version` of the yt-dlp in the app's tools folder with the latest GitHub release tag and downloads that release when they differ, with "Media Downloader is outdated. Updating..." and "Media Downloader updated." toasts. A yt-dlp on the `PATH` is never touched and stays the one used; a failed check is only logged. Tested in `test/toxen/platform/external_tools_test.dart` ("yt-dlp self-update") with fake processes, downloads and release lookups. yt-dlp self-update |
 | DIST-04 | Electron Forge packaging | — (dropped) | — | — | — | — | — | — | — | Electron Forge packaging; replaced by Flutter bundles (Phase 1, 8) |
