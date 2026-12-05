@@ -3,6 +3,7 @@ import "dart:async";
 import "package:flutter/services.dart";
 import "package:flutter/widgets.dart";
 
+import "../../toxen/integrations/hue/hue_manager.dart";
 import "../../toxen/interaction_mode.dart";
 import "../../toxen/theme/themes.dart";
 import "../../toxen/toxen_exception.dart";
@@ -54,8 +55,8 @@ final class ToxenShortcut {
 }
 
 /// Every Phase 4 shortcut: `KEY-01`, `02`, `05`-`12`, `14`, `15` and the
-/// in-app media keys of `KEY-17`. Hue (`KEY-03`, `04`) joins in Phase 7;
-/// `KEY-13` and `KEY-16` are dropped.
+/// in-app media keys of `KEY-17`, plus Hue (`KEY-03`, `04`) where Hue
+/// streams. `KEY-13` and `KEY-16` are dropped.
 final List<ToxenShortcut> toxenShortcuts = [
   // Track list
   ToxenShortcut(
@@ -77,6 +78,48 @@ final List<ToxenShortcut> toxenShortcuts = [
     ],
     run: (services) =>
         _showSongPanel(services, request: ShellRequest.showPlayingSong),
+  ),
+
+  // Philips Hue
+  ToxenShortcut(
+    id: "KEY-03",
+    label: "Toggle Philips Hue sync",
+    activators: [const SingleActivator(LogicalKeyboardKey.keyH, control: true)],
+    isAvailable: _hasHue,
+    run: (services) {
+      final hue = HueManager.instance;
+      if (hue == null) return;
+      Notify.log(
+        "Hue sync ${hue.toggleSync() ? "enabled" : "disabled"}",
+        expiresIn: const Duration(seconds: 2),
+      );
+    },
+  ),
+  ToxenShortcut(
+    id: "KEY-04-up",
+    label: "Hue brightness +10%",
+    activators: [
+      const SingleActivator(
+        LogicalKeyboardKey.arrowUp,
+        control: true,
+        shift: true,
+      ),
+    ],
+    isAvailable: _hasHue,
+    run: (services) => _nudgeHueBrightness(10),
+  ),
+  ToxenShortcut(
+    id: "KEY-04-down",
+    label: "Hue brightness -10%",
+    activators: [
+      const SingleActivator(
+        LogicalKeyboardKey.arrowDown,
+        control: true,
+        shift: true,
+      ),
+    ],
+    isAvailable: _hasHue,
+    run: (services) => _nudgeHueBrightness(-10),
   ),
 
   // Application menu
@@ -204,6 +247,18 @@ ToxenShortcut? toxenShortcutById(String id) {
 }
 
 bool _isDesktop(ToxenServices services) => services.platform.isDesktop;
+
+/// Whether this platform streams to Hue (no web, as in Toxen3).
+bool _hasHue(ToxenServices services) => HueManager.instance != null;
+
+void _nudgeHueBrightness(double delta) {
+  final brightness = HueManager.instance?.nudgeBrightness(delta);
+  if (brightness == null) return;
+  Notify.log(
+    "Hue brightness: $brightness%",
+    expiresIn: const Duration(milliseconds: 1500),
+  );
+}
 
 // Esc and Space exist where a keyboard is the main input (B-15 adds web)
 bool _hasPhysicalKeyboardPlatform(ToxenServices services) =>

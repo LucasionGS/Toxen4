@@ -564,7 +564,7 @@ In this order, each one a separate step with its parity rows ticked:
 | R-5 | Shaders on web (`sampler2D`, per-frame `ui.Image` upload cost) | Bar and path styles don't use shaders (Phase 2), so only per-pixel styles are exposed | Phase 6 |
 | R-6 | Linux AAC/M4A depends on system FFmpeg libraries (decided) | Package dependency, plus a notice in the tarball build when they're missing | Phase 3 |
 | R-7 | Toxen3's look relies on heavy blur and canvas glow (`shadowBlur`) | P-09, glow done in-shader | Phase 4 |
-| R-8 | Hue DTLS-PSK in pure Rust: `webrtc-dtls` support for that cipher suite is unverified | Spike in Phase 7. Fallback: OpenSSL-backed crate on desktop only | Phase 7 |
+| R-8 | Hue DTLS-PSK in pure Rust: `webrtc-dtls` support for that cipher suite is unverified | Resolved in Phase 7: `webrtc-dtls` 0.12 has `TLS_PSK_WITH_AES_128_GCM_SHA256`; `toxen_hue` passes a loopback test against its own server and against `openssl s_server -dtls1_2`. No OpenSSL fallback needed. A real bridge is still to be tried | Phase 7 |
 | R-9 | Untested platforms (Windows, macOS, iOS) break silently | CI builds every push. Phase 8 needs at least one real run per platform | every phase |
 | R-10 | Cloud sync is ~5,000 lines of careful logic (`SyncEngine`, `Merge`, `SyncState`) | Port it last, with the Toxen3 merge table as the check | Phase 7 |
 | R-11 | Toxen3 and Toxen4 on one account: a Toxen4-only field or format change could break Toxen3 | Toxen3 shapes on the wire, additions only, new endpoints under `/api/v3` (§2.9) | Phase 7 |

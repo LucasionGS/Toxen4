@@ -110,3 +110,10 @@ class DiscordException extends ToxenException {
   /// Creates a Discord exception.
   const DiscordException(super.message, {super.cause});
 }
+
+/// A Philips Hue bridge refused a request, or the entertainment stream
+/// failed.
+class HueException extends ToxenException {
+  /// Creates a Hue exception.
+  const HueException(super.message, {super.cause});
+}

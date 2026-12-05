@@ -1,0 +1,17 @@
+[package]
+name = "toxen_hue"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror = "2"
+tokio = { version = "1", features = ["net", "rt", "time", "sync", "macros"] }
+webrtc-dtls = "0.12"
+webrtc-util = "0.11"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["net", "rt-multi-thread", "time", "sync", "macros", "process", "io-util"] }
+
+[lints]
+workspace = true

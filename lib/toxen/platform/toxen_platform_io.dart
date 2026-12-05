@@ -20,13 +20,16 @@ import "desktop_window_controller.dart";
 import "discord_presence.dart";
 import "dropped_files.dart";
 import "folder_access.dart";
+import "hue_transport.dart";
 import "io_folder_access.dart";
 import "media_session.dart";
 import "media_tools.dart";
 import "no_discord_presence.dart";
+import "no_hue_transport.dart";
 import "no_media_tools.dart";
 import "process_media_tools.dart";
 import "rust_discord_presence.dart";
+import "rust_hue_transport.dart";
 import "save_file_dialog.dart";
 import "secret_store.dart";
 import "secure_secret_store.dart";
@@ -366,6 +369,11 @@ final class ToxenPlatformIo implements ToxenPlatform {
   late final DiscordPresence discordPresence = isDesktop
       ? const RustDiscordPresence()
       : const NoDiscordPresence();
+
+  @override
+  late final HueTransport hueTransport = isDesktop || Platform.isAndroid
+      ? const RustHueTransport()
+      : const NoHueTransport();
 
   /// The user's home folder from `HOME` (`USERPROFILE` on Windows), as
   /// Toxen3's `os.homedir()` reads it.

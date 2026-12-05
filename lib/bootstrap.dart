@@ -9,6 +9,7 @@ import "src/rust/frb_generated.dart";
 import "toxen/audio/soloud_audio_engine.dart";
 import "toxen/discord_presence_bridge.dart";
 import "toxen/import/toxen3_importer.dart";
+import "toxen/integrations/hue/hue_manager.dart";
 import "toxen/media_session_bridge.dart";
 import "toxen/music_player_controller.dart";
 import "toxen/platform/toxen_platform.dart";
@@ -185,6 +186,25 @@ Future<StartupResult> bootstrap() async {
       }),
     );
     discordPresenceBridge = bridge;
+  }
+
+  // Hue reconciles itself from the settings and connects in the background
+  if (platform.hueTransport.isAvailable) {
+    final hue = HueManager(
+      transport: platform.hueTransport,
+      isPlaying: () => player.isPlaying,
+      songTime: () => player.engine.position,
+      audioLevels: hueSpectrumReader(player.engine.readSpectrum),
+      settingChanges: Settings.events.changed,
+    );
+    hue.errors.listen(Notify.error);
+    HueManager.instance = hue;
+    steps.add(
+      await _runStep("Hue", () async {
+        hue.reconcile();
+        return Settings.get(SettingKeys.hueEnabled) ? "on" : "off";
+      }),
+    );
   }
 
   steps.add(

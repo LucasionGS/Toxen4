@@ -4,6 +4,7 @@ import "../media_formats.dart";
 import "../storage/song_storage.dart";
 import "discord_presence.dart";
 import "folder_access.dart";
+import "hue_transport.dart";
 import "media_session.dart";
 import "media_tools.dart";
 import "picked_file.dart";
@@ -187,6 +188,10 @@ abstract interface class ToxenPlatform {
   /// Discord rich presence (`DIS-*`), or [NoDiscordPresence] where there is
   /// no desktop Discord. Only `bootstrap.dart` connects it.
   DiscordPresence get discordPresence;
+
+  /// Philips Hue networking (`HUE-*`), or [NoHueTransport] where there is no
+  /// UDP. Only `HueManager` uses it.
+  HueTransport get hueTransport;
 }
 
 /// What [ToxenPlatform.pickFiles] lets the user choose.

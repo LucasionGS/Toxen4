@@ -6,6 +6,7 @@ import "tabs/audio_visualizer_tab.dart";
 import "tabs/background_tab.dart";
 import "tabs/controls_tab.dart";
 import "tabs/general_tab.dart";
+import "tabs/hue_tab.dart";
 import "tabs/integrations_tab.dart";
 import "tabs/performance_tab.dart";
 import "tabs/sidepanel_tab.dart";
@@ -17,8 +18,8 @@ import "tabs/window_tab.dart";
 /// One settings tab (Toxen3 `SettingsPanel.tsx:34-76`, design §4.12).
 ///
 /// Extension point: a new tab is a [SettingsTab] in [settingsTabs] (or
-/// [visualsTabs] for Visuals' inner tabs). Account, Sync, Integrations and
-/// Hue join in Phase 7 the same way.
+/// [visualsTabs] for Visuals' inner tabs). Account, Sync and Integrations
+/// join in Phase 7 the same way.
 @immutable
 final class SettingsTab {
   /// Creates a tab.
@@ -92,6 +93,7 @@ final List<SettingsTab> settingsTabs = [
     title: "Advanced",
     builder: (context) => const AdvancedTab(),
   ),
+  SettingsTab(id: "hue", title: "Hue", builder: (context) => const HueTab()),
 ];
 
 /// Visuals' inner tabs (`settings-visuals-tab`).

@@ -9,9 +9,11 @@ import "../storage/song_storage.dart";
 import "../toxen_exception.dart";
 import "discord_presence.dart";
 import "folder_access.dart";
+import "hue_transport.dart";
 import "media_session.dart";
 import "media_tools.dart";
 import "no_discord_presence.dart";
+import "no_hue_transport.dart";
 import "no_media_tools.dart";
 import "save_file_dialog.dart";
 import "secret_store.dart";
@@ -185,6 +187,9 @@ final class ToxenPlatformWeb implements ToxenPlatform {
 
   @override
   DiscordPresence get discordPresence => const NoDiscordPresence();
+
+  @override
+  HueTransport get hueTransport => const NoHueTransport();
 
   @override
   late final MediaSession mediaSession = createWebMediaSession(

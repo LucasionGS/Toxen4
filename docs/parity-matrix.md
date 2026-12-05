@@ -282,7 +282,7 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | SB-18 | Component: Dynamic Lighting | `toxen/storyboard/components/dynamic_lighting` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | SB-19 | Component: Floating Title Reactive | `toxen/storyboard/components/floating_title_reactive` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | SB-20 | Component: Corner Pulse | `toxen/storyboard/components/corner_pulse` (`CustomPainter`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
-| SB-21 | Components: Philips Hue | `toxen/storyboard/components/hue_*` (four components) | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Needs `toxen_hue`; no-op elsewhere |
+| SB-21 | Components: Philips Hue | `toxen/storyboard/components/hue_*` (four components) | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done: writes to `HueManager.instance`; no-op without it |
 | SB-22 | Documented but missing components | `toxen/storyboard/components/visualizer_shuffle`, `visualizer_normalize`, `visualizer_pulse_background`, `background` alias | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | B-14: add the four documented components; the settings they toggle exist |
 | SB-23 | Reload storyboard | `toxen_app/ToxenApp.reloadStoryboard` + `toxen/platform/ToxenPlatform` menu | ✓ | — | ✓ | ✓ | — | — | 4 | Ctrl+Shift+S (KEY-12) |
 | SB-24 | Storyboard editor mode | `components/storyboard_editor/StoryboardEditor` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Convert to .OGG offer needs `ProcessMediaTools` (desktop). Parity screenshots: [warning](parity-screens/phase7/x-storyboard-warning.png), [editor](parity-screens/phase7/j-storyboard-editor.png), [mobile](parity-screens/phase7/m-storyboard-editor.png) |
@@ -403,8 +403,8 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 |---|---|---|---|---|---|---|---|---|---|---|
 | KEY-01 | Ctrl+F | `Shortcuts`/`Actions` focus search | ✓ | ~ | ✓ | ✓ | ~ | ✓ | 4 | And/iOS: hardware keyboard only; web may clash |
 | KEY-02 | Ctrl+Shift+F | `Shortcuts`/`Actions` show playing track | ✓ | ~ | ✓ | ✓ | ~ | ✓ | 4 | And/iOS: hardware keyboard only |
-| KEY-03 | Ctrl+H | `Shortcuts`/`Actions` Hue toggle | ✓ | — | ✓ | ✓ | — | — | 7 |  |
-| KEY-04 | Ctrl+Shift+↑ / ↓ | `Shortcuts`/`Actions` Hue brightness | ✓ | — | ✓ | ✓ | — | — | 7 |  |
+| KEY-03 | Ctrl+H | `Shortcuts`/`Actions` Hue toggle | ✓ | — | ✓ | ✓ | — | — | 7 | Done |
+| KEY-04 | Ctrl+Shift+↑ / ↓ | `Shortcuts`/`Actions` Hue brightness | ✓ | — | ✓ | ✓ | — | — | 7 | Done |
 | KEY-05 | Esc | `Shortcuts`/`Actions` toggle panel | ✓ | — | ✓ | ✓ | — | ✓ | 4 | B-15 (approved) adds Esc on web |
 | KEY-06 | Space | `Shortcuts`/`Actions` play/pause | ✓ | — | ✓ | ✓ | — | ✓ | 4 | B-15 (approved) adds Space on web |
 | KEY-07 | Ctrl+M | `Shortcuts`/`Actions` open Music | ✓ | — | ✓ | ✓ | — | — | 4 |  |
@@ -528,18 +528,18 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| HUE-01 | Bridge discovery | `toxen/integrations/hue/HueApi.discover` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 |  |
-| HUE-02 | Pairing | `toxen/integrations/hue/HueApi.register` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 |  |
-| HUE-03 | Entertainment area pick | `toxen/integrations/hue/HueApi.entertainmentAreas` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 |  |
-| HUE-04 | Streaming session | `toxen_hue` DTLS-PSK session | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | R-8: `webrtc-dtls` PSK support unverified; Android and iOS extras |
-| HUE-05 | Self-reconciling manager | `toxen/integrations/hue/HueManager.reconcile` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 |  |
-| HUE-06 | Send loop | `toxen/integrations/hue/HueManager` send loop | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Android needs a foreground service |
-| HUE-07 | Colour source | `toxen/integrations/hue/HueManager` colour source | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 |  |
-| HUE-08 | Audio-reactive modes | `toxen/integrations/hue/HueManager.computeAutoColors` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 |  |
-| HUE-09 | Storyboard control | `toxen/storyboard/components/hue_*` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | SB-21 |
-| HUE-10 | Shortcuts | `Shortcuts`/`Actions` Hue keys | ✓ | — | ✓ | ✓ | — | — | 7 | KEY-03, KEY-04 |
-| HUE-11 | Identify and diagnostics | `toxen/integrations/hue/HueManager.identify`, `diagnostics` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 |  |
-| HUE-12 | Settings tab | `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | iOS needs local-network permission and multicast entitlement |
+| HUE-01 | Bridge discovery | `toxen/integrations/hue/HueApi.discover` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done: discovery via `discovery.meethue.com` (Toxen3 has no mDNS) plus manual IP |
+| HUE-02 | Pairing | `toxen/integrations/hue/HueApi.register` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done: link-button retry loop, 15 x 2 s |
+| HUE-03 | Entertainment area pick | `toxen/integrations/hue/HueApi.entertainmentAreas` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done |
+| HUE-04 | Streaming session | `toxen_hue` DTLS-PSK session | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done. R-8 resolved: `webrtc-dtls` 0.12 supports the PSK suite; loopback and OpenSSL `s_server` interop tests pass. PSK identity is the `hue-application-id`, as Toxen3. Real bridge: needs Ion. iOS: no transport yet (local-network permission) |
+| HUE-05 | Self-reconciling manager | `toxen/integrations/hue/HueManager.reconcile` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done |
+| HUE-06 | Send loop | `toxen/integrations/hue/HueManager` send loop | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done. Android needs a foreground service |
+| HUE-07 | Colour source | `toxen/integrations/hue/HueManager` colour source | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done: resolved visualizer colour and rainbow, storyboard overrides included |
+| HUE-08 | Audio-reactive modes | `toxen/integrations/hue/HueManager.computeAutoColors` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done |
+| HUE-09 | Storyboard control | `toxen/storyboard/components/hue_*` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done. SB-21 |
+| HUE-10 | Shortcuts | `Shortcuts`/`Actions` Hue keys | ✓ | — | ✓ | ✓ | — | — | 7 | Done. KEY-03, KEY-04 |
+| HUE-11 | Identify and diagnostics | `toxen/integrations/hue/HueManager.identify`, `diagnostics` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done |
+| HUE-12 | Settings tab | `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done. Web shows why Hue is unavailable. iOS needs local-network permission and multicast entitlement |
 
 ## yt-dlp and ffmpeg
 

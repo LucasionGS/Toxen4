@@ -6,6 +6,7 @@ import "bootstrap.dart";
 import "components/shell/shell_events_host.dart";
 import "components/shell/toxen_root.dart";
 import "components/shell/toxen_scope.dart";
+import "toxen/integrations/hue/hue_manager.dart";
 import "toxen/settings.dart";
 import "toxen/statistics.dart";
 import "toxen/toxen_exception.dart";
@@ -85,6 +86,12 @@ class _ToxenAppState extends State<ToxenApp> {
       );
     } on Object catch (error) {
       debugPrint("Closing Discord presence failed: $error");
+    }
+    // Ends the stream cleanly, so the bridge frees its entertainment slot
+    try {
+      await HueManager.instance?.dispose().timeout(const Duration(seconds: 2));
+    } on Object catch (error) {
+      debugPrint("Closing the Hue stream failed: $error");
     }
     player.dispose();
     await player.engine.dispose();

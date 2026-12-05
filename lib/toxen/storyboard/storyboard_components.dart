@@ -108,8 +108,8 @@ SetValueComponent _background(String id) {
 ///
 /// Toxen3's own components, the four it documented but never registered
 /// (`visualizerShuffle`, `visualizerNormalize`, `visualizerPulseBackground`
-/// and `background`, the name its docs give `setBackground`), and the inert
-/// Hue components.
+/// and `background`, the name its docs give `setBackground`), and the Hue
+/// components.
 final List<StoryboardComponent> storyboardComponents = List.unmodifiable([
   // Visualizer
   SetValueComponent(
