@@ -11,14 +11,18 @@ import "sync_v2.dart";
 /// back as [SyncRefused]. Everything else that goes wrong throws a
 /// `ServerException`; `SyncEngine` retries the transient ones with backoff.
 /// A 404 from [me] means the server has no v2 (`SYNC-22`).
+///
+/// An [abort] future cancels the request when it completes (sync stopped,
+/// account switched); the call then throws a `ServerException`.
 abstract interface class SyncApi {
   /// `GET /v2/me`.
-  Future<SyncMe> me();
+  Future<SyncMe> me({Future<void>? abort});
 
   /// `GET /v2/sync/changes?since&limit`, one page.
   Future<ChangesPage> changes({
     required int since,
     int limit = SyncV2.changesLimitMax,
+    Future<void>? abort,
   });
 
   /// `HEAD /v2/blobs/:sha256`: the size when the user has the blob, else
@@ -27,7 +31,10 @@ abstract interface class SyncApi {
 
   /// `POST /v2/blobs/missing`, split into requests of
   /// [SyncV2.missingBlobsMax]: the hashes the server lacks, in order.
-  Future<List<String>> missingBlobs(List<String> sha256s);
+  Future<List<String>> missingBlobs(
+    List<String> sha256s, {
+    Future<void>? abort,
+  });
 
   /// `PUT /v2/blobs/:sha256` with a streamed body of known length.
   /// Refusals: [QuotaRefusal], [HashMismatchRefusal].
@@ -40,11 +47,19 @@ abstract interface class SyncApi {
   /// `POST /v2/tracks/:uid/commit`. Refusals:
   /// `StaleBaseRefusal<TrackManifest>`, [MissingBlobsRefusal],
   /// [QuotaRefusal].
-  Future<SyncResult<CommitResponse>> commit(String uid, CommitRequest request);
+  Future<SyncResult<CommitResponse>> commit(
+    String uid,
+    CommitRequest request, {
+    Future<void>? abort,
+  });
 
   /// `DELETE /v2/tracks/:uid?baseRev`. Refusal:
   /// `StaleBaseRefusal<TrackManifest>`.
-  Future<SyncResult<DeleteResponse>> deleteTrack(String uid, {int? baseRev});
+  Future<SyncResult<DeleteResponse>> deleteTrack(
+    String uid, {
+    int? baseRev,
+    Future<void>? abort,
+  });
 
   /// `GET /v2/tracks/:uid/files/:path` with the auth header; the body
   /// streams. Throws a `ServerException` unless it answers 200.

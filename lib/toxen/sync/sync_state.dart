@@ -1,11 +1,13 @@
 import "dart:async";
 import "dart:convert";
+import "dart:math" as math;
 
 import "package:flutter/foundation.dart";
 import "package:uuid/uuid.dart";
 
 import "../platform/folder_access.dart";
 import "../storage/song_storage.dart";
+import "json_equality.dart";
 import "merge.dart";
 import "sync_state_types.dart";
 
@@ -20,7 +22,8 @@ export "sync_state_types.dart";
 ///   JSON, written atomically, [saveDebounce] after the last change. Reset
 ///   when `userId`, `server` or `version` differ. Shared with Toxen3 on a
 ///   shared library; before writing, a file changed by someone else since
-///   the last read is reloaded instead of overwritten.
+///   the last read is merged in per song, job and conflict: entries changed
+///   here since the last read or write win, the rest come from the file.
 /// - [machineFileName] in app data (`FolderAccess`), 2-space JSON.
 abstract final class SyncState {
   /// The library-level path of the sync file.
@@ -49,10 +52,12 @@ abstract final class SyncState {
   static SongStorage? _library;
   static bool _loaded = false;
   static Timer? _saveTimer;
-  static Future<void> _writing = Future.value();
+  static Future<bool> _writing = Future.value(true);
 
-  // The file's text as last read or written, to notice another writer
+  // The file's text as last read or written, to notice another writer, and
+  // the state it held: the base of the merge with another writer's file
   static String? _lastText;
+  static Map<String, Object?>? _lastJson;
 
   /// The loaded library state. Empty before [load].
   static SyncStateData get data => _data;
@@ -130,7 +135,7 @@ abstract final class SyncState {
     await flush();
     _library = library;
     _loaded = true;
-    _lastText = null;
+    _setLast(null);
 
     if (library == null) {
       if (_data.userId != userId || _data.server != server) {
@@ -140,8 +145,8 @@ abstract final class SyncState {
     }
 
     final text = await _readText(library);
-    _lastText = text;
     final parsed = text == null ? null : await _parse(library, text);
+    _setLast(text, parsed);
     if (parsed != null &&
         (parsed.userId != userId || parsed.server != server)) {
       debugPrint(
@@ -163,7 +168,7 @@ abstract final class SyncState {
     await flush();
     _data = SyncStateData.empty(null, "");
     _library = null;
-    _lastText = null;
+    _setLast(null);
     _loaded = false;
   }
 
@@ -175,21 +180,28 @@ abstract final class SyncState {
       unawaited(
         _write().catchError((Object error) {
           debugPrint("Unable to save the sync state. $error");
+          return false;
         }),
       );
     });
   }
 
   /// Writes now if a write is pending, else waits for a running one.
-  static Future<void> flush() async {
+  /// Returns whether every change is on disk: `false` when the write failed
+  /// (logged, not thrown). Memory-only state has nothing to write and
+  /// returns `true`. Callers that delete files on the strength of the state
+  /// (a cleared base) must not do so on `false`.
+  static Future<bool> flush() async {
     final pending = _saveTimer;
     if (pending != null) {
       pending.cancel();
       _saveTimer = null;
-      await _write();
-    } else {
-      await _writing;
+      return _write().catchError((Object error) {
+        debugPrint("Unable to save the sync state. $error");
+        return false;
+      });
     }
+    return _writing;
   }
 
   /// Forgets everything without writing. For tests.
@@ -202,8 +214,8 @@ abstract final class SyncState {
     _appData = null;
     _library = null;
     _loaded = false;
-    _lastText = null;
-    _writing = Future.value();
+    _setLast(null);
+    _writing = Future.value(true);
     clock = DateTime.now;
     timer = Timer.new;
   }
@@ -243,31 +255,154 @@ abstract final class SyncState {
     return null;
   }
 
-  static Future<void> _write() {
-    final write = _writing.catchError((Object _) {}).then((_) async {
+  /// Remembers [text] as the file's content and [parsed] (its state) as the
+  /// base of the next merge. The base is a deep copy, not live objects.
+  static void _setLast(String? text, [SyncStateData? parsed]) {
+    _lastText = text;
+    _lastJson = parsed == null
+        ? null
+        : jsonDecode(jsonEncode(parsed.toJson())) as Map<String, Object?>;
+  }
+
+  static Future<bool> _write() {
+    final write = _writing.then((_) async {
       final library = _library;
-      if (library == null) return;
+      if (library == null) return true;
       // Someone else (Toxen3 on a shared library) wrote since our last read:
-      // take theirs rather than overwrite it
+      // merge theirs in, never overwrite it or drop changes made here
       final current = await _readText(library);
       if (current != null && current != _lastText) {
         final parsed = await _parse(library, current);
         if (parsed != null &&
             parsed.userId == _data.userId &&
             parsed.server == _data.server) {
-          debugPrint("The sync state changed on disk. Reloaded it.");
-          _data = parsed;
-          _lastText = current;
-          return;
+          debugPrint("The sync state changed on disk. Merged it in.");
+          _mergeFromDisk(parsed);
         }
       }
       final text = jsonEncode(_data.toJson());
       await library.writeLibraryText(libraryRelPath, text);
       _lastText = text;
+      _lastJson = jsonDecode(text) as Map<String, Object?>;
+      return true;
     });
-    _writing = write.catchError((Object _) {});
+    _writing = write.catchError((Object _) => false);
     return write;
   }
+
+  /// Three-way merge of [disk] into the loaded state, with the state last
+  /// read or written as the base. Entries changed here since then win; the
+  /// others take the disk copy, assigned in place so the objects the engine
+  /// holds stay the live ones.
+  static void _mergeFromDisk(SyncStateData disk) {
+    final base = _lastJson;
+    final baseSongs = _jsonMap(base?["songs"]);
+    final basePlaylists = _jsonMap(base?["playlists"]);
+    final basePending = {
+      for (final job in _jsonList(base?["pending"]))
+        if (job is Map) job["uid"]: job,
+    };
+    final baseConflicts = {
+      for (final conflict in _jsonList(base?["conflicts"]))
+        if (conflict is Map) conflict["id"]: conflict,
+    };
+
+    // Songs
+    var keptOverDisk = false;
+    for (final uid in {..._data.songs.keys, ...disk.songs.keys}) {
+      final mine = _data.songs[uid];
+      final theirs = disk.songs[uid];
+      final mineJson = mine?.toJson();
+      if (!jsonEquals(mineJson, baseSongs[uid])) {
+        final theirsRev = theirs?.remote?.rev;
+        final mineRev = mine?.remote?.rev;
+        if (theirsRev != null && (mineRev == null || mineRev < theirsRev)) {
+          keptOverDisk = true;
+        }
+        continue;
+      }
+      if (theirs == null) {
+        _data.songs.remove(uid);
+      } else if (mine == null) {
+        _data.songs[uid] = theirs;
+      } else {
+        mine.assignFrom(theirs);
+      }
+    }
+
+    // Playlists
+    for (final id in {..._data.playlists.keys, ...disk.playlists.keys}) {
+      final mine = _data.playlists[id];
+      final theirs = disk.playlists[id];
+      if (!jsonEquals(mine?.toJson(), basePlaylists[id])) continue;
+      if (theirs == null) {
+        _data.playlists.remove(id);
+      } else if (mine == null) {
+        _data.playlists[id] = theirs;
+      } else {
+        mine.assignFrom(theirs);
+      }
+    }
+
+    // Queue
+    final diskJobs = {for (final job in disk.pending) job.uid: job};
+    final uids = {for (final job in _data.pending) job.uid, ...diskJobs.keys};
+    for (final uid in uids) {
+      final index = _data.pending.indexWhere((job) => job.uid == uid);
+      final mine = index < 0 ? null : _data.pending[index];
+      final theirs = diskJobs[uid];
+      if (!jsonEquals(mine?.toJson(), basePending[uid])) continue;
+      if (theirs == null) {
+        _data.pending.removeAt(index);
+      } else if (mine == null) {
+        _data.pending.add(theirs);
+      } else if (mine.enqueuedAt == theirs.enqueuedAt) {
+        mine.assignFrom(theirs);
+      } else {
+        _data.pending[index] = theirs;
+      }
+    }
+
+    // Conflicts
+    final diskConflicts = {
+      for (final conflict in disk.conflicts) conflict.id: conflict,
+    };
+    final ids = {
+      for (final conflict in _data.conflicts) conflict.id,
+      ...diskConflicts.keys,
+    };
+    for (final id in ids) {
+      final index = _data.conflicts.indexWhere((c) => c.id == id);
+      final mine = index < 0 ? null : _data.conflicts[index];
+      final theirs = diskConflicts[id];
+      if (!jsonEquals(mine?.toJson(), baseConflicts[id])) continue;
+      if (theirs == null) {
+        _data.conflicts.removeAt(index);
+      } else if (mine == null) {
+        _data.conflicts.add(theirs);
+      } else {
+        _data.conflicts[index] = theirs;
+      }
+    }
+
+    // Cursor: theirs only when no song kept here may lack the changes it
+    // covers. An older cursor only pulls some changes again.
+    final basePulled = base?["lastPulledRev"];
+    if (_data.lastPulledRev == basePulled && !keptOverDisk) {
+      _data.lastPulledRev = disk.lastPulledRev;
+    } else if (disk.lastPulledRev != basePulled) {
+      _data.lastPulledRev = math.min(disk.lastPulledRev, _data.lastPulledRev);
+    }
+    if (_data.lastSyncAt == base?["lastSyncAt"]) {
+      _data.lastSyncAt = disk.lastSyncAt;
+    }
+  }
+
+  static Map<Object?, Object?> _jsonMap(Object? value) =>
+      value is Map ? value : const {};
+
+  static List<Object?> _jsonList(Object? value) =>
+      value is List ? value : const [];
 
   //#endregion
 

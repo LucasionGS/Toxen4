@@ -20,9 +20,13 @@ final class HttpSyncApi implements SyncApi {
   //#region Account and changelog
 
   @override
-  Future<SyncMe> me() async {
+  Future<SyncMe> me({Future<void>? abort}) async {
     try {
-      final answer = await client.sendJson("GET", client.v2("/me"));
+      final answer = await client.sendJson(
+        "GET",
+        client.v2("/me"),
+        abort: abort,
+      );
       return SyncMe.fromJson(answer.object);
     } on ServerException catch (error) {
       // An old server answers 404 or serves its web client (2xx, not JSON).
@@ -40,10 +44,12 @@ final class HttpSyncApi implements SyncApi {
   Future<ChangesPage> changes({
     required int since,
     int limit = SyncV2.changesLimitMax,
+    Future<void>? abort,
   }) async {
     final answer = await client.sendJson(
       "GET",
       client.v2("/sync/changes", query: {"since": "$since", "limit": "$limit"}),
+      abort: abort,
     );
     return ChangesPage.fromJson(answer.object);
   }
@@ -70,13 +76,17 @@ final class HttpSyncApi implements SyncApi {
   }
 
   @override
-  Future<List<String>> missingBlobs(List<String> sha256s) async {
+  Future<List<String>> missingBlobs(
+    List<String> sha256s, {
+    Future<void>? abort,
+  }) async {
     final missing = <String>[];
     for (final chunk in _chunks(_unique(sha256s), SyncV2.missingBlobsMax)) {
       final answer = await client.sendJson(
         "POST",
         client.v2("/blobs/missing"),
         json: {"sha256": chunk},
+        abort: abort,
       );
       missing.addAll(_strings(answer.object["missing"]));
     }
@@ -106,13 +116,15 @@ final class HttpSyncApi implements SyncApi {
   @override
   Future<SyncResult<CommitResponse>> commit(
     String uid,
-    CommitRequest request,
-  ) async {
+    CommitRequest request, {
+    Future<void>? abort,
+  }) async {
     final answer = await client.sendJson(
       "POST",
       client.v2("/tracks/${Uri.encodeComponent(uid)}/commit"),
       json: request.toJson(),
       expected: {409, 413, 422},
+      abort: abort,
     );
     return _result(
       answer,
@@ -125,6 +137,7 @@ final class HttpSyncApi implements SyncApi {
   Future<SyncResult<DeleteResponse>> deleteTrack(
     String uid, {
     int? baseRev,
+    Future<void>? abort,
   }) async {
     final answer = await client.sendJson(
       "DELETE",
@@ -133,6 +146,7 @@ final class HttpSyncApi implements SyncApi {
         query: baseRev == null ? null : {"baseRev": "$baseRev"},
       ),
       expected: {409},
+      abort: abort,
     );
     return _result(
       answer,

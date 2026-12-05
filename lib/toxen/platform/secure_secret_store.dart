@@ -18,8 +18,14 @@ final class SecureSecretStore implements SecretStore {
   /// Prefix of every key, so Toxen's entries are easy to tell apart.
   static const _prefix = "toxen4.";
 
+  /// The value a key is overwritten with when the keychain refuses to delete
+  /// it. Read as absent.
+  static const _tombstone = "\u0000toxen4.deleted";
+
   final FlutterSecureStorage _storage;
   final _memory = MemorySecretStore();
+  // Keys whose keychain delete failed this session: never read back
+  final _deleted = <String>{};
   var _persistent = true;
 
   @override
@@ -27,17 +33,20 @@ final class SecureSecretStore implements SecretStore {
 
   @override
   Future<String?> read(String key) async {
-    try {
-      final value = await _storage.read(key: "$_prefix$key");
-      if (value != null) return value;
-    } catch (error) {
-      _fallBack("read", error);
+    if (!_deleted.contains(key)) {
+      try {
+        final value = await _storage.read(key: "$_prefix$key");
+        if (value != null && value != _tombstone) return value;
+      } catch (error) {
+        _fallBack("read", error);
+      }
     }
     return _memory.read(key);
   }
 
   @override
   Future<void> write(String key, String value) async {
+    _deleted.remove(key);
     try {
       await _storage.write(key: "$_prefix$key", value: value);
       _persistent = true;
@@ -48,13 +57,24 @@ final class SecureSecretStore implements SecretStore {
     }
   }
 
+  /// Deletes [key]. When the keychain refuses the delete, the entry is
+  /// overwritten with a tombstone that [read] treats as absent, so a deleted
+  /// session doesn't come back on the next start; this session forgets it
+  /// either way.
   @override
   Future<void> delete(String key) async {
     await _memory.delete(key);
     try {
       await _storage.delete(key: "$_prefix$key");
+      _deleted.remove(key);
     } catch (error) {
       _fallBack("delete", error);
+      _deleted.add(key);
+      try {
+        await _storage.write(key: "$_prefix$key", value: _tombstone);
+      } catch (error) {
+        debugPrint("SecretStore: unable to overwrite \"$key\" either. $error");
+      }
     }
   }
 

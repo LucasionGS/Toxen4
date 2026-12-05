@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:convert";
 import "dart:typed_data";
 
+import "package:flutter_secure_storage/flutter_secure_storage.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart" as http;
 import "package:http/testing.dart" as http_testing;
@@ -610,5 +611,114 @@ void main() {
       await store.delete("session");
       expect(await store.read("session"), isNull);
     });
+
+    test("a refused delete leaves a tombstone, not the session", () async {
+      final keychain = _Keychain();
+      final store = SecureSecretStore(storage: keychain);
+      await store.write("session", "token");
+      keychain.refuseDeletes = true;
+      await store.delete("session");
+      expect(keychain.values["toxen4.session"], isNot("token"));
+      expect(await store.read("session"), isNull);
+      // The next start reads the keychain afresh
+      expect(
+        await SecureSecretStore(storage: keychain).read("session"),
+        isNull,
+      );
+    });
   });
+
+  group("ServerClient timeouts", () {
+    ServerClient stalled(Future<ServerResponse> Function() answer) =>
+        ServerClient(
+          transport: _ManualTransport(answer),
+          readServer: () => "https://example.test/api",
+          readToken: () => null,
+          readDeviceId: () => null,
+          clientId: "toxen4/test",
+          idleTimeout: const Duration(milliseconds: 50),
+        );
+
+    test("a server that never answers fails after the idle timeout", () async {
+      final client = stalled(() => Completer<ServerResponse>().future);
+      await expectLater(
+        client.send("GET", Uri.parse("https://example.test/api/x")),
+        throwsA(
+          isA<ServerException>().having(
+            (error) => error.message,
+            "message",
+            contains("stopped answering"),
+          ),
+        ),
+      );
+    });
+
+    test("a body that stalls fails instead of hanging", () async {
+      final body = StreamController<List<int>>();
+      final client = stalled(
+        () async =>
+            ServerResponse(status: 200, headers: const {}, body: body.stream),
+      );
+      final response = await client.send(
+        "GET",
+        Uri.parse("https://example.test/api/x"),
+      );
+      body.add([1]);
+      await expectLater(
+        response.body.toList(),
+        throwsA(isA<ServerException>()),
+      );
+      await body.close();
+    });
+
+    test("an abort cancels a request the server holds", () async {
+      final client = stalled(() => Completer<ServerResponse>().future);
+      final abort = Completer<void>();
+      final sending = client.send(
+        "GET",
+        Uri.parse("https://example.test/api/x"),
+        abort: abort.future,
+      );
+      abort.complete();
+      await expectLater(sending, throwsA(isA<ServerException>()));
+    });
+  });
+}
+
+/// A keychain in memory that can refuse deletes.
+final class _Keychain implements FlutterSecureStorage {
+  final values = <String, String>{};
+  bool refuseDeletes = false;
+
+  @override
+  Object? noSuchMethod(Invocation invocation) {
+    final key = invocation.namedArguments[#key] as String;
+    switch (invocation.memberName) {
+      case #read:
+        return Future<String?>.value(values[key]);
+      case #write:
+        values[key] = invocation.namedArguments[#value] as String;
+        return Future<void>.value();
+      case #delete:
+        if (refuseDeletes) {
+          return Future<void>.error(StateError("The keyring is locked."));
+        }
+        values.remove(key);
+        return Future<void>.value();
+    }
+    return super.noSuchMethod(invocation);
+  }
+}
+
+/// A transport that answers with [answer], ignoring the abort.
+final class _ManualTransport implements ServerTransport {
+  _ManualTransport(this.answer);
+
+  final Future<ServerResponse> Function() answer;
+
+  @override
+  Future<ServerResponse> send(ServerRequest request) => answer();
+
+  @override
+  void close() {}
 }

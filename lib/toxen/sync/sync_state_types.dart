@@ -190,6 +190,22 @@ final class SongSyncState {
   /// Whether [remote] is a live track (not a tombstone).
   bool get isRemoteLive => remote != null && !remote!.deleted;
 
+  /// Copies every field of [other] into this state, so references the
+  /// engine holds stay live when `SyncState` takes a copy from disk.
+  void assignFrom(SongSyncState other) {
+    baseRev = other.baseRev;
+    baseInfo = other.baseInfo;
+    baseInfoUpdatedAt = other.baseInfoUpdatedAt;
+    baseFiles = other.baseFiles;
+    hashCache = other.hashCache;
+    remote = other.remote;
+    pinned = other.pinned;
+    keepInCloud = other.keepInCloud;
+    upload = other.upload;
+    localInfoUpdatedAt = other.localInfoUpdatedAt;
+    lastError = other.lastError;
+  }
+
   /// Toxen3's shape.
   Map<String, Object?> toJson() => {
     "baseRev": baseRev,
@@ -366,6 +382,13 @@ final class PendingJob {
   /// Exponential backoff: not before this (Unix ms).
   int notBefore;
 
+  /// Copies the mutable fields of [other] (a job for the same uid).
+  void assignFrom(PendingJob other) {
+    reason = other.reason;
+    attempts = other.attempts;
+    notBefore = other.notBefore;
+  }
+
   /// Toxen3's shape.
   Map<String, Object?> toJson() => {
     "uid": uid,
@@ -401,6 +424,13 @@ final class PlaylistSyncState {
 
   /// Latest server manifest seen (tombstones too).
   PlaylistManifest? remote;
+
+  /// Copies every field of [other] into this state.
+  void assignFrom(PlaylistSyncState other) {
+    base = other.base;
+    baseRev = other.baseRev;
+    remote = other.remote;
+  }
 
   /// Toxen3's shape.
   Map<String, Object?> toJson() => {

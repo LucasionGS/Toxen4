@@ -198,6 +198,9 @@ abstract final class SyncEngine {
   static Future<void>? _pulling;
   static bool _pullAgain = false;
   static Completer<void> _abort = Completer();
+  // Moves on with every stop; pull and job code started under an older one
+  // drop their results
+  static int _generation = 0;
   static StreamSubscription<SongStorageChange>? _changes;
 
   static int? _accountUserId() => Account.user?.id;
@@ -287,9 +290,14 @@ abstract final class SyncEngine {
       _disable("Log in to sync your library.");
       return;
     }
+    if (_abort.isCompleted) _abort = Completer();
+    final generation = _generation;
 
     try {
-      _setMe(await _apiOrThrow.me());
+      final me = await _apiOrThrow.me(abort: _abort.future);
+      // Stopped (logout, account switch) while asking
+      if (generation != _generation) return;
+      _setMe(me);
       _offline = false;
     } on ServerException catch (error) {
       if (error.status == 404) {
@@ -327,9 +335,9 @@ abstract final class SyncEngine {
       debugPrint("Sync starts offline. $error");
     }
 
+    if (generation != _generation) return;
     _running = true;
     _disabledReason = null;
-    _abort = Completer();
     _auto = Settings.get(SettingKeys.autoSync);
     _addListeners();
     _pruneConflicts();
@@ -346,10 +354,13 @@ abstract final class SyncEngine {
   /// Stops timers and transfers and flushes `SyncState` (logout, quit,
   /// library switch). Queued jobs stay for the next start.
   static Future<void> stop() async {
+    // Cancels a starting init as well: its `me()` aborts and it sees the
+    // new generation
+    _generation++;
+    if (!_abort.isCompleted) _abort.complete();
     if (!_running) return;
     _running = false;
     _items?.stop();
-    if (!_abort.isCompleted) _abort.complete();
     _removeListeners();
     _stopPolling();
     for (final timer in _debounce.values) {
@@ -361,6 +372,9 @@ abstract final class SyncEngine {
     _remoteTimer?.cancel();
     _remoteTimer = null;
     _active.clear();
+    // Requests see the abort above, so neither waits on a stalled server
+    final pulling = _pulling;
+    if (pulling != null) await pulling.catchError((Object _) {});
     await Future.wait([..._locks.values]);
     _resolveIdle();
     await SyncState.flush();
@@ -574,7 +588,7 @@ abstract final class SyncEngine {
         ..keepInCloud = true;
       SyncState.clearBase(uid);
       SyncState.dequeue(uid);
-      await SyncState.flush();
+      await _flushBeforeDelete(song);
       await _deleteLocalFolder(storage, local);
       events._song.add(SyncSongChange(uid: uid, remote: remote));
     });
@@ -668,13 +682,13 @@ abstract final class SyncEngine {
     await _exclusive(uid, () async {
       // The base goes first, so the local copy never reads as a deletion
       SyncState.clearBase(uid);
-      state
+      SyncState.song(uid)
         ..upload = false
         ..pinned = false;
       if (scope == SyncDeleteScope.everywhere &&
           local != null &&
           storage != null) {
-        await SyncState.flush();
+        await _flushBeforeDelete(song);
         await _deleteLocalFolder(storage, local);
       }
       try {
@@ -846,13 +860,8 @@ abstract final class SyncEngine {
     final done = Completer<void>();
     _waiters.putIfAbsent(uid, () => []).add(done);
     _emitStatus(uid);
-    unawaited(
-      SyncState.flush()
-          .catchError((Object error) {
-            debugPrint("Unable to save the sync state. $error");
-          })
-          .then((_) => _pump()),
-    );
+    // A failed write is logged by flush; the job runs either way
+    unawaited(SyncState.flush().then((_) => _pump()));
     return done.future;
   }
 
@@ -920,9 +929,15 @@ abstract final class SyncEngine {
 
   static Future<void> _runJob(PendingJob job) async {
     final uid = job.uid;
+    final generation = _generation;
     _rerun.remove(uid);
     try {
       await _exclusive(uid, () => _processJob(job));
+      if (generation != _generation) {
+        // Stopped meanwhile: the state may already be another account's
+        _settleWaiters(uid, const SyncException("Sync was stopped."));
+        return;
+      }
       if (_rerun.remove(uid)) {
         job
           ..attempts = 0
@@ -1066,14 +1081,21 @@ abstract final class SyncEngine {
   }
 
   static Future<void> _pullOnce() async {
+    // A stop (logout, account switch) during a request moves the generation
+    // on: the pages of the old account must not land in the new state
+    final generation = _generation;
     final data = SyncState.data;
+    final abort = _abort.future;
     var since = data.lastPulledRev;
     var fullResync = false;
     final seen = <String>{};
     final touched = <String>{};
     final items = <SyncChange>[];
     while (true) {
-      final page = await _apiOrThrow.changes(since: since);
+      final page = await _apiOrThrow.changes(since: since, abort: abort);
+      if (generation != _generation || !identical(data, SyncState.data)) {
+        return;
+      }
       _offline = false;
       fullResync = fullResync || page.fullResync;
       for (final change in page.changes) {
@@ -1082,7 +1104,9 @@ abstract final class SyncEngine {
           continue;
         }
         seen.add(change.manifest.uid);
-        if (_storeRemote(change.manifest)) touched.add(change.manifest.uid);
+        if (_storeRemote(change.manifest, data)) {
+          touched.add(change.manifest.uid);
+        }
       }
       since = page.nextSince;
       // During a full resync the cursor only moves once every page is in,
@@ -1120,8 +1144,10 @@ abstract final class SyncEngine {
 
   /// Stores a manifest unless an equal or newer rev is known. Returns
   /// whether it was stored.
-  static bool _storeRemote(TrackManifest manifest) {
-    final state = SyncState.song(manifest.uid);
+  static bool _storeRemote(TrackManifest manifest, [SyncStateData? data]) {
+    final state = data == null
+        ? SyncState.song(manifest.uid)
+        : data.songs.putIfAbsent(manifest.uid, SongSyncState.new);
     final known = state.remote;
     if (known != null && known.rev > manifest.rev) return false;
     if (known != null &&
@@ -1253,7 +1279,7 @@ abstract final class SyncEngine {
 
   static Future<void> _refreshMe() async {
     try {
-      _setMe(await _apiOrThrow.me());
+      _setMe(await _apiOrThrow.me(abort: _abort.future));
       _offline = false;
       final me = _me!;
       if (_uploadsBlocked != null &&
@@ -1496,7 +1522,7 @@ abstract final class SyncEngine {
       }
       final missing = (await api.missingBlobs([
         for (final upload in files.uploads) upload.sha256,
-      ])).toSet();
+      ], abort: _abort.future)).toSet();
       final toSend = [
         for (final upload in files.uploads)
           if (missing.contains(upload.sha256)) upload,
@@ -1548,7 +1574,7 @@ abstract final class SyncEngine {
     var rev = plan.baseRev;
     final request = toCommitRequest(plan);
     if (request != null) {
-      final result = await api.commit(uid, request);
+      final result = await api.commit(uid, request, abort: _abort.future);
       switch (result) {
         case SyncOk(:final value):
           rev = value.rev;
@@ -2094,6 +2120,7 @@ abstract final class SyncEngine {
           files: files.isEmpty ? null : files,
           deletes: deletes.isEmpty ? null : deletes,
         ),
+        abort: _abort.future,
       );
       switch (result) {
         case SyncOk(:final value):
@@ -2278,6 +2305,19 @@ abstract final class SyncEngine {
     return (name: await storage.createSongFolder(uid), resume: false);
   }
 
+  /// Writes the cleared base of [song] to `sync.json` before its folder is
+  /// deleted. Throws when the write failed: a missing copy with a base on
+  /// disk reads as "deleted here", and the next sync would delete the cloud
+  /// track.
+  static Future<void> _flushBeforeDelete(Song song) async {
+    if (await SyncState.flush()) return;
+    throw SyncException(
+      "Unable to save the sync state, so \"${song.displayName}\" was kept "
+      "on this device. Check that the library folder is writable and try "
+      "again.",
+    );
+  }
+
   static Future<void> _deleteLocalFolder(
     SyncableSongStorage storage,
     Song song,
@@ -2295,7 +2335,11 @@ abstract final class SyncEngine {
   static Future<void> _deleteRemote(String uid, int? baseRev) async {
     var rev = baseRev;
     for (var attempt = 0; attempt <= maxCommitRetries; attempt++) {
-      final result = await _apiOrThrow.deleteTrack(uid, baseRev: rev);
+      final result = await _apiOrThrow.deleteTrack(
+        uid,
+        baseRev: rev,
+        abort: _abort.future,
+      );
       switch (result) {
         case SyncOk(:final value):
           final state = SyncState.song(uid);

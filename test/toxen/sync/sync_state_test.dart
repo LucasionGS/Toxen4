@@ -144,18 +144,48 @@ void main() {
       expect(song["pinned"], isTrue);
     });
 
-    test("reloads instead of overwriting a file another app changed", () async {
+    test(
+      "merges a file another app changed and keeps changes made here",
+      () async {
+        await SyncState.load(storage, userId: 42, server: _server);
+        SyncState.song("kept").baseRev = 5;
+        SyncState.song("theirs").baseRev = 1;
+        expect(await SyncState.flush(), isTrue);
+        final held = SyncState.peekSong("kept")!;
+        final heldTheirs = SyncState.peekSong("theirs")!;
+
+        final theirs = SyncStateData.fromJson(await written())
+          ..lastPulledRev = 99;
+        theirs.songs["theirs"]!.baseRev = 2;
+        theirs.songs["new"] = SongSyncState()..pinned = true;
+        await storage.writeLibraryText(
+          SyncState.libraryRelPath,
+          jsonEncode(theirs.toJson()),
+        );
+        // Changed here meanwhile: the cleared base must survive
+        SyncState.clearBase("kept");
+        SyncState.song("mine");
+        expect(await SyncState.flush(), isTrue);
+
+        expect(SyncState.data.lastPulledRev, 99);
+        expect(identical(SyncState.peekSong("kept"), held), isTrue);
+        expect(identical(SyncState.peekSong("theirs"), heldTheirs), isTrue);
+        expect(heldTheirs.baseRev, 2, reason: "untouched here: theirs wins");
+        final songs = (await written())["songs"]! as Map;
+        expect((songs["kept"] as Map)["baseRev"], isNull);
+        expect(songs.keys, containsAll(["kept", "theirs", "new", "mine"]));
+        expect((await written())["lastPulledRev"], 99);
+      },
+    );
+
+    test("flush reports a failed write", () async {
       await SyncState.load(storage, userId: 42, server: _server);
-      await SyncState.flush();
-      final theirs = SyncStateData.empty(42, _server)..lastPulledRev = 99;
-      await storage.writeLibraryText(
-        SyncState.libraryRelPath,
-        jsonEncode(theirs.toJson()),
-      );
-      SyncState.song("mine");
-      await SyncState.flush();
-      expect(SyncState.data.lastPulledRev, 99);
-      expect((await written())["lastPulledRev"], 99);
+      storage.failLibraryWrites = true;
+      SyncState.song("x");
+      expect(await SyncState.flush(), isFalse);
+      storage.failLibraryWrites = false;
+      SyncState.save();
+      expect(await SyncState.flush(), isTrue);
     });
 
     test("memory only without a library storage", () async {

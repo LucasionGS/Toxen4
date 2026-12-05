@@ -4,6 +4,7 @@ import "dart:typed_data";
 import "package:http/http.dart" as http;
 
 import "../toxen_exception.dart";
+import "http_client_factory.dart";
 import "server_transport.dart";
 
 /// [ServerTransport] over `package:http`, which uses `dart:io` natively and
@@ -13,9 +14,16 @@ import "server_transport.dart";
 /// builds (`SYNC-19`); the browser client buffers them.
 final class HttpServerTransport implements ServerTransport {
   /// Creates a transport. Pass [client] to share or fake the connection
-  /// pool.
-  HttpServerTransport({http.Client? client})
-    : _client = client ?? http.Client();
+  /// pool; the default one gives up on a connection that isn't made within
+  /// [connectionTimeout] (native builds).
+  HttpServerTransport({
+    http.Client? client,
+    Duration connectionTimeout = defaultConnectionTimeout,
+  }) : _client =
+           client ?? createHttpClient(connectionTimeout: connectionTimeout);
+
+  /// How long the default client waits for a connection.
+  static const defaultConnectionTimeout = Duration(seconds: 15);
 
   final http.Client _client;
 

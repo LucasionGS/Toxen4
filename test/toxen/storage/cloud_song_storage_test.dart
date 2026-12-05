@@ -11,6 +11,7 @@ import "package:toxen/toxen/server/server_config.dart";
 import "package:toxen/toxen/song.dart";
 import "package:toxen/toxen/storage/cloud_song_storage.dart";
 import "package:toxen/toxen/storage/song_storage.dart";
+import "package:toxen/toxen/storage/verified_file_writer.dart";
 import "package:toxen/toxen/sync/http_sync_api.dart";
 import "package:toxen/toxen/sync/sync_state.dart";
 import "package:toxen/toxen/sync/sync_v2.dart";
@@ -181,6 +182,115 @@ void main() {
     expect(File(first).existsSync(), isFalse, reason: "the old copy is pruned");
   });
 
+  test("the audio and a video background don't evict each other", () async {
+    await seed();
+    await fake.commitAs(
+      "toxen3",
+      email: _email,
+      uid: _uid,
+      baseRev: state.songs[_uid]!.remote!.rev,
+      files: {"bg.mp4": bytes("video")},
+    );
+    await pull();
+    final song = cloudSong();
+    final audio = await storage.audioSource(song, "song.mp3");
+    final video = await storage.videoSource(song, "bg.mp4");
+    final audioPath = (audio! as FileAudioSource).path;
+    expect(File(audioPath).existsSync(), isTrue);
+    expect(File(video!.location).readAsStringSync(), "video");
+    expect(audioPath, contains(CloudSongStorage.relPathKey("song.mp3")));
+  });
+
+  test("writeStreamVerified writes with backpressure and keeps nothing on a "
+      "mismatch", () async {
+    final target = "${cacheDir.path}/big.bin";
+    final temp = "$target.part";
+    const chunk = 64 * 1024;
+    var produced = 0;
+    Stream<List<int>> chunks() async* {
+      for (var i = 0; i < 64; i++) {
+        // The writer pulls the next chunk only once the last one is written
+        if (produced > 0) {
+          expect(
+            File(temp).lengthSync(),
+            greaterThanOrEqualTo((produced - 1) * chunk),
+          );
+        }
+        produced++;
+        yield Uint8List(chunk);
+      }
+    }
+
+    final expected = crypto.sha256.convert(Uint8List(64 * chunk)).toString();
+    final actual = await writeStreamVerified(
+      target,
+      chunks(),
+      sha256: expected,
+      tempPath: temp,
+    );
+    expect(actual, expected);
+    expect(File(target).lengthSync(), 64 * chunk);
+    expect(File(temp).existsSync(), isFalse);
+
+    final wrong = await writeStreamVerified(
+      "${cacheDir.path}/wrong.bin",
+      Stream.value(bytes("x")),
+      sha256: expected,
+      tempPath: "${cacheDir.path}/wrong.bin.part",
+    );
+    expect(wrong, isNot(expected));
+    expect(
+      cacheDir.listSync().map((e) => e.path),
+      isNot(contains(endsWith("wrong.bin"))),
+    );
+  });
+
+  test("saveInfo keeps the raw info and merges a stale song", () async {
+    await fake.commitAs(
+      "toxen3",
+      email: _email,
+      uid: _uid,
+      baseRev: null,
+      info: {
+        "uid": _uid,
+        "artist": "Artist",
+        "title": "Title",
+        "album": null,
+        "toxen3Only": {"kept": true},
+        "playlistSettings": {
+          "Road Trip": {"volume": 50},
+        },
+        "paths": {"media": "song.mp3"},
+      },
+      files: {"song.mp3": bytes("audio")},
+    );
+    await pull();
+    final song = Song.fromJson((await storage.listSongs()).songs.single.info);
+    // Another device edits the artist, and this device pulls it, while the
+    // song object is still the older rev
+    final seen = state.songs[_uid]!.remote!;
+    await fake.commitAs(
+      "toxen3",
+      email: _email,
+      uid: _uid,
+      baseRev: seen.rev,
+      info: {...seen.info, "artist": "Other Artist"},
+      infoUpdatedAt: seen.infoUpdatedAt + 1000,
+    );
+    await pull();
+
+    song.title = "Mine";
+    await storage.saveInfo(song);
+    final info = state.songs[_uid]!.remote!.info;
+    expect(info["title"], "Mine");
+    expect(info["artist"], "Other Artist", reason: "the stale song's base");
+    expect(info.containsKey("album"), isTrue, reason: "explicit null kept");
+    expect(info["toxen3Only"], {"kept": true});
+    expect(info["playlistSettings"], {
+      "Road Trip": {"volume": 50},
+    });
+  });
+
   test("web hands the audio over as bytes", () async {
     await seed(audio: "web audio");
     final web = CloudSongStorage(
@@ -330,7 +440,7 @@ void main() {
     await seed();
     fake.offline = true;
     await expectLater(
-      storage.saveInfo(cloudSong()),
+      storage.saveInfo(cloudSong()..title = "Offline edit"),
       throwsA(
         isA<SongStorageException>().having(
           (error) => error.message,

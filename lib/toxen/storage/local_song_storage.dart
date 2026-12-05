@@ -20,6 +20,7 @@ import "song_info_repair.dart";
 import "song_storage.dart";
 import "syncable_song_storage.dart";
 import "utf8_text.dart";
+import "verified_file_writer_io.dart";
 
 /// [SongStorage] over a library folder on disk (Toxen3 `LocalSongStorage`).
 ///
@@ -331,19 +332,13 @@ final class LocalSongStorage implements SyncableSongStorage {
     }
     final temp = "$target$partSuffix";
     try {
-      await Directory(p.dirname(target)).create(recursive: true);
-      final sink = File(temp).openWrite();
-      final String actual;
-      try {
-        final tee = data.map((chunk) {
-          sink.add(chunk);
-          return chunk;
-        });
-        actual = (await crypto.sha256.bind(tee).first).toString();
-        await sink.flush();
-      } finally {
-        await sink.close().catchError((Object _) {});
-      }
+      // Written chunk by chunk with backpressure, renamed only on a match
+      final actual = await writeStreamVerified(
+        target,
+        data,
+        sha256: sha256,
+        tempPath: temp,
+      );
       if (actual != sha256) {
         throw SongStorageException(
           "The downloaded \"$relPath\" doesn't match the hash the server "
@@ -351,7 +346,6 @@ final class LocalSongStorage implements SyncableSongStorage {
           "${sha256.substring(0, 12)}), so it wasn't saved. Try syncing again.",
         );
       }
-      await File(temp).rename(target);
     } on FileSystemException catch (error) {
       await _deleteQuietly(temp);
       throw SongStorageException(

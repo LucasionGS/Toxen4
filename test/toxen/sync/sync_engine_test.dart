@@ -14,6 +14,7 @@ import "package:toxen/toxen/sync/merge_types.dart";
 import "package:toxen/toxen/sync/sync_engine.dart";
 import "package:toxen/toxen/sync/sync_state.dart";
 import "package:toxen/toxen/sync/sync_v2.dart";
+import "package:toxen/toxen/toxen_exception.dart";
 
 import "../../fakes/fake_sync_server.dart";
 import "../../fakes/memory_syncable_storage.dart";
@@ -640,5 +641,78 @@ void main() {
     expect(SyncEngine.summary.state, SyncEngineState.disabled);
     expect(SyncEngine.summary.disabledReason, contains("needs an update"));
     expect(env.errors.single.kind, SyncFailureKind.serverOutdated);
+  });
+
+  group("review regressions", () {
+    Future<Map<String, Object?>> savedSongs() async {
+      final text = await env.storage.readLibraryText(SyncState.libraryRelPath);
+      final json = jsonDecode(text!) as Map<String, Object?>;
+      return (json["songs"]! as Map).cast<String, Object?>();
+    }
+
+    test("removeDownload keeps the cleared base when another app rewrote "
+        "sync.json, so the cloud copy stays", () async {
+      await env.start();
+      final song = env.addSong("song1");
+      await SyncEngine.uploadToCloud(song);
+      expect(await SyncState.flush(), isTrue);
+
+      // Toxen3 on the shared library writes its own version meanwhile
+      final text = await env.storage.readLibraryText(SyncState.libraryRelPath);
+      final theirs = jsonDecode(text!) as Map<String, Object?>;
+      (theirs["songs"]! as Map)["other"] = (SongSyncState()..pinned = true)
+          .toJson();
+      await env.storage.writeLibraryText(
+        SyncState.libraryRelPath,
+        jsonEncode(theirs),
+      );
+
+      await SyncEngine.removeDownload(song);
+      expect(env.storage.infoOf("song1"), isNull, reason: "folder deleted");
+      final saved = await savedSongs();
+      expect((saved["song1"]! as Map)["baseRev"], isNull);
+      expect(saved.keys, contains("other"), reason: "theirs merged in");
+
+      await SyncEngine.syncNow();
+      expect(env.track("song1")!["deleted"], isFalse);
+    });
+
+    test("a sync.json that can't be written keeps the download", () async {
+      await env.start();
+      final song = env.addSong("song1");
+      await SyncEngine.uploadToCloud(song);
+      env.storage.failLibraryWrites = true;
+      await expectLater(
+        SyncEngine.removeDownload(song),
+        throwsA(isA<SyncException>()),
+      );
+      expect(env.storage.infoOf("song1"), isNotNull);
+      env.storage.failLibraryWrites = false;
+    });
+
+    test("stop cancels a stalled pull and its answer never lands", () async {
+      await env.start();
+      await env.fake.commitAs(
+        _other,
+        email: _email,
+        uid: "late1",
+        baseRev: null,
+        info: {"uid": "late1", "title": "Late"},
+        files: {"song.mp3": _bytes("late")},
+      );
+      final gate = Completer<void>();
+      env.fake.beforeReply = (request) =>
+          request.uri.path.endsWith("/sync/changes") ? gate.future : null;
+      final syncing = SyncEngine.syncNow().catchError((Object _) {});
+      await _settle();
+
+      // The server never answers; stop must not wait for it
+      await SyncEngine.stop().timeout(const Duration(seconds: 5));
+      expect(SyncEngine.isRunning, isFalse);
+      gate.complete();
+      await syncing;
+      await _settle();
+      expect(SyncState.peekSong("late1"), isNull);
+    });
   });
 }

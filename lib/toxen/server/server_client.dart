@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 
 import "package:flutter/foundation.dart";
@@ -24,7 +25,16 @@ final class ServerClient {
     required this.readToken,
     required this.readDeviceId,
     required this.clientId,
+    this.idleTimeout = defaultIdleTimeout,
   });
+
+  /// The default [idleTimeout].
+  static const defaultIdleTimeout = Duration(seconds: 60);
+
+  /// How long a request may go without progress (a body chunk sent, the
+  /// answer's headers, a chunk of its body) before it fails with a
+  /// `ServerException`, so a stalled connection never hangs a caller.
+  final Duration idleTimeout;
 
   /// Sends the requests.
   final ServerTransport transport;
@@ -80,30 +90,101 @@ final class ServerClient {
   /// body when given; otherwise [body] is sent as is.
   ///
   /// Returns any status; only a missing response throws a
-  /// `ServerException` (status `0`).
+  /// `ServerException` (status `0`): no connection, [abort] completed, or
+  /// no progress for [idleTimeout]. The idle watch goes on while the
+  /// answer's body is read.
   Future<ServerResponse> send(
     String method,
     Uri uri, {
     Object? json,
     ServerRequestBody? body,
     Future<void>? abort,
-  }) {
+  }) async {
     final requestBody = json != null
         ? ServerBytesBody(
             Uint8List.fromList(utf8.encode(jsonEncode(json))),
             contentType: "application/json",
           )
         : body;
-    return transport.send(
+
+    // Completes (and aborts the request) on the first of: the caller's
+    // abort, no progress for idleTimeout
+    final stopped = Completer<ServerException>();
+    void stop(ServerException error) {
+      if (!stopped.isCompleted) stopped.complete(error);
+    }
+
+    Timer? idle;
+    void touch() {
+      idle?.cancel();
+      idle = Timer(idleTimeout, () => stop(_stalled(method, uri)));
+    }
+
+    if (abort != null) {
+      unawaited(
+        abort.then(
+          (_) => stop(const ServerException("The request was cancelled.")),
+          onError: (Object _) {},
+        ),
+      );
+    }
+    final watched = switch (requestBody) {
+      ServerStreamBody() => ServerStreamBody(
+        () => requestBody.open().map((chunk) {
+          touch();
+          return chunk;
+        }),
+        length: requestBody.length,
+        contentType: requestBody.contentType,
+      ),
+      _ => requestBody,
+    };
+
+    touch();
+    final sending = transport.send(
       ServerRequest(
         method,
         uri,
         headers: {"Accept": "application/json", ...headers()},
-        body: requestBody,
-        abort: abort,
+        body: watched,
+        abort: stopped.future,
       ),
     );
+    final ServerResponse response;
+    try {
+      response = await Future.any([
+        sending,
+        stopped.future.then<ServerResponse>((error) => throw error),
+      ]);
+    } catch (_) {
+      idle?.cancel();
+      // The transport fails too once aborted; the first error is thrown
+      unawaited(sending.then((_) {}, onError: (Object _) {}));
+      rethrow;
+    }
+    idle?.cancel();
+    if (stopped.isCompleted) throw await stopped.future;
+    return ServerResponse(
+      status: response.status,
+      headers: response.headers,
+      body: response.body.timeout(
+        idleTimeout,
+        onTimeout: (sink) {
+          final error = _stalled(method, uri);
+          stop(error);
+          sink
+            ..addError(error)
+            ..close();
+        },
+      ),
+      reasonPhrase: response.reasonPhrase,
+    );
   }
+
+  ServerException _stalled(String method, Uri uri) => ServerException(
+    "The Toxen server stopped answering ($method ${uri.path}). Check the "
+    "connection and try again.",
+  );
 
   /// Sends a request and decodes the JSON answer.
   ///

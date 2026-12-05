@@ -206,8 +206,15 @@ final class MemorySyncableStorage implements SyncableSongStorage {
   Future<String?> readLibraryText(String relPath) => folder.readText(relPath);
 
   @override
-  Future<void> writeLibraryText(String relPath, String text) =>
-      folder.writeText(relPath, text);
+  Future<void> writeLibraryText(String relPath, String text) async {
+    if (failLibraryWrites) {
+      throw SongStorageException("Unable to write $relPath (test).");
+    }
+    await folder.writeText(relPath, text);
+  }
+
+  /// While `true`, [writeLibraryText] throws, like a read-only library.
+  bool failLibraryWrites = false;
 
   @override
   Future<Map<String, Object?>?> readInfoJson(Song song) async {

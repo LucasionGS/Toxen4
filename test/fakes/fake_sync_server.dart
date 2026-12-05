@@ -62,6 +62,11 @@ class FakeSyncServer implements ServerTransport {
   /// `ServerException` with status `0`.
   bool offline = false;
 
+  /// Called first for every request; a returned future holds the request
+  /// until it completes, like a stalled connection. The request's abort is
+  /// ignored, as a stuck socket would.
+  Future<void>? Function(ServerRequest request)? beforeReply;
+
   /// Socket.io events the server would send: `track:changed` and its
   /// siblings, `friend_request`, `friend_accepted`. Feed `FakeServerSocket`.
   Stream<FakeServerEvent> get events => _events.stream;
@@ -253,6 +258,8 @@ class FakeSyncServer implements ServerTransport {
   @override
   Future<ServerResponse> send(ServerRequest request) async {
     if (_closed) throw StateError("The fake server was closed.");
+    final hold = beforeReply?.call(request);
+    if (hold != null) await hold;
     if (offline) {
       throw const ServerException("Can't reach the Toxen server: offline.");
     }

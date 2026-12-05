@@ -11,8 +11,10 @@ import "package:flutter/foundation.dart";
 
 import "../audio/audio_engine.dart";
 import "../platform/folder_access.dart";
+import "../playlists.dart";
 import "../server/server_transport.dart";
 import "../song.dart";
+import "../sync/json_equality.dart";
 import "../sync/merge.dart";
 import "../sync/sync_api.dart";
 import "../sync/sync_state.dart";
@@ -20,6 +22,7 @@ import "../sync/sync_v2.dart";
 import "../toxen_exception.dart";
 import "song_info_repair.dart";
 import "song_storage.dart";
+import "verified_file_writer.dart";
 
 /// A cloud song's audio or file being downloaded into the cache, for the
 /// buffering overlay (`PB-17`).
@@ -70,6 +73,10 @@ final class CloudSongStorage implements SongStorage {
   final bool _isWeb;
   final _changes = StreamController<SongStorageChange>.broadcast();
   final _downloads = <String, Future<String>>{};
+  // Completed by cancelDownloads, then replaced
+  Completer<void> _abort = Completer();
+  // The manifest each listed song was built from, the base of its info edits
+  final _built = <String, TrackManifest>{};
   final _progress = ValueNotifier<CloudDownload?>(null);
 
   @override
@@ -176,9 +183,12 @@ final class CloudSongStorage implements SongStorage {
   }
 
   /// Downloads [relPath] into the cache unless it is there, and returns its
-  /// path in the cache. Concurrent calls for the same content share one
-  /// download. Throws a [SongStorageException] when the download fails or
-  /// doesn't match the manifest's hash.
+  /// path in the cache, `<uid>/<relPathKey>/<sha256><extension>`. Concurrent
+  /// calls for the same content share one download. On native builds the
+  /// body streams straight into the file; the web buffers it. Throws a
+  /// [SongStorageException] when the download fails, stalls (the client's
+  /// idle timeout), is cancelled ([cancelDownloads]) or doesn't match the
+  /// manifest's hash.
   Future<String> _download(
     String uid,
     String relPath,
@@ -188,25 +198,44 @@ final class CloudSongStorage implements SongStorage {
     final extension = dot > relPath.lastIndexOf("/") && dot >= 0
         ? relPath.substring(dot)
         : "";
-    final cached = "$uid/${entry.sha256}$extension";
+    final folder = "$uid/${relPathKey(relPath)}";
+    final cached = "$folder/${entry.sha256}$extension";
     return _downloads.putIfAbsent(cached, () async {
       try {
         if (await _cache.exists(cached)) return cached;
-        final bytes = await _fetch(uid, relPath, entry.size);
-        if (bytes == null) {
+        if (_isWeb) {
+          final bytes = await _fetch(uid, relPath, entry.size);
+          if (bytes == null) throw _gone(relPath);
+          if (crypto.sha256.convert(bytes).toString() != entry.sha256) {
+            throw _mismatch(relPath);
+          }
+          await _pruneCache(uid, folder, keep: cached);
+          await _cache.writeBytes(cached, bytes);
+          return cached;
+        }
+        final response = await _open(uid, relPath);
+        if (response == null) throw _gone(relPath);
+        final target = "${_cache.path}/$cached";
+        final String actual;
+        try {
+          actual = await writeStreamVerified(
+            target,
+            _withProgress(uid, relPath, response, entry.size),
+            sha256: entry.sha256,
+            tempPath: "$target.part",
+          );
+        } on ServerException catch (error) {
+          throw _stopped(relPath, error);
+        } on SongStorageException {
+          rethrow;
+        } catch (error) {
           throw SongStorageException(
-            "\"$relPath\" is no longer in the cloud, so it can't be played.",
+            "Couldn't keep the download of \"$relPath\" in the cache: $error",
+            cause: error,
           );
         }
-        final actual = crypto.sha256.convert(bytes).toString();
-        if (actual != entry.sha256) {
-          throw SongStorageException(
-            "The downloaded \"$relPath\" doesn't match what the server "
-            "listed, so it wasn't kept. Try again.",
-          );
-        }
-        await _pruneCache(uid, keep: cached);
-        await _cache.writeBytes(cached, bytes);
+        if (actual != entry.sha256) throw _mismatch(relPath);
+        await _pruneCache(uid, folder, keep: cached);
         return cached;
       } finally {
         _progress.value = null;
@@ -215,23 +244,48 @@ final class CloudSongStorage implements SongStorage {
     });
   }
 
-  /// Deletes what an older revision of [uid] left in the cache.
-  Future<void> _pruneCache(String uid, {required String keep}) async {
+  /// The cache folder name of [relPath] inside its song's folder: the first
+  /// 16 hex digits of its sha256, so each file of a song (audio, video
+  /// background) keeps its own cached revision.
+  static String relPathKey(String relPath) =>
+      crypto.sha256.convert(utf8.encode(relPath)).toString().substring(0, 16);
+
+  /// Cancels every download in progress; they throw a
+  /// [SongStorageException]. For logout, a library switch or quit.
+  void cancelDownloads() {
+    if (!_abort.isCompleted) _abort.complete();
+    _abort = Completer();
+  }
+
+  /// Deletes what older revisions of the same file left in [folder] (one
+  /// file's cache folder), and files of the old flat `<uid>/<sha256>` layout.
+  /// Other files of the song are never touched, so its audio and its video
+  /// background don't evict each other.
+  Future<void> _pruneCache(
+    String uid,
+    String folder, {
+    required String keep,
+  }) async {
     try {
+      for (final entry in await _cache.list(folder)) {
+        final path = "$folder/${entry.name}";
+        if (!entry.isDirectory && path != keep && !path.endsWith(".part")) {
+          await _cache.delete(path);
+        }
+      }
       for (final entry in await _cache.list(uid)) {
-        final path = "$uid/${entry.name}";
-        if (!entry.isDirectory && path != keep) await _cache.delete(path);
+        if (!entry.isDirectory) await _cache.delete("$uid/${entry.name}");
       }
     } on Object {
-      // A cache that can't be tidied only costs disk space
+      // A cache that can't be tidied (a file still open on Windows) only
+      // costs disk space
     }
   }
 
-  /// Reads the body of [relPath] with progress, or `null` on a 404.
-  Future<Uint8List?> _fetch(String uid, String relPath, int? size) async {
-    final ServerResponse response;
+  /// Opens [relPath] for reading, or `null` on a 404.
+  Future<ServerResponse?> _open(String uid, String relPath) async {
     try {
-      response = await _api.openTrackFile(uid, relPath);
+      return await _api.openTrackFile(uid, relPath, abort: _abort.future);
     } on ServerException catch (error) {
       if (error.status == 404) return null;
       throw SongStorageException(
@@ -239,26 +293,59 @@ final class CloudSongStorage implements SongStorage {
         cause: error,
       );
     }
+  }
+
+  /// The body of [response], reporting progress on [downloadProgress].
+  Stream<List<int>> _withProgress(
+    String uid,
+    String relPath,
+    ServerResponse response,
+    int? size,
+  ) {
     final total = response.contentLength ?? size ?? 0;
+    var received = 0;
+    return response.body.map((chunk) {
+      received += chunk.length;
+      _progress.value = (
+        uid: uid,
+        relPath: relPath,
+        received: received,
+        total: total,
+      );
+      return chunk;
+    });
+  }
+
+  /// Reads the body of [relPath] into memory with progress, or `null` on a
+  /// 404. For small files and the web.
+  Future<Uint8List?> _fetch(String uid, String relPath, int? size) async {
+    final response = await _open(uid, relPath);
+    if (response == null) return null;
     final builder = BytesBuilder(copy: false);
     try {
-      await for (final chunk in response.body) {
+      await for (final chunk in _withProgress(uid, relPath, response, size)) {
         builder.add(chunk);
-        _progress.value = (
-          uid: uid,
-          relPath: relPath,
-          received: builder.length,
-          total: total,
-        );
       }
     } on ServerException catch (error) {
-      throw SongStorageException(
-        "Downloading \"$relPath\" from the cloud stopped: ${error.message}",
-        cause: error,
-      );
+      throw _stopped(relPath, error);
     }
     return builder.takeBytes();
   }
+
+  static SongStorageException _gone(String relPath) => SongStorageException(
+    "\"$relPath\" is no longer in the cloud, so it can't be played.",
+  );
+
+  static SongStorageException _mismatch(String relPath) => SongStorageException(
+    "The downloaded \"$relPath\" doesn't match what the server listed, so it "
+    "wasn't kept. Try again.",
+  );
+
+  static SongStorageException _stopped(String relPath, ServerException error) =>
+      SongStorageException(
+        "Downloading \"$relPath\" from the cloud stopped: ${error.message}",
+        cause: error,
+      );
 
   @override
   Future<String?> readText(Song song, String relPath) async {
@@ -323,31 +410,84 @@ final class CloudSongStorage implements SongStorage {
     ];
   }
 
-  /// Commits `song.toJson()` as the song's info. On a stale base the info is
-  /// merged per field against the version this device last saw, so an edit
-  /// of another field on another device is kept.
+  /// Commits the fields of [song] that were edited since it was built from
+  /// its manifest (`hash` is `r<rev>`, see [toSongInfo]). The server's raw
+  /// info stays the start: keys Toxen4 doesn't model, explicit nulls and
+  /// name-keyed playlist settings are kept unless their field was edited
+  /// (decision §5: `Song.toJson` is never synced as a whole). When the cloud
+  /// moved on since that rev, the edit is merged per field against it, so
+  /// an edit of another field on another device is kept. Throws a
+  /// [SongStorageException] when the rev the song was built from is
+  /// unknown, rather than overwrite edits it never saw.
   @override
   Future<void> saveInfo(Song song) async {
-    final ours = toCloudInfo(song.toJson());
+    final base = _baseOf(song);
+    if (base == null) {
+      throw SongStorageException(
+        "\"${song.displayName}\" changed in the cloud since it was opened, "
+        "so this edit wasn't saved. Try again.",
+      );
+    }
+    final playlists = Playlists.keys;
+    final before = toCloudInfo(
+      Song.fromJson(toSongInfo(base)).toJson(playlists: playlists),
+    );
+    final after = toCloudInfo(song.toJson(playlists: playlists));
+    final baseInfo = toCloudInfo(base.info);
+    final ours = _overlayEdits(baseInfo, before, after);
+    if (jsonEquals(ours, baseInfo)) return;
     final now = _clock().millisecondsSinceEpoch;
-    final seen = manifestOf(song.uid);
-    await _commit(song, (current) {
-      var info = ours;
-      var updatedAt = now;
-      if (current != null && seen != null && current.rev != seen.rev) {
-        final merged = mergeInfo(
-          toCloudInfo(seen.info),
-          ours,
-          now,
-          toCloudInfo(current.info),
-          current.infoUpdatedAt,
-        );
-        info = merged.merged;
-        updatedAt = merged.infoUpdatedAt;
+    final committed = await _commit(song, (current) {
+      if (current == null || current.rev == base.rev) {
+        return _Change(info: ours, infoUpdatedAt: now);
       }
-      return _Change(info: info, infoUpdatedAt: updatedAt);
+      final merged = mergeInfo(
+        baseInfo,
+        ours,
+        now,
+        toCloudInfo(current.info),
+        current.infoUpdatedAt,
+      );
+      return _Change(info: merged.merged, infoUpdatedAt: merged.infoUpdatedAt);
     });
+    if (committed != null) {
+      // The song now stands for the committed rev, so a second save of it
+      // merges against that
+      _built[song.uid] = committed;
+      song.hash = "r${committed.rev}";
+    }
     _changes.add(SongStorageChange(song.uid, SongStorageAction.info));
+  }
+
+  /// The manifest [song] was built from: the rev in its `hash`, as listed
+  /// or as the current manifest. `null` when that rev isn't known.
+  TrackManifest? _baseOf(Song song) {
+    final match = RegExp(r"^r(\d+)$").firstMatch(song.hash);
+    final rev = match == null ? null : int.parse(match.group(1)!);
+    final current = manifestOf(song.uid);
+    if (rev == null) return current;
+    for (final known in [_built[song.uid], current]) {
+      if (known != null && known.rev == rev) return known;
+    }
+    return null;
+  }
+
+  /// [raw] with the top-level keys that differ between [before] and [after]
+  /// set to their [after] value, or removed when [after] lacks them.
+  static SongInfo _overlayEdits(SongInfo raw, SongInfo before, SongInfo after) {
+    final result = {...raw};
+    for (final key in {...before.keys, ...after.keys}) {
+      if (before.containsKey(key) == after.containsKey(key) &&
+          jsonEquals(before[key], after[key])) {
+        continue;
+      }
+      if (after.containsKey(key)) {
+        result[key] = after[key];
+      } else {
+        result.remove(key);
+      }
+    }
+    return result;
   }
 
   @override
@@ -417,6 +557,9 @@ final class CloudSongStorage implements SongStorage {
       for (final song in _state().songs.values)
         if (song.remote != null && !song.remote!.deleted) song.remote!,
     ];
+    for (final manifest in manifests) {
+      _built[manifest.uid] = manifest;
+    }
     final songs = [
       for (final manifest in manifests)
         ListedSong(
@@ -446,15 +589,16 @@ final class CloudSongStorage implements SongStorage {
 
   /// Commits what [build] makes from the song's current manifest, building it
   /// again from the server's manifest on a stale base. [build] returns
-  /// `null` when there is nothing to commit.
-  Future<void> _commit(
+  /// `null` when there is nothing to commit. Returns the committed manifest,
+  /// or `null` when nothing was committed.
+  Future<TrackManifest?> _commit(
     Song song,
     _Change? Function(TrackManifest? manifest) build,
   ) async {
     var manifest = manifestOf(song.uid);
     for (var attempt = 0; attempt < maxCommitAttempts; attempt++) {
       final change = build(manifest);
-      if (change == null) return;
+      if (change == null) return null;
       final request = CommitRequest(
         baseRev: manifest?.rev,
         info: change.info,
@@ -466,7 +610,7 @@ final class CloudSongStorage implements SongStorage {
       switch (result) {
         case SyncOk(:final value):
           _remember(value.manifest);
-          return;
+          return value.manifest;
         case SyncRefused(:final refusal):
           switch (refusal) {
             case StaleBaseRefusal<TrackManifest>(:final current):
