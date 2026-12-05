@@ -268,6 +268,8 @@ void main() {
       "${failures == 0 ? "All checks passed" : "$failures checks failed"}; "
       "file text in ${out.path}",
     );
+    await tester.pumpWidget(const SizedBox());
+    services.dispose();
     expect(failures, 0);
   });
 }
