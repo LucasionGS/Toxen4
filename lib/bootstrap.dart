@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:flutter/foundation.dart";
 
 import "src/rust/api/ping.dart" as native;
@@ -14,6 +16,7 @@ import "toxen/song_library.dart";
 import "toxen/statistics.dart";
 import "toxen/theme/themes.dart";
 import "toxen/toxen3_import_gate.dart";
+import "toxen/toxen_exception.dart";
 import "visualizers/visualizer_registry.dart";
 
 /// Result of one startup step, shown on the loading screen and in diagnostics.
@@ -41,6 +44,7 @@ class StartupResult {
   const StartupResult({
     required this.platform,
     required this.player,
+    required this.mediaSessionBridge,
     required this.importer,
     required this.steps,
     required this.autoplay,
@@ -51,6 +55,10 @@ class StartupResult {
 
   /// The app's player, with its audio engine.
   final MusicPlayerController player;
+
+  /// Mirrors [player] into the OS media controls, or `null` when the
+  /// platform has none or they couldn't be connected. Disposed on exit.
+  final MediaSessionBridge? mediaSessionBridge;
 
   /// Imports a Toxen3 installation.
   final Toxen3Importer importer;
@@ -121,18 +129,32 @@ Future<StartupResult> bootstrap() async {
   );
 
   // Notification, lock screen, MPRIS, SMTC and media keys. Failing leaves
-  // playback working without them.
+  // playback working without them. A session bus that never answers fails
+  // the step after a while instead of holding up the app.
+  MediaSessionBridge? mediaSessionBridge;
   if (platform.mediaSession.isAvailable) {
-    steps.add(
-      await _runStep("Media session", () async {
-        final bridge = MediaSessionBridge(
-          player: player,
-          session: platform.mediaSession,
-        );
-        await bridge.start();
-        return "connected";
-      }),
+    final bridge = MediaSessionBridge(
+      player: player,
+      session: platform.mediaSession,
     );
+    final step = await _runStep("Media session", () async {
+      await bridge.start().timeout(
+        _mediaSessionTimeout,
+        onTimeout: () => throw ToxenException(
+          "The system media controls didn't answer within "
+          "${_mediaSessionTimeout.inSeconds} seconds. Playback works, but "
+          "media keys and the notification won't.",
+        ),
+      );
+      return "connected";
+    });
+    steps.add(step);
+    if (step.isSuccess) {
+      mediaSessionBridge = bridge;
+    } else {
+      // Also tears down a start that finishes after the timeout
+      unawaited(bridge.dispose());
+    }
   }
 
   steps.add(
@@ -163,6 +185,7 @@ Future<StartupResult> bootstrap() async {
   return StartupResult(
     platform: platform,
     player: player,
+    mediaSessionBridge: mediaSessionBridge,
     importer: Toxen3Importer(platform),
     steps: steps,
     autoplay:
@@ -197,6 +220,10 @@ void configureSettingsResolver({
     ),
   );
 }
+
+/// How long the media session may take to connect before startup goes on
+/// without it.
+const _mediaSessionTimeout = Duration(seconds: 5);
 
 Future<StartupStep> _runStep(
   String name,

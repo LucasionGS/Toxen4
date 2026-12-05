@@ -91,19 +91,30 @@ class MediaSessionBridge {
   MediaPlaybackState? _sent;
   bool _wasPlaying = false;
   bool _isStarted = false;
+  bool _isDisposed = false;
 
-  /// Whether playback was paused for an interruption that promised to end
-  /// (a call), so it resumes when that ends.
+  /// Whether playback was paused for an interruption, so it resumes if the
+  /// interruption ends with [AudioFocusEvent.pauseEnd] (a finished call).
   bool _resumeAfterInterruption = false;
+
+  /// Whether the OS asked to stop: the session shows as stopped until
+  /// playback starts again.
+  bool _isStopped = false;
 
   StreamSubscription<MediaCommand>? _commandSubscription;
   StreamSubscription<AudioFocusEvent>? _focusSubscription;
 
   /// Starts [session] and begins mirroring. Does nothing when the session
   /// isn't available. Throws what [MediaSession.start] throws.
+  /// When [dispose] is called while the session is still starting (startup
+  /// gave up waiting), the session is removed as soon as it has started.
   Future<void> start() async {
-    if (_isStarted || !session.isAvailable) return;
+    if (_isStarted || _isDisposed || !session.isAvailable) return;
     await session.start();
+    if (_isDisposed) {
+      await session.dispose();
+      return;
+    }
     _isStarted = true;
     _commandSubscription = session.commands.listen(handleCommand);
     _focusSubscription = session.focusEvents.listen(handleFocusEvent);
@@ -114,6 +125,7 @@ class MediaSessionBridge {
 
   /// Stops mirroring and removes the session from the OS.
   Future<void> dispose() async {
+    _isDisposed = true;
     if (!_isStarted) return;
     _isStarted = false;
     player.removeListener(_onPlayerChanged);
@@ -134,9 +146,12 @@ class MediaSessionBridge {
     }
 
     final isPlaying = player.isPlaying;
+    final isStarting = isPlaying && !_wasPlaying;
+    if (isStarting) _isStopped = false;
     final sent = _sent;
     if (sent == null ||
         sent.isPlaying != isPlaying ||
+        sent.isStopped != _showsStopped ||
         sent.hasSong != (song != null) ||
         sent.shuffle != player.shuffle ||
         sent.repeat != player.repeat ||
@@ -144,7 +159,7 @@ class MediaSessionBridge {
       _sendPlayback();
     }
 
-    if (isPlaying && !_wasPlaying) {
+    if (isStarting) {
       // The user (or a resumed interruption) started playback, so a pending
       // resume no longer applies.
       _resumeAfterInterruption = false;
@@ -171,6 +186,10 @@ class MediaSessionBridge {
     }
   }
 
+  /// Whether the session shows as stopped: after a stop, until playback
+  /// starts again. A stop whose pause hasn't landed yet still shows playing.
+  bool get _showsStopped => _isStopped && !player.isPlaying;
+
   void _sendPlayback() {
     final state = MediaPlaybackState(
       hasSong: player.current != null,
@@ -180,6 +199,7 @@ class MediaSessionBridge {
       speed: player.playbackRate,
       shuffle: player.shuffle,
       repeat: player.repeat,
+      isStopped: _showsStopped,
     );
     _sent = state;
     _send(() => session.setPlayback(state));
@@ -197,10 +217,17 @@ class MediaSessionBridge {
     );
   }
 
-  /// Pauses when the OS refuses focus, such as during a call.
+  /// Asks for focus when playback starts. When granted, any earlier duck no
+  /// longer applies; when refused, pauses. `audio_session` answers `true`
+  /// without asking again while it still holds an earlier request, even one
+  /// interrupted by a call, so only a refused fresh request pauses here.
   Future<void> _requestFocus() async {
     final granted = await session.requestFocus();
-    if (!granted && player.isPlaying) await player.pause();
+    if (granted) {
+      player.isDucked = false;
+    } else if (player.isPlaying) {
+      await player.pause();
+    }
   }
 
   //#endregion
@@ -217,8 +244,16 @@ class MediaSessionBridge {
         } else if (!player.isPlaying) {
           _send(player.toggle);
         }
-      case MediaAction.pause || MediaAction.stop:
+      case MediaAction.pause:
         if (player.isPlaying) _send(player.pause);
+      case MediaAction.stop:
+        // Pausing sends the stopped state once the player reports it.
+        _isStopped = true;
+        if (player.isPlaying) {
+          _send(player.pause);
+        } else {
+          _sendPlayback();
+        }
       case MediaAction.toggle:
         _send(player.current == null ? player.playNext : player.toggle);
       case MediaAction.next:
@@ -250,6 +285,14 @@ class MediaSessionBridge {
 
   /// Follows an audio focus change: duck, pause, resume after a call, pause
   /// when headphones are unplugged.
+  ///
+  /// Whether to resume is only known when the interruption ends: iOS reports
+  /// every interruption as [AudioFocusEvent.unknownBegin] and a call that
+  /// ended as [AudioFocusEvent.pauseEnd]. Android sends `pauseBegin` for a
+  /// short loss, followed by `pauseEnd` when focus returns, and
+  /// `unknownBegin` for a permanent loss (another music app), after which no
+  /// end follows. So both begins remember to resume, and only `pauseEnd`
+  /// does.
   @visibleForTesting
   void handleFocusEvent(AudioFocusEvent event) {
     switch (event) {
@@ -258,11 +301,9 @@ class MediaSessionBridge {
       case AudioFocusEvent.duckEnd:
         player.isDucked = false;
       case AudioFocusEvent.pauseBegin || AudioFocusEvent.unknownBegin:
-        // Only a call-like interruption resumes; an open-ended one (another
-        // music app) leaves Toxen paused.
+        player.isDucked = false;
         final wasPlaying = player.isPlaying;
-        _resumeAfterInterruption =
-            wasPlaying && event == AudioFocusEvent.pauseBegin;
+        _resumeAfterInterruption = wasPlaying;
         if (wasPlaying) _send(player.pause);
       case AudioFocusEvent.pauseEnd:
         player.isDucked = false;
@@ -274,6 +315,7 @@ class MediaSessionBridge {
         player.isDucked = false;
         _resumeAfterInterruption = false;
       case AudioFocusEvent.becomingNoisy:
+        player.isDucked = false;
         _resumeAfterInterruption = false;
         if (player.isPlaying) _send(player.pause);
     }

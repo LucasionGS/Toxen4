@@ -43,8 +43,10 @@ class MusicPlayerController extends ChangeNotifier
   /// How often [position] is refreshed and the crossfade trigger checked.
   static const positionInterval = Duration(milliseconds: 100);
 
-  /// Fraction of the user's volume played while [isDucked].
-  static const duckedVolume = 0.3;
+  /// Fraction of the user's volume played while [isDucked]. Android 8+ also
+  /// lowers the output itself (to about 0.2) when it ducks, so a gentle
+  /// factor keeps the two together near 0.1 while Android 7 still ducks.
+  static const duckedVolume = 0.5;
 
   /// Shortest and longest crossfade (`crossfadeDuration`, seconds).
   static const _minCrossfadeSeconds = 0.5;
@@ -570,8 +572,13 @@ class MusicPlayerController extends ChangeNotifier
         final transcode = _retiring.remove(event.track);
         unawaited(_discard(event.track, transcode));
       case PlaybackEventType.error:
-        // Reported where the failing call is caught.
-        break;
+        // A failed call unloads its track and is reported where it's caught.
+        // An error on the loaded track came from the engine on its own, such
+        // as an output device that couldn't be restarted.
+        if (identical(engine.current, event.track)) {
+          _error(event.message ?? "Playback failed.");
+          notifyListeners();
+        }
     }
   }
 

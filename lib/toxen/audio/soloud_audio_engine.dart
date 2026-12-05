@@ -629,7 +629,8 @@ class SoloudAudioEngine implements AudioEngine {
 
   /// Restarts the output device after soloud failed to start it on its own,
   /// such as after a call on Android ended. Voices keep their state, so the
-  /// song carries on. Tries three times, a second apart.
+  /// song carries on. Tries three times, a second apart, then pauses and
+  /// reports it, so nothing claims to play into a stopped device.
   Future<void> _restartDevice() async {
     for (var attempt = 1; attempt <= 3; attempt++) {
       if (!isReady) return;
@@ -641,6 +642,20 @@ class SoloudAudioEngine implements AudioEngine {
       }
       await Future<void>.delayed(const Duration(seconds: 1));
     }
+    if (!isReady) return;
+    final track = _current;
+    await pause();
+    // Another song started meanwhile and reports its own outcome
+    if (track == null || !identical(_current, track)) return;
+    _events.add(
+      PlaybackEvent(
+        PlaybackEventType.error,
+        track,
+        message:
+            "The audio output couldn't be started. Check that an output "
+            "device is available, then press play to try again.",
+      ),
+    );
   }
 
   void _onPacket(sl.AudioVisualizationData data) {

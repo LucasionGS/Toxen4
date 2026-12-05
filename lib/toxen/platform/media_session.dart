@@ -104,6 +104,7 @@ final class MediaPlaybackState {
     this.speed = 1,
     this.shuffle = false,
     this.repeat = false,
+    this.isStopped = false,
   });
 
   /// Whether a song is loaded. Without one the session shows as idle.
@@ -127,10 +128,16 @@ final class MediaPlaybackState {
   /// Whether the current song repeats.
   final bool repeat;
 
+  /// Whether the OS asked to stop and playback hasn't started since. The
+  /// song stays loaded and paused, but the session may leave the OS (on
+  /// Android the notification goes and the service leaves the foreground).
+  final bool isStopped;
+
   @override
   String toString() =>
       "MediaPlaybackState(${isPlaying ? "playing" : "paused"}, $position, "
-      "song: $hasSong, shuffle: $shuffle, repeat: $repeat, speed: $speed)";
+      "song: $hasSong, shuffle: $shuffle, repeat: $repeat, speed: $speed, "
+      "stopped: $isStopped)";
 }
 
 /// What a [MediaCommand] asks for.
@@ -140,6 +147,9 @@ enum MediaAction {
   toggle,
   next,
   previous,
+
+  /// Pause, and leave the OS controls until playback starts again (see
+  /// [MediaPlaybackState.isStopped]).
   stop,
 
   /// Move to [MediaCommand.position].

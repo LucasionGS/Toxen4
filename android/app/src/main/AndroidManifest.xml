@@ -4,8 +4,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
-    <!-- The playback notification on Android 13+, asked for by MainActivity -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- No POST_NOTIFICATIONS: the media session notification is exempt on
+         Android 13+, and Toxen posts no other notifications -->
     <application
         android:label="Toxen"
         android:name="${applicationName}"

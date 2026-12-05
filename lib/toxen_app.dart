@@ -49,8 +49,8 @@ class _ToxenAppState extends State<ToxenApp> {
     super.dispose();
   }
 
-  /// Saves the window size, the statistics and the settings, then frees the
-  /// player and the engine. A failed save is logged and doesn't keep the app
+  /// Saves the window size, the statistics and the settings, then removes
+  /// the OS media controls and frees the player and the engine. A failed save is logged and doesn't keep the app
   /// from closing.
   ///
   /// The services stay alive: the tree is still mounted and keeps drawing
@@ -69,6 +69,15 @@ class _ToxenAppState extends State<ToxenApp> {
       debugPrint("Saving on exit failed: $error");
     }
     _services.background.stop();
+    // Before the player, because the bridge listens to it. A session that
+    // doesn't answer mustn't keep the app open.
+    try {
+      await widget.startup.mediaSessionBridge?.dispose().timeout(
+        const Duration(seconds: 2),
+      );
+    } on Object catch (error) {
+      debugPrint("Closing the media session failed: $error");
+    }
     player.dispose();
     await player.engine.dispose();
     return AppExitResponse.exit;

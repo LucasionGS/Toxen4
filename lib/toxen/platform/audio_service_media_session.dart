@@ -4,8 +4,6 @@ import "dart:io";
 import "package:audio_service/audio_service.dart" as svc;
 import "package:audio_service_mpris/audio_service_mpris.dart";
 import "package:audio_session/audio_session.dart" as focus;
-import "package:flutter/foundation.dart";
-import "package:flutter/services.dart";
 
 import "../toxen_exception.dart";
 import "media_session.dart";
@@ -35,8 +33,10 @@ final class AudioServiceMediaSession implements MediaSession {
   /// Shown as the player's name: notification channel, MPRIS identity.
   static const _displayName = "Toxen";
 
-  /// `MainActivity`'s channel for the Android 13 notification permission.
-  static const _permissions = MethodChannel("dev.ionnet.toxen/permissions");
+  /// The largest side of the notification artwork on Android, in pixels.
+  /// Background images are often full-size photos; the notification and
+  /// the lock screen never show more than this.
+  static const _artSize = 512;
 
   final _commands = StreamController<MediaCommand>.broadcast();
   final _focusEvents = StreamController<AudioFocusEvent>.broadcast();
@@ -44,11 +44,17 @@ final class AudioServiceMediaSession implements MediaSession {
 
   _ToxenAudioHandler? _handler;
   focus.AudioSession? _audioSession;
-  bool _askedForNotifications = false;
 
   /// Whether `audio_session` handles focus here: Android and iOS. macOS and
   /// the desktops have no audio focus to ask for.
   bool get _hasAudioFocus => Platform.isAndroid || Platform.isIOS;
+
+  /// Whether a stop removes the session from the OS (idle): on Android that
+  /// lets the service leave the foreground so the notification can go, and
+  /// on iOS it clears Now Playing. The
+  /// desktops keep the paused controls, which cost nothing there and keep
+  /// Toxen on the MPRIS bus.
+  bool get _leavesOnStop => Platform.isAndroid || Platform.isIOS;
 
   @override
   bool get isAvailable =>
@@ -95,11 +101,15 @@ final class AudioServiceMediaSession implements MediaSession {
           androidNotificationIcon: "mipmap/ic_launcher",
           // Keeping the service in the foreground while paused avoids
           // ForegroundServiceStartNotAllowedException on Android 12+ when
-          // playback resumes from the notification in the background.
+          // playback resumes from the notification in the background. A
+          // stop (or swiping Toxen away while paused) publishes idle, which
+          // ends the service and removes the notification.
           androidStopForegroundOnPause: false,
+          artDownscaleWidth: _artSize,
+          artDownscaleHeight: _artSize,
         ),
       );
-    } on Exception catch (error) {
+    } on Object catch (error) {
       throw ToxenException(
         "Couldn't connect to the system media controls ($error). Playback "
         "works, but media keys and the notification won't.",
@@ -155,20 +165,34 @@ final class AudioServiceMediaSession implements MediaSession {
               artist: item.artist,
               album: item.album,
               duration: item.duration,
-              artUri: item.artwork,
+              artUri: _artUri(item.artwork),
             ),
     );
+  }
+
+  /// [artwork] in the form `audio_service` needs here. On Android it hands
+  /// `toFilePath()` of a `file:` URI to Java, which reads it back with
+  /// `Uri.parse(path).getPath()`: a raw `#` or `?` would cut the path and a
+  /// `%` would be decoded. Wrapping the already encoded path once more makes
+  /// `toFilePath()` return that encoded path, which Java decodes to the real
+  /// one.
+  Uri? _artUri(Uri? artwork) {
+    if (artwork == null || !Platform.isAndroid || !artwork.isScheme("file")) {
+      return artwork;
+    }
+    return Uri.file(artwork.path);
   }
 
   @override
   Future<void> setPlayback(MediaPlaybackState state) async {
     final handler = _handler;
     if (handler == null) return;
+    final isIdle = !state.hasSong || (state.isStopped && _leavesOnStop);
     handler.playbackState.add(
       svc.PlaybackState(
-        processingState: state.hasSong
-            ? svc.AudioProcessingState.ready
-            : svc.AudioProcessingState.idle,
+        processingState: isIdle
+            ? svc.AudioProcessingState.idle
+            : svc.AudioProcessingState.ready,
         playing: state.isPlaying,
         controls: [
           svc.MediaControl.skipToPrevious,
@@ -177,6 +201,8 @@ final class AudioServiceMediaSession implements MediaSession {
           else
             svc.MediaControl.play,
           svc.MediaControl.skipToNext,
+          // Only in the expanded notification, which has room for a fourth
+          svc.MediaControl.stop,
         ],
         androidCompactActionIndices: const [0, 1, 2],
         systemActions: const {
@@ -200,25 +226,9 @@ final class AudioServiceMediaSession implements MediaSession {
 
   @override
   Future<bool> requestFocus() async {
-    if (Platform.isAndroid && !_askedForNotifications) {
-      _askedForNotifications = true;
-      await _requestNotificationPermission();
-    }
     final session = _audioSession;
     if (session == null) return true;
     return session.setActive(true);
-  }
-
-  /// Asks for `POST_NOTIFICATIONS` on Android 13+, once per run, so the
-  /// playback notification shows. Playback goes on when it's denied.
-  Future<void> _requestNotificationPermission() async {
-    try {
-      await _permissions.invokeMethod<bool>("requestNotifications");
-    } on PlatformException catch (error) {
-      debugPrint("[media session] notification permission: $error");
-    } on MissingPluginException catch (error) {
-      debugPrint("[media session] notification permission: $error");
-    }
   }
 
   @override
@@ -250,6 +260,15 @@ class _ToxenAudioHandler extends svc.BaseAudioHandler with svc.SeekHandler {
 
   @override
   Future<void> stop() async => _send(const MediaCommand(MediaAction.stop));
+
+  /// Toxen was swiped out of the recent apps. While paused nothing keeps it
+  /// alive, so it stops; while playing the music carries on.
+  @override
+  Future<void> onTaskRemoved() async {
+    if (!playbackState.value.playing) {
+      _send(const MediaCommand(MediaAction.stop));
+    }
+  }
 
   @override
   Future<void> skipToNext() async =>

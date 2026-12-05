@@ -78,6 +78,10 @@ class _FakeSession implements MediaSession {
   final Duration? positionRefreshInterval;
 
   final bool grantsFocus;
+
+  /// Holds [start] until completed, to stand in for a slow session bus.
+  Completer<void>? startGate;
+  var isDisposed = false;
   final nowPlaying = <NowPlaying?>[];
   final playback = <MediaPlaybackState>[];
   var focusRequests = 0;
@@ -95,7 +99,29 @@ class _FakeSession implements MediaSession {
   Stream<AudioFocusEvent> get focusEvents => focusController.stream;
 
   @override
-  Future<void> start() async => isStarted = true;
+  Future<void> start() async {
+    await startGate?.future;
+    isStarted = true;
+  }
+
+  /// What `audio_session` sends for an iOS interruption: every begin is
+  /// `unknown`, and only an end that says "should resume" (a finished call)
+  /// is `pause`.
+  void iosInterruption({required bool shouldResume}) {
+    focusController
+      ..add(AudioFocusEvent.unknownBegin)
+      ..add(
+        shouldResume ? AudioFocusEvent.pauseEnd : AudioFocusEvent.unknownEnd,
+      );
+  }
+
+  /// What `audio_session` sends when, on Android, a notification sound ducks
+  /// Toxen and then another music app takes focus for good. No end follows.
+  void androidDuckThenLoss() {
+    focusController
+      ..add(AudioFocusEvent.duckBegin)
+      ..add(AudioFocusEvent.unknownBegin);
+  }
 
   @override
   Future<void> setNowPlaying(NowPlaying? item) async => nowPlaying.add(item);
@@ -112,6 +138,7 @@ class _FakeSession implements MediaSession {
 
   @override
   Future<void> dispose() async {
+    isDisposed = true;
     await commandController.close();
     await focusController.close();
   }
@@ -250,6 +277,21 @@ void main() {
       expect(session.focusRequests, 1);
     });
 
+    test("a slow start disposed meanwhile removes the session", () async {
+      player = _FakePlayer();
+      session = _FakeSession()..startGate = Completer<void>();
+      bridge = MediaSessionBridge(player: player, session: session);
+      final starting = bridge.start();
+      await bridge.dispose();
+      session.startGate!.complete();
+      await starting;
+      expect(session.isDisposed, isTrue);
+      expect(session.playback, isEmpty);
+      player.playing(_song("a"));
+      await settle();
+      expect(session.focusRequests, 0);
+    });
+
     test("pauses when focus is refused", () async {
       await startBridge(grantsFocus: false);
       player.playing(_song("a"));
@@ -315,6 +357,38 @@ void main() {
       );
       await settle();
       expect(player.calls, ["seek 180", "seek 0"]);
+    });
+
+    test("stop pauses and shows as stopped until playing again", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      bridge.handleCommand(const MediaCommand(MediaAction.stop));
+      await settle();
+      expect(player.calls, ["pause"]);
+      expect(session.playback.last.isPlaying, isFalse);
+      expect(session.playback.last.hasSong, isTrue);
+      expect(session.playback.last.isStopped, isTrue);
+
+      // Seeking while stopped stays stopped
+      now = now.add(const Duration(seconds: 1));
+      player.position.value = const Duration(minutes: 1);
+      expect(session.playback.last.isStopped, isTrue);
+
+      player.playing(_song("b"));
+      expect(session.playback.last.isPlaying, isTrue);
+      expect(session.playback.last.isStopped, isFalse);
+    });
+
+    test("stop while paused shows as stopped right away", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      player.isPlaying = false;
+      player.notifyListeners();
+      final sent = session.playback.length;
+      bridge.handleCommand(const MediaCommand(MediaAction.stop));
+      expect(player.calls, isEmpty);
+      expect(session.playback, hasLength(sent + 1));
+      expect(session.playback.last.isStopped, isTrue);
     });
 
     test("sets shuffle and repeat", () async {
@@ -391,9 +465,74 @@ void main() {
     test("pauses when headphones are unplugged", () async {
       await startBridge();
       player.playing(_song("a"));
+      player.isDucked = true;
       session.focusController.add(AudioFocusEvent.becomingNoisy);
       await settle();
       expect(player.calls, ["pause"]);
+      expect(player.isDucked, isFalse);
+    });
+
+    test("iOS: resumes after a call", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      session.iosInterruption(shouldResume: true);
+      await settle();
+      await settle();
+      expect(player.calls, ["pause", "toggle"]);
+      expect(player.isPlaying, isTrue);
+    });
+
+    test("iOS: stays paused when the end doesn't say resume", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      session.iosInterruption(shouldResume: false);
+      await settle();
+      await settle();
+      expect(player.calls, ["pause"]);
+    });
+
+    test("iOS: playing during the interruption cancels the resume", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      session.focusController.add(AudioFocusEvent.unknownBegin);
+      await settle();
+      player.playing(_song("a"));
+      player.isPlaying = false;
+      player.notifyListeners();
+      session.focusController.add(AudioFocusEvent.pauseEnd);
+      await settle();
+      expect(player.calls, ["pause"]);
+    });
+
+    test("Android: a permanent loss while ducked pauses and unducks", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      session.androidDuckThenLoss();
+      await settle();
+      await settle();
+      expect(player.calls, ["pause"]);
+      expect(player.isPlaying, isFalse);
+      expect(player.isDucked, isFalse);
+    });
+
+    test("a short loss while ducked unducks", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      bridge.handleFocusEvent(AudioFocusEvent.duckBegin);
+      bridge.handleFocusEvent(AudioFocusEvent.pauseBegin);
+      expect(player.isDucked, isFalse);
+    });
+
+    test("focus granted on play unducks", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      player.isPlaying = false;
+      player.notifyListeners();
+      player.isDucked = true;
+      player.playing(_song("a"));
+      await settle();
+      expect(session.focusRequests, 2);
+      expect(player.isDucked, isFalse);
     });
   });
 }
