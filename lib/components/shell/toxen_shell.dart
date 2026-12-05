@@ -28,10 +28,11 @@ class ToxenShell extends StatelessWidget {
   /// Which layout to show.
   final ShellLayout layout;
 
-  @override
-  Widget build(BuildContext context) {
+  /// Whether [layout] means the mobile layout here: on phones, and on web
+  /// under 768 px wide when [layout] is auto.
+  static bool isMobileFor(BuildContext context, ShellLayout layout) {
     final platform = ToxenScope.of(context).platform;
-    final isMobile = switch (layout) {
+    return switch (layout) {
       ShellLayout.desktop => false,
       ShellLayout.mobile => true,
       // Desktop never switches (MOB-07); web switches under 768 px (§1.6)
@@ -41,6 +42,11 @@ class ToxenShell extends StatelessWidget {
                 MediaQuery.sizeOf(context).width <=
                     ToxenMetrics.mobileBreakpoint),
     };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isMobile = isMobileFor(context, layout);
     return Material(
       color: context.toxenColors.primaryBg,
       child: ToxenLayoutScope(

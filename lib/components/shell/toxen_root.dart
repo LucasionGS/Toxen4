@@ -1,6 +1,7 @@
 import "package:material_ui/material_ui.dart";
 
 import "../../theme/toxen_colors.dart";
+import "../../theme/toxen_layout_scope.dart";
 import "../../theme/toxen_theme_data.dart";
 import "../../theme/toxen_theme_scope.dart";
 import "../notifications/notification_host.dart";
@@ -18,7 +19,8 @@ import "toxen_shell.dart";
 /// The theme, the scope, the shortcuts and the toasts sit in
 /// `MaterialApp.builder`, above the navigator, so dialogs, menus and every
 /// route see them, shortcuts work over modals, and toasts stay above modals
-/// (design §1.2, layer 17).
+/// (design §1.2, layer 17). The layout scope sits there as well, so modals
+/// on a phone size their controls for touch.
 class ToxenRoot extends StatelessWidget {
   /// Creates the app UI for [services]. [layout] forces the desktop or
   /// mobile layout (screenshots); by default the platform decides.
@@ -53,7 +55,14 @@ class ToxenRoot extends StatelessWidget {
           child: MacosMenuBar(
             child: ShortcutsHost(
               child: NotificationHost(
-                child: navigator ?? const SizedBox.shrink(),
+                // Above the navigator too, so dialogs and sheets on a phone
+                // get the mobile kit sizes
+                child: Builder(
+                  builder: (context) => ToxenLayoutScope(
+                    isMobile: ToxenShell.isMobileFor(context, layout),
+                    child: navigator ?? const SizedBox.shrink(),
+                  ),
+                ),
               ),
             ),
           ),
