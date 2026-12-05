@@ -105,8 +105,11 @@ class _ActionSheet<T> extends StatelessWidget {
               for (final action in actions)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: SizedBox(
-                    height: 44,
+                  // At least 44 dp, and taller where the mobile padding or
+                  // a large system font needs it: a fixed height clips the
+                  // label's descenders
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
                     child: ToxenButton(
                       label: action.label,
                       icon: action.icon,
