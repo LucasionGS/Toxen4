@@ -13,6 +13,8 @@ import "../../toxen/toxen3_import_gate.dart";
 import "../import_panel/toxen3_import_modal.dart";
 import "../notifications/notify.dart";
 import "../sync/sync_notifications_host.dart";
+import "../sync/sync_review.dart";
+import "../sync_conflicts/sync_conflict_modal.dart";
 import "../whats_new/whats_new_modal.dart";
 import "file_drop_host.dart";
 import "toxen_scope.dart";
@@ -69,6 +71,7 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
   @override
   void initState() {
     super.initState();
+    SyncReview.open ??= showSyncConflicts;
     _subscriptions
       ..add(Settings.events.saveFailed.listen(Notify.error))
       ..add(SongLibrary.events.loaded.listen(_onLibraryLoaded))
