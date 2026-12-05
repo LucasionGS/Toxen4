@@ -2,6 +2,7 @@ import "dart:math";
 
 import "package:flutter/foundation.dart";
 import "package:flutter/gestures.dart";
+import "package:flutter/rendering.dart";
 import "package:flutter/scheduler.dart";
 import "package:material_ui/material_ui.dart";
 
@@ -231,11 +232,14 @@ class _ProgressBarState extends State<ProgressBar>
               : ProgressBar.widthFactor;
           final width = constraints.maxWidth * factor;
           return Center(
-            child: SizedBox(
-              key: _trackKey,
-              width: width,
-              height: ProgressBar.restHeight,
-              child: _buildBar(colors, width),
+            child: _MoveReporter(
+              onMoved: _reportRect,
+              child: SizedBox(
+                key: _trackKey,
+                width: width,
+                height: ProgressBar.restHeight,
+                child: _buildBar(colors, width),
+              ),
             ),
           );
         },
@@ -463,6 +467,46 @@ class _TimeTooltip extends StatelessWidget {
         CustomPaint(size: _tailSize, painter: _TailPainter(color)),
       ],
     );
+  }
+}
+
+/// Calls [onMoved] when its child is painted at another offset or size than
+/// the last time, so the bar's rectangle follows a layout that moves it
+/// without rebuilding the bar (a resized sidepanel or window). A paint at the
+/// same place costs one comparison.
+class _MoveReporter extends SingleChildRenderObjectWidget {
+  const _MoveReporter({required this.onMoved, required super.child});
+
+  final VoidCallback onMoved;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMoveReporter(onMoved);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderMoveReporter renderObject,
+  ) {
+    renderObject.onMoved = onMoved;
+  }
+}
+
+class _RenderMoveReporter extends RenderProxyBox {
+  _RenderMoveReporter(this.onMoved);
+
+  VoidCallback onMoved;
+  Offset? _offset;
+  Size? _size;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (offset != _offset || size != _size) {
+      _offset = offset;
+      _size = size;
+      onMoved();
+    }
+    super.paint(context, offset);
   }
 }
 

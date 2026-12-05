@@ -199,18 +199,50 @@ void main() {
       expect(await Themes.readImage(blue, "data:image/png;base64,%%%"), isNull);
     });
 
-    test("saveImage names the file after its kind", () async {
+    test("stageImage writes nothing until the theme is saved", () async {
       final appData = _folder();
+      appData.files["themes/Blue/sidepanel.jpg"] = Uint8List.fromList([1]);
       await Settings.load(appData);
       await Themes.load(appData);
-      final name = await Themes.saveImage(
-        Themes.all.first,
+      final working = Themes.all.first.clone();
+      Themes.setPreview(working);
+      final revision = Themes.imageRevision;
+
+      final name = Themes.stageImage(
+        working,
         ThemeImageKind.sidepanel,
         Uint8List.fromList([7]),
         ".jpg",
       );
       expect(name, "sidepanel.jpg");
+      expect(Themes.imageRevision, isNot(revision));
+      expect(appData.files["themes/Blue/sidepanel.jpg"], [1]);
+      expect(await Themes.readImage(working, name), [7]);
+      expect(await Themes.readImage(Themes.all.first, name), [1]);
+      expect(Themes.stagedImageNames(working), [name]);
+
+      working.sidepanelImage = name;
+      await Themes.save(working);
       expect(appData.files["themes/Blue/sidepanel.jpg"], [7]);
+    });
+
+    test("ending the preview drops staged images", () async {
+      final appData = _folder();
+      await Settings.load(appData);
+      await Themes.load(appData);
+      final working = Themes.all.first.clone();
+      Themes.setPreview(working);
+      working.backgroundImage = Themes.stageImage(
+        working,
+        ThemeImageKind.background,
+        Uint8List.fromList([9]),
+        ".png",
+      );
+      Themes.setPreview(null);
+
+      expect(Themes.stagedImage(working, "background.png"), isNull);
+      await Themes.save(working);
+      expect(appData.files.containsKey("themes/Blue/background.png"), isFalse);
     });
   });
 }

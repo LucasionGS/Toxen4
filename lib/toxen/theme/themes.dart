@@ -31,9 +31,17 @@ abstract final class Themes {
   static FolderAccess? _appData;
   static ThemeModel? _active;
   static ThemeModel? _preview;
+  static final _staged = <String, Uint8List>{}; // file name -> bytes
+  static ThemeModel? _stagedFor; // the theme [_staged] belongs to
+  static int _imageRevision = 0;
 
   /// Notifies when the list, the active theme or the preview changes.
   static Listenable get listenable => _signal;
+
+  /// Changes whenever a theme image may have changed under the same file
+  /// name (an image staged, dropped or saved), so caches keyed by theme and
+  /// file name read it again.
+  static int get imageRevision => _imageRevision;
 
   /// Every installed theme, by display name.
   static List<ThemeModel> get all => List.unmodifiable(_all);
@@ -44,6 +52,9 @@ abstract final class Themes {
   /// The theme shown: the editor's preview if any, else the one named by
   /// the `theme` setting, else null (`<Default>`).
   static ThemeModel? get active => _preview ?? _active;
+
+  /// The theme editor's preview, or null when none is shown.
+  static ThemeModel? get preview => _preview;
 
   /// The theme named by the `theme` setting, ignoring the preview. Null when
   /// no theme is selected or the named theme isn't installed.
@@ -88,7 +99,8 @@ abstract final class Themes {
     _signal.notify();
   }
 
-  /// Saves [theme] to its folder (the theme editor's Save).
+  /// Saves [theme] to its folder (the theme editor's Save), with the images
+  /// staged for it ([stageImage]) that it uses.
   ///
   /// Throws a [ThemeException] when the name can't be a folder name or the
   /// files can't be written.
@@ -100,6 +112,19 @@ abstract final class Themes {
       );
     }
     _checkName(theme.name);
+    for (final image in {theme.backgroundImage, theme.sidepanelImage}) {
+      final bytes = image == null ? null : stagedImage(theme, image);
+      if (bytes == null) continue;
+      try {
+        await appData.writeBytes("$_folder/${theme.name}/$image", bytes);
+      } catch (error) {
+        throw ThemeException(
+          "Toxen couldn't save the image $image of the theme "
+          "\"${theme.name}\": $error Check that the folder is writable.",
+          cause: error,
+        );
+      }
+    }
     try {
       await appData.writeText(
         "$_folder/${theme.name}/$_themeFile",
@@ -122,6 +147,7 @@ abstract final class Themes {
       );
     }
     if (_active?.name == theme.name) _active = theme;
+    _imageRevision++;
     _signal.notify();
   }
 
@@ -143,9 +169,10 @@ abstract final class Themes {
   }
 
   /// Shows [theme] without saving it, for the editor's live preview
-  /// (`THM-04`); null ends the preview.
+  /// (`THM-04`); null ends the preview and drops staged images.
   static void setPreview(ThemeModel? theme) {
     _preview = theme;
+    if (theme == null) _dropStaged();
     _signal.notify();
   }
 
@@ -160,6 +187,8 @@ abstract final class Themes {
         return null;
       }
     }
+    final staged = stagedImage(theme, relPath);
+    if (staged != null) return staged;
     final appData = _appData;
     if (appData == null) return null;
     try {
@@ -169,36 +198,47 @@ abstract final class Themes {
     }
   }
 
-  /// Copies [bytes] into [theme]'s folder as `background<extension>` or
-  /// `sidepanel<extension>` and returns the file name to store in
-  /// [ThemeModel.backgroundImage] or [ThemeModel.sidepanelImage]. [extension]
+  /// Holds [bytes] as the [kind] image of [theme] without writing it, for the
+  /// theme editor: the preview shows it and [save] writes it into the theme
+  /// folder, so picking an image never touches an installed theme before the
+  /// editor saves. Returns the file name to store in
+  /// [ThemeModel.backgroundImage] or [ThemeModel.sidepanelImage]
+  /// (`background<extension>` or `sidepanel<extension>`). [extension]
   /// includes the dot (`.png`).
   ///
-  /// Throws a [ThemeException] when the file can't be written.
-  static Future<String> saveImage(
+  /// Only one theme holds staged images; staging for another theme, or
+  /// ending the preview, drops them.
+  static String stageImage(
     ThemeModel theme,
     ThemeImageKind kind,
     Uint8List bytes,
     String extension,
-  ) async {
-    final appData = _appData;
-    if (appData == null) {
-      throw const ThemeException(
-        "Theme images can't be saved before themes are loaded.",
-      );
+  ) {
+    if (!identical(theme, _stagedFor)) {
+      _staged.clear();
+      _stagedFor = theme;
     }
-    _checkName(theme.name);
     final fileName = "${kind.name}$extension";
-    try {
-      await appData.writeBytes("$_folder/${theme.name}/$fileName", bytes);
-    } catch (error) {
-      throw ThemeException(
-        "Toxen couldn't save the image $fileName of the theme "
-        "\"${theme.name}\": $error Check that the folder is writable.",
-        cause: error,
-      );
-    }
+    _staged[fileName] = bytes;
+    _imageRevision++;
+    _signal.notify();
     return fileName;
+  }
+
+  /// The image [relPath] staged for [theme] by [stageImage], or null when
+  /// none is.
+  static Uint8List? stagedImage(ThemeModel theme, String relPath) =>
+      identical(theme, _stagedFor) ? _staged[relPath] : null;
+
+  /// The file names staged for [theme] by [stageImage].
+  static Iterable<String> stagedImageNames(ThemeModel theme) =>
+      identical(theme, _stagedFor) ? _staged.keys : const [];
+
+  static void _dropStaged() {
+    if (_stagedFor == null) return;
+    _staged.clear();
+    _stagedFor = null;
+    _imageRevision++;
   }
 
   //#region Reading
@@ -294,7 +334,7 @@ abstract final class Themes {
   //#endregion
 }
 
-/// Which image of a theme [Themes.saveImage] writes.
+/// Which image of a theme [Themes.stageImage] holds.
 enum ThemeImageKind {
   /// The player background, `background.<ext>`.
   background,

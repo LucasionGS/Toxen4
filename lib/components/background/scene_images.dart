@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:ui" as ui;
 
+import "package:flutter/foundation.dart";
 import "package:flutter/services.dart";
 import "package:path/path.dart" as p;
 
@@ -17,9 +18,11 @@ import "../../toxen/toxen_exception.dart";
 /// drops), absolute paths and the logo.
 ///
 /// Images of a song are kept while it plays and dropped when another starts
-/// ([retainSong]). Lookups are synchronous and return null while an image
-/// loads, so a painter can ask every frame. Every image is decoded at most
-/// [maxDimension] px on its long edge.
+/// ([retainSong]). One image is kept per song file: when the song is saved
+/// ([Song.hash] changes) the file is read again and the old image is shown
+/// until the new one has loaded, then freed. Lookups are synchronous and
+/// return null while an image first loads, so a painter can ask every frame.
+/// Every image is decoded at most [maxDimension] px on its long edge.
 final class SceneImages {
   /// Creates the cache. Files outside song folders are read through
   /// [platform].
@@ -34,7 +37,7 @@ final class SceneImages {
   /// Opens folders for default backgrounds and absolute image paths.
   final ToxenPlatform platform;
 
-  final Map<String, _Entry> _songImages = {};
+  final Map<String, _Entry> _songImages = {}; // "uid:relPath"
   final Map<String, _Entry> _absoluteImages = {};
   final Map<String, FolderAccess> _folders = {};
   String? _retainedUid;
@@ -105,12 +108,16 @@ final class SceneImages {
   }
 
   _Entry _songEntry(Song song, String relPath) {
-    final key = "${song.uid}:${song.hash}:$relPath";
-    return _songImages[key] ??= _Entry(
+    final key = "${song.uid}:$relPath";
+    final current = _songImages[key];
+    if (current != null && current.hash == song.hash) return current;
+    return _songImages[key] = _Entry(
       _decodeBytes(() async {
         final storage = song.storage;
         return storage?.readBytes(song, relPath);
       }),
+      hash: song.hash,
+      previous: current,
     );
   }
 
@@ -162,6 +169,10 @@ final class SceneImages {
         : ui.TargetImageSize(height: maxDimension);
   }
 
+  /// How many song files have an image loaded or loading.
+  @visibleForTesting
+  int get songImageCount => _songImages.length;
+
   /// Frees every image.
   void dispose() {
     _isDisposed = true;
@@ -177,11 +188,14 @@ final class SceneImages {
   }
 }
 
-/// One image that is loading or loaded.
+/// One image that is loading or loaded. [previous], the image of the same
+/// file before a save, is shown while this one loads and freed once it has.
 final class _Entry {
-  _Entry(this.future) {
+  _Entry(this.future, {this.hash, this._previous}) {
     unawaited(
       future.then((image) {
+        _previous?.dispose();
+        _previous = null;
         if (_isDisposed) {
           image?.dispose();
           return;
@@ -192,14 +206,21 @@ final class _Entry {
   }
 
   final Future<ui.Image?> future;
+
+  /// [Song.hash] of the song when the file was read.
+  final String? hash;
+
+  _Entry? _previous;
   ui.Image? _image;
   bool _isDisposed = false;
 
-  ui.Image? get image => _image;
+  ui.Image? get image => _image ?? _previous?.image;
 
   void dispose() {
     _isDisposed = true;
     _image?.dispose();
     _image = null;
+    _previous?.dispose();
+    _previous = null;
   }
 }

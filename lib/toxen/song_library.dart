@@ -385,7 +385,9 @@ abstract final class SongLibrary {
   }
 
   /// Saves [song]'s info through its storage. Throws a
-  /// [SongStorageException] when it can't be written.
+  /// [SongStorageException] when it can't be written, or when [song] is no
+  /// longer one of the loaded songs (deleted, or replaced by a reload), so a
+  /// late save never brings a deleted song's folder back.
   ///
   /// While the library is read-only ([isReadOnly]) nothing is written and
   /// nothing is thrown: the change stays in memory until the next [load].
@@ -400,6 +402,12 @@ abstract final class SongLibrary {
       );
     }
     if (storage.isReadOnly) return;
+    if (!identical(_byUid[song.uid], song)) {
+      throw SongStorageException(
+        "\"${song.displayName}\" is no longer in the library (deleted or "
+        "reloaded), so its changes weren't saved.",
+      );
+    }
     await storage.saveInfo(song);
     events._saved.add(song);
   }

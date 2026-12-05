@@ -66,6 +66,18 @@ class _ThemeEditorPanelState extends State<ThemeEditorPanel> {
     _working = existing?.clone() ?? _newTheme();
   }
 
+  @override
+  void dispose() {
+    // Leaving the editor any other way than Save or Cancel (another mode, a
+    // closed sidepanel) ends the preview too. Deferred because listeners of
+    // `Themes` rebuild and the tree is locked while it unmounts.
+    final working = _working;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (identical(Themes.preview, working)) Themes.setPreview(null);
+    });
+    super.dispose();
+  }
+
   /// A theme with every colour at its default, named after today (Toxen3's
   /// `Custom Theme <date>`; the date is ISO because a `/` can't be in a
   /// folder name).
@@ -167,18 +179,18 @@ class _ThemeEditorPanelState extends State<ThemeEditorPanel> {
 
   /// A theme saved under a new name takes the images of the theme it was
   /// copied from along, because the stored file names are relative to the
-  /// theme folder.
+  /// theme folder. A theme it replaces (confirmed in [_save]) loses its own
+  /// image of the same name; a staged image is written by `Themes.save`.
   Future<void> _copyImagesFromOriginal(ToxenServices services) async {
     final original = _originalName;
     if (original == null || original == _working.name) return;
     final appData = services.platform.appData;
     for (final image in [_working.backgroundImage, _working.sidepanelImage]) {
       if (image == null || image.startsWith("data:")) continue;
+      if (Themes.stagedImage(_working, image) != null) continue;
       final source = "${ThemeImageSource.themesFolder}/$original/$image";
       final target = "${ThemeImageSource.themesFolder}/${_working.name}/$image";
-      if (await appData.exists(target) || !await appData.exists(source)) {
-        continue;
-      }
+      if (!await appData.exists(source)) continue;
       await appData.copy(source, target);
     }
   }

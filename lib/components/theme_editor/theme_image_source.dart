@@ -13,10 +13,12 @@ import "../images/folder_file_image.dart";
 /// `BackgroundFileSelector`s (Toxen3 `saveThemeImage` and
 /// `removeThemeImage`).
 ///
-/// Adding a file reads it and writes it into the theme folder as
-/// `background.<ext>` or `sidepanel.<ext>` (`Themes.saveImage`). Deleting is
-/// not offered: the folder access has no delete, so a replaced or unused
-/// image stays in the folder.
+/// Adding a file reads it and stages it as `background.<ext>` or
+/// `sidepanel.<ext>` (`Themes.stageImage`): the preview shows it and Save
+/// writes it into the theme folder, so Cancel, or a name that turns out to
+/// be another theme's, leaves the installed themes untouched. Deleting is not
+/// offered: the folder access has no delete, so a replaced or unused image
+/// stays in the folder.
 final class ThemeImageSource implements BackgroundFileSource {
   /// Reads and writes the images of [theme] for [kind].
   ThemeImageSource({
@@ -38,11 +40,6 @@ final class ThemeImageSource implements BackgroundFileSource {
   /// Which image of the theme a new file becomes.
   final ThemeImageKind kind;
 
-  // Bumped whenever a file is written, so a replaced `background.png` isn't
-  // shown from the image cache. Shared because the editor builds a new source
-  // on every rebuild.
-  static int _version = 0;
-
   String get _folder => "$themesFolder/${theme.name}";
 
   @override
@@ -51,17 +48,25 @@ final class ThemeImageSource implements BackgroundFileSource {
   @override
   Future<List<String>> listImages() async {
     final entries = await platform.appData.list(_folder);
-    return [
+    return {
       for (final entry in entries)
         if (!entry.isDirectory &&
             imageExtensions.contains(extensionOf(entry.name)))
           entry.name,
-    ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      ...Themes.stagedImageNames(theme),
+    }.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   }
 
   @override
-  ImageProvider? previewOf(String file) =>
-      FolderFileImage(platform.appData, "$_folder/$file", version: _version);
+  ImageProvider? previewOf(String file) {
+    final staged = Themes.stagedImage(theme, file);
+    if (staged != null) return MemoryImage(staged);
+    return FolderFileImage(
+      platform.appData,
+      "$_folder/$file",
+      version: Themes.imageRevision,
+    );
+  }
 
   @override
   bool get canAdd => !platform.isWeb && !platform.appData.isReadOnly;
@@ -79,14 +84,7 @@ final class ThemeImageSource implements BackgroundFileSource {
         "Toxen couldn't read \"$diskPath\". Check that the file still exists.",
       );
     }
-    final stored = await Themes.saveImage(
-      theme,
-      kind,
-      bytes,
-      extensionOf(name),
-    );
-    _version++;
-    return stored;
+    return Themes.stageImage(theme, kind, bytes, extensionOf(name));
   }
 
   @override

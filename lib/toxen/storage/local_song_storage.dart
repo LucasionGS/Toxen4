@@ -219,9 +219,21 @@ final class LocalSongStorage implements SongStorage {
     if (dirname != null && _damagedInfoFolders.contains(dirname)) {
       await _keepDamagedInfo(dirname, target);
     }
+    // Never creates the folder: a song deleted while a save was pending
+    // must not come back as a folder holding only info.json
+    if (!await Directory(p.dirname(target)).exists()) {
+      throw SongStorageException(
+        "The folder of \"${song.displayName}\" no longer exists, so its info "
+        "wasn't saved.",
+      );
+    }
     song.hash = Song.randomHash();
     final json = song.toJson(playlists: Playlists.keys);
-    await AtomicFileWriter.write(target, utf8.encode(jsonEncode(json)));
+    await AtomicFileWriter.write(
+      target,
+      utf8.encode(jsonEncode(json)),
+      createFolders: false,
+    );
     _changes.add(SongStorageChange(song.uid, SongStorageAction.info));
   }
 

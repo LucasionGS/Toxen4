@@ -122,6 +122,49 @@ void main() {
     expect(snapshot(), before);
   });
 
+  test("a deleted song is never saved back as a folder", () async {
+    writeSong("A", "song-a");
+    writeSong("B", "song-b");
+    final storage = LocalSongStorage(library);
+    await SongLibrary.load(storage);
+    final song = SongLibrary.getSong("song-a")!;
+
+    await SongLibrary.delete(song);
+    expect(Directory(p.join(library, "A")).existsSync(), isFalse);
+
+    song.duration = const Duration(seconds: 90);
+    await expectLater(
+      SongLibrary.saveSong(song),
+      throwsA(isA<SongStorageException>()),
+    );
+    await expectLater(
+      storage.saveInfo(song),
+      throwsA(isA<SongStorageException>()),
+    );
+    expect(Directory(p.join(library, "A")).existsSync(), isFalse);
+
+    final other = SongLibrary.getSong("song-b")!;
+    other.duration = const Duration(seconds: 30);
+    await SongLibrary.saveSong(other);
+    final saved = jsonDecode(
+      File(p.join(library, "B/info.json")).readAsStringSync(),
+    ) as Map<String, Object?>;
+    expect(saved["duration"], isNotNull);
+  });
+
+  test("a song replaced by a reload is not saved", () async {
+    writeSong("A", "song-a");
+    final storage = LocalSongStorage(library);
+    await SongLibrary.load(storage);
+    final stale = SongLibrary.getSong("song-a")!;
+    await SongLibrary.load(storage);
+
+    await expectLater(
+      SongLibrary.saveSong(stale),
+      throwsA(isA<SongStorageException>()),
+    );
+  });
+
   test("loads run one after another", () async {
     writeSong("A", "song-a");
     final storage = LocalSongStorage(library);

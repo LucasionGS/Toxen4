@@ -50,8 +50,13 @@ class _ToxenAppState extends State<ToxenApp> {
   }
 
   /// Saves the window size, the statistics and the settings, then frees the
-  /// services and the engine. A failed save is logged and doesn't keep the
-  /// app from closing.
+  /// player and the engine. A failed save is logged and doesn't keep the app
+  /// from closing.
+  ///
+  /// The services stay alive: the tree is still mounted and keeps drawing
+  /// until the process ends, so freeing what it listens to would only race
+  /// it. The background scene stops first, because it is the only thing that
+  /// reads the engine every frame.
   Future<AppExitResponse> _onExitRequested() async {
     final player = widget.startup.player;
     try {
@@ -60,8 +65,10 @@ class _ToxenAppState extends State<ToxenApp> {
       await Settings.save();
     } on ToxenException catch (error) {
       debugPrint(error.message);
+    } on Object catch (error) {
+      debugPrint("Saving on exit failed: $error");
     }
-    _services.dispose();
+    _services.background.stop();
     player.dispose();
     await player.engine.dispose();
     return AppExitResponse.exit;

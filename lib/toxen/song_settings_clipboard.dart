@@ -3,7 +3,7 @@ import "dart:convert";
 import "json_x.dart";
 import "song.dart";
 import "song_library.dart";
-import "storage/song_storage.dart";
+import "storage/song_file_names.dart";
 import "toxen_exception.dart";
 
 /// Which settings a clipboard payload holds.
@@ -198,6 +198,8 @@ abstract final class SongSettingsClipboard {
 
   /// Copies the background and song-image options of [source] into
   /// [target]'s folder and removes the references to files that didn't copy.
+  /// A copy that had to take another name (the target already has a
+  /// different file of that name) is referenced by that name.
   static Future<void> _copyImages(
     Song source,
     Song target,
@@ -207,8 +209,13 @@ abstract final class SongSettingsClipboard {
     final paths = settings["paths"];
     if (paths is Map<String, Object?>) {
       final background = paths.nonEmptyString("background");
-      if (background != null && !await _copyFile(source, target, background)) {
-        settings.remove("paths");
+      if (background != null) {
+        final copied = await _copyFile(source, target, background);
+        if (copied == null) {
+          settings.remove("paths");
+        } else {
+          settings["paths"] = {...paths, "background": copied};
+        }
       }
     }
 
@@ -223,8 +230,9 @@ abstract final class SongSettingsClipboard {
         final file = option.value;
         if (isSongImageOption(style.key, option.key) &&
             file is String &&
-            file.isNotEmpty &&
-            !await _copyFile(source, target, file)) {
+            file.isNotEmpty) {
+          final copied = await _copyFile(source, target, file);
+          if (copied != null) styleKept[option.key] = copied;
           continue;
         }
         styleKept[option.key] = option.value;
@@ -238,21 +246,22 @@ abstract final class SongSettingsClipboard {
     }
   }
 
-  static Future<bool> _copyFile(
+  /// Copies [relPath] of [source] into [target]'s folder and returns its
+  /// name there, or null when it couldn't be copied.
+  static Future<String?> _copyFile(
     Song source,
     Song target,
     String relPath,
   ) async {
     final from = source.storage;
     final to = target.storage;
-    if (from == null || to == null) return false;
+    if (from == null || to == null) return null;
     try {
       final bytes = await from.readBytes(source, relPath);
-      if (bytes == null) return false;
-      await to.writeFile(target, relPath, SongWriteBytes(bytes));
-      return true;
+      if (bytes == null) return null;
+      return await SongFileNames.writeBytes(to, target, relPath, bytes);
     } on ToxenException {
-      return false;
+      return null;
     }
   }
 }

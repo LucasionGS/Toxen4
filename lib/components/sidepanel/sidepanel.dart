@@ -404,7 +404,7 @@ class _SidepanelImage extends StatefulWidget {
 class _SidepanelImageState extends State<_SidepanelImage> {
   static const _veil = Color(0xCC000000);
 
-  (String, String)? _source; // theme name and image path
+  (String, String, int)? _source; // theme name, image path and revision
   Future<Uint8List?>? _bytes;
 
   Future<Uint8List?>? _bytesOf(ThemeModel? theme) {
@@ -414,7 +414,7 @@ class _SidepanelImageState extends State<_SidepanelImage> {
       _bytes = null;
       return null;
     }
-    final source = (theme.name, path);
+    final source = (theme.name, path, Themes.imageRevision);
     if (source != _source) {
       _source = source;
       _bytes = Themes.readImage(theme, path);

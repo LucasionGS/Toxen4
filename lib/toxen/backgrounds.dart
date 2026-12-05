@@ -3,6 +3,7 @@ import "package:flutter/foundation.dart";
 import "playlist.dart";
 import "song.dart";
 import "theme/theme_model.dart";
+import "theme/themes.dart";
 
 /// The background image the stack shows, in Toxen3's priority order
 /// (`BackgroundController.getBackground`, `Playlist.getBackgroundPath`,
@@ -95,8 +96,10 @@ final class ThemeBackgroundSource extends BackgroundSource {
   /// File in the theme's folder, or a `data:` URL.
   final String relPath;
 
+  // The revision makes an image staged or saved under the same file name
+  // another source.
   @override
-  String get key => "theme:${theme.name}:$relPath";
+  String get key => "theme:${theme.name}:$relPath:${Themes.imageRevision}";
 }
 
 /// The bundled fallback, `assets/images/skull_max.png`.

@@ -15,13 +15,20 @@ abstract final class AtomicFileWriter {
   static final _queues = <String, Future<void>>{};
   static final _random = math.Random();
 
-  /// Replaces the file at [path] with [bytes], creating missing folders.
+  /// Replaces the file at [path] with [bytes], creating missing folders
+  /// unless [createFolders] is false.
   ///
-  /// Throws a [SongStorageException] when it can't be written.
-  static Future<void> write(String path, List<int> bytes) {
+  /// Throws a [SongStorageException] when it can't be written, or when its
+  /// folder is missing and [createFolders] is false.
+  static Future<void> write(
+    String path,
+    List<int> bytes, {
+    bool createFolders = true,
+  }) {
     return _enqueue(
       path,
       (temp) => File(temp).writeAsBytes(bytes, flush: true),
+      createFolders: createFolders,
     );
   }
 
@@ -34,13 +41,16 @@ abstract final class AtomicFileWriter {
 
   static Future<void> _enqueue(
     String path,
-    Future<Object?> Function(String temp) fill,
-  ) {
+    Future<Object?> Function(String temp) fill, {
+    bool createFolders = true,
+  }) {
     final previous = _queues[path] ?? Future<void>.value();
     final run = previous.catchError((Object _) {}).then((_) async {
       final temp = "$path.tmp-${_random.nextInt(1 << 32).toRadixString(36)}";
       try {
-        await Directory(File(path).parent.path).create(recursive: true);
+        if (createFolders) {
+          await Directory(File(path).parent.path).create(recursive: true);
+        }
         await fill(temp);
         await File(temp).rename(path);
       } on FileSystemException catch (error) {

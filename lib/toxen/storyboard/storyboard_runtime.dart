@@ -129,6 +129,9 @@ class StoryboardRuntime extends ChangeNotifier {
 
   @override
   void dispose() {
+    // A load still reading its file finds the token changed and adds nothing
+    // to the closed errors stream
+    _loadToken++;
     unawaited(_startedSubscription?.cancel());
     unawaited(_endedSubscription?.cancel());
     unawaited(_errors.close());
