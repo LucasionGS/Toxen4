@@ -16,6 +16,7 @@ import "../storage/local_song_storage.dart";
 import "../storage/song_storage.dart";
 import "../toxen_exception.dart";
 import "audio_service_media_session.dart";
+import "decoding_media_tools.dart";
 import "desktop_window_controller.dart";
 import "discord_presence.dart";
 import "dropped_files.dart";
@@ -26,10 +27,10 @@ import "media_session.dart";
 import "media_tools.dart";
 import "no_discord_presence.dart";
 import "no_hue_transport.dart";
-import "no_media_tools.dart";
 import "process_media_tools.dart";
 import "rust_discord_presence.dart";
 import "rust_hue_transport.dart";
+import "rust_pcm_decoder.dart";
 import "save_file_dialog.dart";
 import "secret_store.dart";
 import "secure_secret_store.dart";
@@ -72,8 +73,13 @@ final class ToxenPlatformIo implements ToxenPlatform {
       );
     } else {
       final documents = await getApplicationDocumentsDirectory();
+      final temp = await getTemporaryDirectory();
       _defaultLibraryFolder = p.join(documents.path, "ToxenMusic");
-      _mediaTools = const NoMediaTools();
+      // No ffmpeg on mobile: toxen_decode decodes what soloud can't open.
+      _mediaTools = DecodingMediaTools(
+        tempFolder: p.join(temp.path, "toxen-decode"),
+        decoder: const RustPcmDecoder(),
+      );
     }
   }
 

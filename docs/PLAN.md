@@ -87,7 +87,7 @@ Toxen4/
     toxen_native/            the single FRB bridge crate: thin api/ modules only
     crates/
       toxen_dsp/             spectrum analysis (Phase 2 fallback, §2.5)
-      toxen_decode/          not added: ffmpeg covers every failing format (§2.5)
+      toxen_decode/          Symphonia decode to WAV for Android and iOS, which have no ffmpeg (FMT-04)
       toxen_tags/            lofty tag reading (P-08, if approved)
       toxen_discord/         Discord IPC (desktop)
       toxen_hue/             Hue entertainment DTLS streaming (desktop + Android)
@@ -250,7 +250,7 @@ Rules (from the brief), applied to every crate:
 |---|---|---|---|
 | `toxen_native` | FRB bridge, thin wrappers | Phase 1 (with a `ping()` to prove the toolchain on all six targets) | WASM (only the pure crates) |
 | `toxen_dsp` | AnalyserNode-equivalent spectrum from PCM (`realfft`) | Phase 2, only if soloud's FFT doesn't match | WASM |
-| `toxen_decode` | symphonia decode to PCM for soloud streams | Not needed (Phase 3, §2.5); revisit only for WebM on mobile | WASM (symphonia is pure Rust) |
+| `toxen_decode` | symphonia decode to a temp WAV that soloud plays | Added in Phase 7 for mobile (FMT-04): Matroska/WebM, MP4/MOV, AIFF; desktop keeps ffmpeg (§2.5) | Not in the web build: the browser decodes media itself |
 | `toxen_tags` | lofty tag reading (P-08) | Phase 7 | WASM where lofty builds, else `NoTagReader` |
 | `toxen_discord` | Discord IPC (`discord-rich-presence`) | Phase 7 | No-op (`NoDiscordPresence`) |
 | `toxen_hue` | DTLS-PSK `TLS_PSK_WITH_AES_128_GCM_SHA256` stream to the bridge (Toxen3 `HUE-04` used `node-dtls-client`) | Phase 7 | No-op: browsers can't open UDP sockets. Same as Toxen3 web |

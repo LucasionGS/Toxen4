@@ -11,6 +11,7 @@ crate-type = ["cdylib", "staticlib"]
 flutter_rust_bridge = "=2.13.0"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+toxen_decode = { path = "../crates/toxen_decode" }
 toxen_discord = { path = "../crates/toxen_discord" }
 toxen_hue = { path = "../crates/toxen_hue" }
 

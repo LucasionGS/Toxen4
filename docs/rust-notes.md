@@ -93,6 +93,19 @@ On the web build (`wasm32`), the `discord` module isn't compiled at all. Toxen4 
 discord-rich-presence = "1.1"
 ```
 
+## Long jobs: streams and opaque handles
+
+`toxen_decode` runs for seconds, reports progress and can be cancelled (`api/decode.rs`). Two bridge features cover that:
+
+| Rust | Dart sees | Used for |
+|---|---|---|
+| A `sink: StreamSink<T>` parameter | The function returns `Stream<T>`; every `sink.add(value)` is an event | Progress, then one final event. The function runs on a worker thread until it returns, and the stream closes then |
+| `#[frb(opaque)] pub struct DecodeCancel` | An object Dart holds but can't look inside; call `dispose()` when done | Sharing state with a running job. Dart calls `cancel()` (sync) while the decode reads the same `Arc<AtomicBool>` |
+
+The last event carries the outcome (`DecodeStatus::Done`, `Failed` or `Cancelled`) instead of the function returning an
+`Err`, so Dart reads one stream. Enums with fields would need the `freezed` package on the Dart side, so bridge types
+stay plain structs and field-less enums.
+
 ## Day-to-day commands
 
 | Command | Does |

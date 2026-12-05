@@ -1,7 +1,8 @@
 import "../toxen_exception.dart";
 import "media_tools.dart";
 
-/// [MediaTools] for platforms that can't run external programs (mobile, web).
+/// [MediaTools] for the web, which can't run external programs. Mobile uses
+/// `DecodingMediaTools`, which builds on this.
 final class NoMediaTools implements MediaTools {
   /// Creates the no-op tools.
   const NoMediaTools();

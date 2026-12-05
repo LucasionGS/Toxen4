@@ -8,11 +8,15 @@ export "tool_process.dart" show ToolCancelToken;
 /// External media programs: ffmpeg, yt-dlp and Whisper.
 ///
 /// Desktop runs them as processes ([ProcessMediaTools]). Mobile and web
-/// can't, and get [NoMediaTools], so callers check [canTranscode],
-/// [canDownload] and [canTranscribe] instead of the platform name.
+/// can't: the web gets [NoMediaTools], and mobile `DecodingMediaTools`, which
+/// decodes the audio of Matroska and similar files without ffmpeg. Callers
+/// check [canTranscode], [canDownload] and [canTranscribe] instead of the
+/// platform name.
 abstract interface class MediaTools {
-  /// Whether [transcodeForPlayback] can run here. `false` on mobile and web,
-  /// and on desktop until [findFfmpeg] has found ffmpeg.
+  /// Whether ffmpeg's conversions can run here: [transcodeForPlayback] for
+  /// every format, [convertToOgg], [trim] and [convert]. `false` on mobile
+  /// (where [transcodeForPlayback] still decodes the formats `toxen_decode`
+  /// reads) and web, and on desktop until [findFfmpeg] has found ffmpeg.
   bool get canTranscode;
 
   /// Looks for ffmpeg (`YTD-07`): the `PATH`, then the app's own tools
