@@ -85,10 +85,13 @@ class SongSearchField extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
-        ToxenButton(
-          icon: isGrid ? "list" : "layout-grid",
-          variant: ToxenButtonVariant.outline,
-          onPressed: onToggleView,
+        Tooltip(
+          message: isGrid ? "Show as list" : "Show as grid",
+          child: ToxenButton(
+            icon: isGrid ? "list" : "layout-grid",
+            variant: ToxenButtonVariant.outline,
+            onPressed: onToggleView,
+          ),
         ),
       ],
     );
