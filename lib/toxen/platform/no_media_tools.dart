@@ -11,6 +11,9 @@ final class NoMediaTools implements MediaTools {
   bool get canTranscode => false;
 
   @override
+  bool get canDecodeForPlayback => false;
+
+  @override
   Future<String?> findFfmpeg() async => null;
 
   @override

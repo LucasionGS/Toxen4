@@ -19,6 +19,12 @@ abstract interface class MediaTools {
   /// reads) and web, and on desktop until [findFfmpeg] has found ffmpeg.
   bool get canTranscode;
 
+  /// Whether [transcodeForPlayback] can decode anything here: ffmpeg on
+  /// desktop once [findFfmpeg] found it, `toxen_decode` on mobile, never on
+  /// the web. Playback checks it before retrying a file soloud couldn't
+  /// open, such as a WebM download saved as `audio.mp3`.
+  bool get canDecodeForPlayback;
+
   /// Looks for ffmpeg (`YTD-07`): the `PATH`, then the app's own tools
   /// folder. Returns its path, or `null` when it isn't installed. The result
   /// is remembered and updates [canTranscode].

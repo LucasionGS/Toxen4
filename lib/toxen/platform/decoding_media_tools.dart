@@ -59,6 +59,9 @@ final class DecodingMediaTools implements MediaTools {
   @override
   bool get canTranscode => false;
 
+  @override
+  bool get canDecodeForPlayback => true;
+
   /// There is no ffmpeg here: always `null`. The first call deletes decoded
   /// files a crashed run left in [tempFolder].
   @override

@@ -121,6 +121,9 @@ final class ProcessMediaTools implements MediaTools {
   @override
   bool get canTranscode => _ffmpeg != null;
 
+  @override
+  bool get canDecodeForPlayback => _ffmpeg != null;
+
   /// Looks for ffmpeg as [MediaTools.findFfmpeg] says. The first call also
   /// deletes converted files left in [tempFolder] by a run that crashed.
   @override

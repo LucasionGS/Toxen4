@@ -282,13 +282,20 @@ class MusicPlayerController extends ChangeNotifier
       if (isStale()) return null;
       // A file whose extension doesn't match its contents (yt-dlp WebM saved
       // as `audio.mp3`) fails to decode natively; Toxen3's browser sniffed
-      // the format. Other failures would fail the same way after ffmpeg.
-      final path = storage.fileLocation(song, media);
+      // the format. Other failures would fail the same way after a decode.
+      // A cloud song has no location of its own, but plays from its cached
+      // download, which can be decoded the same way.
+      final path =
+          storage.fileLocation(song, media) ??
+          switch (source) {
+            FileAudioSource(:final path) => path,
+            _ => null,
+          };
       if (route != MediaPlaybackRoute.native ||
           error.kind != AudioEngineErrorKind.undecodable ||
           !engine.isReady ||
           path == null ||
-          !mediaTools.canTranscode) {
+          !mediaTools.canDecodeForPlayback) {
         _error(error.message);
         return null;
       }
