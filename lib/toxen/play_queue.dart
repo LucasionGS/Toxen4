@@ -155,9 +155,10 @@ List<Song> resolvePlayableSongs({
 /// from the song that plays last before the switch, wrapping round to the
 /// start.
 ///
-/// That song is the last of [queue], or [current] when nothing is queued. It
-/// is never listed itself, so one lap ends before it. Empty when [source] is
-/// empty; shuffle makes the order unknowable, so callers leave it out then.
+/// That song is the last playable one of [queue], or [current] when none is
+/// queued. It is never listed itself, so one lap ends before it. Empty when
+/// [source] is empty; shuffle makes the order unknowable, so callers leave
+/// it out then.
 List<Song> predictAutoPlay({
   required List<Song> source,
   required List<Song> queue,
@@ -165,14 +166,17 @@ List<Song> predictAutoPlay({
   int limit = 20,
 }) {
   if (source.isEmpty || limit <= 0) return const [];
-  final anchor = queue.isNotEmpty ? queue.last : current;
-  final start = anchor == null
+  // A queued song without media is skipped, never played
+  final anchorUid =
+      queue.reversed.where((song) => !song.isMissingMedia).firstOrNull?.uid ??
+      current?.uid;
+  final start = anchorUid == null
       ? -1
-      : source.indexWhere((song) => song.uid == anchor.uid);
+      : source.indexWhere((song) => song.uid == anchorUid);
   final upcoming = <Song>[];
   for (var step = 1; step <= source.length && upcoming.length < limit; step++) {
     final song = source[(start + step) % source.length];
-    if (song.uid == anchor?.uid) break;
+    if (song.uid == anchorUid) break;
     upcoming.add(song);
   }
   return upcoming;

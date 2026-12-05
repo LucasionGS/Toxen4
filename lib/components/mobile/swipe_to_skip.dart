@@ -86,10 +86,10 @@ class _SwipeToSkipState extends State<SwipeToSkip>
   void _onEnd(DragEndDetails details) {
     final velocity = details.primaryVelocity ?? 0;
     final moved = _dx;
-    final isSkip =
-        velocity.abs() > SwipeToSkip.flingVelocity ||
-        moved.abs() > SwipeToSkip.distance;
-    final direction = velocity != 0 ? velocity.sign : moved.sign;
+    final isFling = velocity.abs() > SwipeToSkip.flingVelocity;
+    final isSkip = isFling || moved.abs() > SwipeToSkip.distance;
+    // A slow release keeps the direction of the drag, not of its last jitter
+    final direction = isFling ? velocity.sign : moved.sign;
     _dx = 0;
     final skips = isSkip && direction != 0;
     if (skips) {

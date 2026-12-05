@@ -269,6 +269,15 @@ void main() {
       expect(_uids(upcoming), ["d", "a", "b"]);
     });
 
+    test("skips queued songs without media when finding the last", () {
+      final upcoming = predictAutoPlay(
+        source: source,
+        queue: [_song("b"), _song("x", hasMedia: false)],
+        current: source[0],
+      );
+      expect(_uids(upcoming), ["c", "d", "a"]);
+    });
+
     test("starts at the top when the anchor isn't in the source", () {
       final upcoming = predictAutoPlay(
         source: source,

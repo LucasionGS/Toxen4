@@ -72,6 +72,36 @@ void main() {
       expect(player.nexts, 0);
     });
 
+    testWidgets("a slow drag keeps its direction over a jitter on release", (
+      tester,
+    ) async {
+      await pumpMini(tester);
+      // Gestures carry their own time stamps; the release velocity is
+      // measured from them
+      var time = Duration.zero;
+      const frame = Duration(milliseconds: 16);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text("Playing now")),
+      );
+      for (var i = 0; i < 16; i++) {
+        time += frame;
+        await gesture.moveBy(const Offset(12, 0), timeStamp: time);
+        await tester.pump(frame);
+      }
+      time += const Duration(milliseconds: 600);
+      // About -310 px/s over 30 px: a fling to the recognizer, slower than
+      // a skip
+      for (var i = 0; i < 6; i++) {
+        time += frame;
+        await gesture.moveBy(const Offset(-5, 0), timeStamp: time);
+        await tester.pump(frame);
+      }
+      await gesture.up(timeStamp: time);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(player.previouses, 1);
+      expect(player.nexts, 0);
+    });
+
     testWidgets("a short slow drag springs back without skipping", (
       tester,
     ) async {
