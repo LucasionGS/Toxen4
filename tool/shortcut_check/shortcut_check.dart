@@ -46,6 +46,9 @@ class _CheckPlatform implements ToxenPlatform {
   bool get canOpenFileManager => false;
 
   @override
+  Stream<List<PickedFile>> get fileDrops => const Stream.empty();
+
+  @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnimplementedError("${invocation.memberName} isn't used here.");
 }

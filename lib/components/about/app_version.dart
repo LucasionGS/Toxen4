@@ -16,6 +16,7 @@ const appDependencies = <String, String>{
   "file_picker": "^13.4.1",
   "path": "^1.9.0",
   "path_provider": "^2.1.6",
+  "web": "^1.1.1",
   "window_manager": "^0.7.2",
   "flutter_svg": "^2.5.1",
   "yaml": "^3.1.4",

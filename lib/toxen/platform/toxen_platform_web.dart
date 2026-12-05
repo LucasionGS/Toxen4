@@ -3,9 +3,12 @@ import "../toxen_exception.dart";
 import "folder_access.dart";
 import "media_session.dart";
 import "media_tools.dart";
-import "memory_folder_access.dart";
 import "no_media_tools.dart";
 import "toxen_platform.dart";
+import "web/web_fetch.dart";
+import "web/web_file_input.dart";
+import "web/web_media_session.dart";
+import "web/web_storage.dart";
 import "window_controller.dart";
 
 /// The [ToxenPlatform] of this build. Picked by conditional import in
@@ -14,17 +17,23 @@ ToxenPlatform createToxenPlatform() => ToxenPlatformWeb();
 
 /// [ToxenPlatform] for the web build.
 ///
-/// Settings and statistics live in memory and the library can't be opened
-/// until browser storage (`localStorage` and OPFS) is added. That keeps the
-/// web build starting and playing picked files in the meantime.
+/// App data and the song library live in the origin private file system
+/// (OPFS), in the same `library/<folder>/` layout as Toxen3's device library
+/// (`WEB-01`). Songs come in through the file picker, the folder picker and
+/// drag-and-drop (`WEB-02`). Where OPFS is missing, everything is kept in
+/// memory for the session and [WebStorage.isPersistent] says so.
 final class ToxenPlatformWeb implements ToxenPlatform {
   /// Creates the platform.
   ToxenPlatformWeb();
 
-  final _appData = MemoryFolderAccess(path: "memory:toxen4.");
+  late final FolderAccess _appData;
+  final _fileInput = WebFileInput();
 
   @override
-  Future<void> init() async {}
+  Future<void> init() async {
+    _appData = await WebStorage.openAppData();
+    _fileInput.attach();
+  }
 
   @override
   bool get isDesktop => false;
@@ -48,14 +57,11 @@ final class ToxenPlatformWeb implements ToxenPlatform {
   FolderAccess get appData => _appData;
 
   @override
-  String? get defaultLibraryFolder => null;
+  String? get defaultLibraryFolder => WebStorage.libraryFolder;
 
   @override
-  SongStorage openLibrary(String path, {bool readOnly = false}) {
-    throw const UnsupportedPlatformException(
-      "The web app has no library folder yet. Add songs with the file picker.",
-    );
-  }
+  SongStorage openLibrary(String path, {bool readOnly = false}) =>
+      WebStorage.openLibrary(path, readOnly: readOnly);
 
   @override
   FolderAccess openFolder(String path, {bool readOnly = false}) {
@@ -91,21 +97,42 @@ final class ToxenPlatformWeb implements ToxenPlatform {
     String? title,
   }) {
     throw const UnsupportedPlatformException(
-      "Choosing files isn't available in the web app yet.",
+      "The web app can't refer to files by path. Settings that point at a "
+      "file aren't available here.",
     );
   }
 
   @override
-  Future<String> fetchText(Uri uri) {
-    throw const UnsupportedPlatformException(
-      "Downloading text isn't available in the web app yet.",
-    );
-  }
+  Future<List<PickedFile>> pickFileData({
+    required PickFileKind kind,
+    bool allowMultiple = false,
+    String? title,
+  }) => _fileInput.pickFiles(kind: kind, allowMultiple: allowMultiple);
+
+  @override
+  bool get canPickFolderFiles => _fileInput.canPickFolder;
+
+  @override
+  Future<List<PickedFile>> pickFolderFiles({
+    required PickFileKind kind,
+    String? title,
+  }) => _fileInput.pickFolder(kind: kind);
+
+  @override
+  Stream<List<PickedFile>> get fileDrops => _fileInput.drops;
+
+  @override
+  Future<DeviceStorageInfo?> deviceStorageInfo() => WebStorage.info();
+
+  @override
+  Future<bool> requestPersistentStorage() => WebStorage.persist();
+
+  @override
+  Future<String> fetchText(Uri uri) => webFetchText(uri);
 
   @override
   MediaTools get mediaTools => const NoMediaTools();
 
-  /// The browser `MediaSession` comes in Phase 6.
   @override
-  MediaSession get mediaSession => const NoMediaSession();
+  late final MediaSession mediaSession = createWebMediaSession();
 }

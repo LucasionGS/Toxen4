@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 import "dart:io";
+import "dart:typed_data";
 
 import "package:file_picker/file_picker.dart";
 import "package:path/path.dart" as p;
@@ -178,27 +179,7 @@ final class ToxenPlatformIo implements ToxenPlatform {
     bool allowMultiple = false,
     String? title,
   }) async {
-    final extensions = kind.extensions;
-    final type = extensions == null ? FileType.any : FileType.custom;
-    final List<PlatformFile> picked;
-    try {
-      if (allowMultiple) {
-        picked = await FilePicker.pickFiles(
-          dialogTitle: title,
-          type: type,
-          allowedExtensions: extensions,
-        );
-      } else {
-        final file = await FilePicker.pickFile(
-          dialogTitle: title,
-          type: type,
-          allowedExtensions: extensions,
-        );
-        picked = [?file];
-      }
-    } on Exception catch (error) {
-      throw ToxenException("Couldn't open the file picker ($error).");
-    }
+    final picked = await _pick(kind, allowMultiple, title);
     final paths = [for (final file in picked) ?file.path];
     if (picked.isNotEmpty && paths.isEmpty) {
       throw ToxenException(
@@ -208,6 +189,66 @@ final class ToxenPlatformIo implements ToxenPlatform {
     }
     return paths;
   }
+
+  @override
+  Future<List<PickedFile>> pickFileData({
+    required PickFileKind kind,
+    bool allowMultiple = false,
+    String? title,
+  }) async {
+    final picked = await _pick(kind, allowMultiple, title);
+    return [for (final file in picked) _IoPickedFile(file)];
+  }
+
+  Future<List<PlatformFile>> _pick(
+    PickFileKind kind,
+    bool allowMultiple,
+    String? title,
+  ) async {
+    final extensions = kind.extensions;
+    final type = extensions == null ? FileType.any : FileType.custom;
+    try {
+      if (allowMultiple) {
+        return await FilePicker.pickFiles(
+          dialogTitle: title,
+          type: type,
+          allowedExtensions: extensions,
+        );
+      }
+      final file = await FilePicker.pickFile(
+        dialogTitle: title,
+        type: type,
+        allowedExtensions: extensions,
+      );
+      return [?file];
+    } on Exception catch (error) {
+      throw ToxenException("Couldn't open the file picker ($error).");
+    }
+  }
+
+  /// Folder import comes to the desktop with drag-and-drop in Phase 7.
+  @override
+  bool get canPickFolderFiles => false;
+
+  @override
+  Future<List<PickedFile>> pickFolderFiles({
+    required PickFileKind kind,
+    String? title,
+  }) {
+    throw const UnsupportedPlatformException(
+      "Adding a folder isn't available here yet. Choose the files instead.",
+    );
+  }
+
+  /// Desktop drag-and-drop comes in Phase 7 (`IMP-*`).
+  @override
+  Stream<List<PickedFile>> get fileDrops => const Stream.empty();
+
+  @override
+  Future<DeviceStorageInfo?> deviceStorageInfo() async => null;
+
+  @override
+  Future<bool> requestPersistentStorage() async => true;
 
   @override
   Future<String> fetchText(Uri uri) async {
@@ -259,5 +300,39 @@ final class ToxenPlatformIo implements ToxenPlatform {
   String get _homeFolder {
     final env = Platform.environment;
     return (Platform.isWindows ? env["USERPROFILE"] : env["HOME"]) ?? "";
+  }
+}
+
+/// A [PickedFile] from `file_picker`, read from its path when it has one.
+final class _IoPickedFile implements PickedFile {
+  _IoPickedFile(this._file);
+
+  final PlatformFile _file;
+
+  @override
+  String get name => _file.name;
+
+  @override
+  String get relativePath => _file.name;
+
+  @override
+  String? get path => _file.path;
+
+  @override
+  int? get sizeBytes => null;
+
+  @override
+  Future<Uint8List> readBytes() async {
+    try {
+      final path = _file.path;
+      if (path != null) return await File(path).readAsBytes();
+      return await _file.readAsBytes();
+    } on Exception catch (error) {
+      throw ToxenException(
+        "Couldn't read ${_file.name} ($error). Check that the file still "
+        "exists.",
+        cause: error,
+      );
+    }
   }
 }

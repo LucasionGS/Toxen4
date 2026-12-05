@@ -3,9 +3,12 @@ import "../storage/song_storage.dart";
 import "folder_access.dart";
 import "media_session.dart";
 import "media_tools.dart";
+import "picked_file.dart";
 import "toxen_platform_io.dart"
     if (dart.library.js_interop) "toxen_platform_web.dart";
 import "window_controller.dart";
+
+export "picked_file.dart";
 
 /// What this platform can do, and the platform services shared code uses.
 ///
@@ -93,6 +96,47 @@ abstract interface class ToxenPlatform {
     bool allowMultiple = false,
     String? title,
   });
+
+  /// Opens the file dialog and returns the chosen files with access to their
+  /// contents, or an empty list when the user cancels. Unlike [pickFiles]
+  /// this works on every platform, web included, so content that gets copied
+  /// into Toxen (imported songs, playlist backgrounds) is picked with it.
+  ///
+  /// Throws a [ToxenException] when the dialog can't be opened.
+  Future<List<PickedFile>> pickFileData({
+    required PickFileKind kind,
+    bool allowMultiple = false,
+    String? title,
+  });
+
+  /// Whether [pickFolderFiles] is available.
+  bool get canPickFolderFiles;
+
+  /// Lets the user choose a folder and returns the files inside it,
+  /// recursively, that match [kind], or an empty list when the user cancels
+  /// (`WEB-02` "Add a folder"). Each file's [PickedFile.relativePath] starts
+  /// with the folder's name.
+  ///
+  /// Throws an [UnsupportedPlatformException] when [canPickFolderFiles] is
+  /// `false`.
+  Future<List<PickedFile>> pickFolderFiles({
+    required PickFileKind kind,
+    String? title,
+  });
+
+  /// Files and folders dropped onto the app window, one event per drop, with
+  /// folders expanded to the files inside them. Never emits on platforms
+  /// without drag-and-drop.
+  Stream<List<PickedFile>> get fileDrops;
+
+  /// How much storage the app's data uses, or `null` where that isn't
+  /// tracked (everything but web).
+  Future<DeviceStorageInfo?> deviceStorageInfo();
+
+  /// Asks the browser to keep the app's data when storage runs low
+  /// (`navigator.storage.persist()`). Returns whether it's persistent now.
+  /// Always `true` outside the web, where nothing gets evicted.
+  Future<bool> requestPersistentStorage();
 
   /// Downloads the text at the http or https [uri] as UTF-8. Throws a
   /// [ToxenException] when the request fails or doesn't answer 200, and an
