@@ -48,7 +48,7 @@ Other branches only run the checks and the builds.
 | `toxen4-<ver>-linux-x64.deb` | Installs to `/opt/toxen4`, with a `toxen4` command, desktop entry and icons. Depends on `ffmpeg`, `libmpv2 \| libmpv1`, `libsecret-1-0`, `libgtk-3-0` |
 | `toxen4-<ver>-linux-x64.rpm` | The same for rpm distributions. Requires `ffmpeg` (or `ffmpeg-free`), `mpv-libs`, `libsecret`, `gtk3` |
 | `toxen4-<ver>-windows-x64-setup.exe` | Inno Setup installer (`windows/installer/toxen4.iss`). Unsigned, per-user (`%LOCALAPPDATA%\Programs\Toxen`, no administrator rights), Start menu entry, registers `toxen://`. SmartScreen warns on the first run ("More info", "Run anyway") |
-| `toxen4-<ver>-macos.zip` | `Toxen.app`, unsigned. Gatekeeper blocks the first launch: right-click the app, "Open", then confirm |
+| `toxen4-<ver>-macos.zip` | `Toxen.app`, unsigned. Gatekeeper blocks the first launch: right-click the app, "Open", then confirm. Paused for now: macOS and iOS only build when the Build workflow is run by hand with `apple` ticked, so alphas and releases don't include it |
 | `toxen4-<ver>-android.apk` | Release APK, signed with the release key from the secrets below (published builds fail without them). Installed from here, it updates itself |
 | `toxen4-<ver>-web.zip` | `build/web` with `_headers`. Needs the COOP/COEP headers (docs/web.md) |
 | `SHA256SUMS` | SHA-256 of every file above, in `sha256sum` format. The in-app updater checks downloads against it |

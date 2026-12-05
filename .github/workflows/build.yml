@@ -9,8 +9,17 @@ on:
   pull_request:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      apple:
+        description: Build macOS and iOS too (skipped on every other run for now)
+        type: boolean
+        default: true
   workflow_call:
     inputs:
+      apple:
+        description: Build macOS and iOS too
+        type: boolean
+        default: false
       version:
         description: Version to stamp into the build with tool/set_version.dart (4.0.0-alpha.3). Empty builds pubspec.yaml's version
         type: string
@@ -267,7 +276,10 @@ jobs:
           name: toxen-windows-installer
           path: dist/*-setup.exe
 
+  # macOS and iOS are paused for now: they only build when started by hand (Run workflow, "apple" ticked).
+  # Pushes, alphas and tag releases skip them, since inputs.apple is unset or false there.
   apple:
+    if: ${{ inputs.apple }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7

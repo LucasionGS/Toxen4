@@ -73,7 +73,8 @@ jobs:
           cp artifacts/toxen-linux-packages/deb/*.deb release/
           cp artifacts/toxen-linux-packages/rpm/*.rpm release/
           cp artifacts/toxen-windows-installer/*-setup.exe release/
-          cp artifacts/toxen-macos/Toxen-macos.zip "release/toxen4-$VERSION-macos.zip"
+          # macOS is only built on manual runs for now (build.yml `apple` input)
+          if [[ -f artifacts/toxen-macos/Toxen-macos.zip ]]; then cp artifacts/toxen-macos/Toxen-macos.zip "release/toxen4-$VERSION-macos.zip"; fi
           cp artifacts/toxen-android-apk/app-release.apk "release/toxen4-$VERSION-android.apk"
           (cd artifacts/toxen-web && zip -qr "../../release/toxen4-$VERSION-web.zip" .)
           # The updater looks the files up by these names, so a stamp that didn't reach a build fails here
