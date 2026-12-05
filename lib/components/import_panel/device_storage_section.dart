@@ -91,6 +91,20 @@ class _DeviceStorageSectionState extends State<DeviceStorageSection> {
     final used = info.usedBytes;
     final quota = info.quotaBytes;
     final songs = widget.songCount;
+    if (info.isMemoryOnly) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text("Device storage", style: text.h3),
+          const SizedBox(height: 12),
+          const ToxenAlert(
+            kind: ToxenAlertKind.error,
+            title: "Nothing is saved",
+            message: DeviceStorageInfo.memoryOnlyWarning,
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

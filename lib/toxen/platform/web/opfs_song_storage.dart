@@ -72,6 +72,13 @@ final class OpfsSongStorage implements SongStorage {
   // interleave
   Future<void> _folderCreation = Future<void>.value();
 
+  // Song folders created by this page, per tree label. An empty one may be
+  // an import still writing, so listSongs only removes empty folders from
+  // earlier visits
+  static final _createdFolders = <String>{};
+
+  String _folderKey(String folder) => "${_tree.label}/$folder";
+
   @override
   SongStorageKind get kind => SongStorageKind.device;
 
@@ -138,31 +145,45 @@ final class OpfsSongStorage implements SongStorage {
 
   @override
   Future<void> writeFile(Song song, String relPath, SongWriteData data) async {
+    final dir = _songDir(song);
     final target = _filePath(song, relPath);
     _checkWritable("\"$relPath\"");
-    final Uint8List bytes;
-    switch (data) {
-      case SongWriteText(:final text):
-        bytes = utf8.encode(text);
-      case SongWriteBytes(bytes: final value):
-        bytes = value;
-      case SongWriteDiskFile():
-        throw SongStorageException(
-          "The web app can't copy files from disk into the song "
-          "\"${song.displayName}\". Add the file through the file picker or by "
-          "dropping it on the window.",
-        );
+    if (data is SongWriteDiskFile) {
+      throw SongStorageException(
+        "The web app can't copy files from disk into the song "
+        "\"${song.displayName}\". Add the file through the file picker or by "
+        "dropping it on the window.",
+      );
     }
     // Subfolders inside the song are made as needed, but never the song's
     // own folder: a song deleted meanwhile must not come back as a folder
-    // holding only this file
-    if (!await _tree.isDirectory(_songDir(song))) {
+    // holding only this file. The check gives the clearer message;
+    // existingParents keeps a delete between it and the write safe.
+    if (!await _tree.isDirectory(dir)) {
       throw SongStorageException(
         "The folder of \"${song.displayName}\" no longer exists, so "
         "\"$relPath\" wasn't saved.",
       );
     }
-    await _tree.writeBytes(target, bytes);
+    switch (data) {
+      case SongWriteText(:final text):
+        await _tree.writeBytes(
+          target,
+          utf8.encode(text),
+          existingParents: dir.length,
+        );
+      case SongWriteBytes(:final bytes):
+        await _tree.writeBytes(target, bytes, existingParents: dir.length);
+      case SongWriteWebFile(:final blob, :final read):
+        await _tree.writeBlob(
+          target,
+          blob,
+          readBytes: read,
+          existingParents: dir.length,
+        );
+      case SongWriteDiskFile():
+        break;
+    }
     _changes.add(
       SongStorageChange(song.uid, SongStorageAction.write, relPath: relPath),
     );
@@ -263,8 +284,10 @@ final class OpfsSongStorage implements SongStorage {
       while (true) {
         final candidate = increment == 0 ? name : "$name ($increment)";
         final path = [candidate];
-        if (!await _tree.isDirectory(path) && !await _tree.isFile(path)) {
-          await _tree.createDirectory(path);
+        // createDirectory answers false when the folder appeared since the
+        // check, so the folder returned is always a new one
+        if (!await _tree.isFile(path) && await _tree.createDirectory(path)) {
+          _createdFolders.add(_folderKey(candidate));
           return candidate;
         }
         increment++;
@@ -288,6 +311,10 @@ final class OpfsSongStorage implements SongStorage {
 
   /// Reads every song folder like [LocalSongStorage.listSongs]. A library
   /// that doesn't exist yet (nothing added in this browser) is empty.
+  ///
+  /// Folders without any file aren't songs and are left out; the only
+  /// writes are cleanups of what interrupted imports leave: empty folders
+  /// (see [_removeIfEmpty]) and the tree's stale swap files.
   @override
   Future<SongListing> listSongs({
     void Function(int done, int total)? onProgress,
@@ -303,7 +330,8 @@ final class OpfsSongStorage implements SongStorage {
     final damaged = <String>{};
     await _mapLimit(folders, listConcurrency, (folder) async {
       try {
-        listed.add(await _loadFolder(folder, damaged));
+        final song = await _loadFolder(folder, damaged);
+        if (song != null) listed.add(song);
       } on SongStorageException catch (error) {
         skipped.add(SkippedSongFolder(folder, error.message));
       }
@@ -317,11 +345,20 @@ final class OpfsSongStorage implements SongStorage {
 
   /// Reads and repairs the info of one song folder, in memory. Adds [folder]
   /// to [damaged] when its `info.json` exists but isn't a JSON object.
-  Future<ListedSong> _loadFolder(String folder, Set<String> damaged) async {
+  ///
+  /// Returns `null` for a folder without any file, which an import cut short
+  /// leaves behind: it isn't a song. A completely empty one from an earlier
+  /// visit is removed.
+  Future<ListedSong?> _loadFolder(String folder, Set<String> damaged) async {
     final read = await _readInfo([folder, SongStorage.infoFile]);
     if (read.isDamaged) damaged.add(folder);
+    final found = await _walk([folder], withStats: false);
+    if (found.isEmpty) {
+      await _removeIfEmpty(folder);
+      return null;
+    }
     final files = [
-      for (final file in await _walk([folder], withStats: false))
+      for (final file in found)
         if (file.relPath != SongStorage.infoFile) file.relPath,
     ];
     final repaired = repairSongInfo(
@@ -343,6 +380,20 @@ final class OpfsSongStorage implements SongStorage {
       repairs: repaired.repairs,
       fileNames: files,
     );
+  }
+
+  /// Deletes the song folder [folder] when nothing at all is in it, unless
+  /// the library is read-only or this page created the folder (an import
+  /// may be about to write into it). Failures are ignored: the folder is
+  /// skipped either way.
+  Future<void> _removeIfEmpty(String folder) async {
+    if (isReadOnly || _createdFolders.contains(_folderKey(folder))) return;
+    try {
+      if ((await _tree.list([folder])).isNotEmpty) return;
+      await _tree.delete([folder]);
+    } on SongStorageException {
+      // Something was added meanwhile, or the browser refused
+    }
   }
 
   /// The parsed `info.json` at [path], or a `null` info when it is missing

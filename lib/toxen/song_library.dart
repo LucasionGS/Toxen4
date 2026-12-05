@@ -383,6 +383,12 @@ abstract final class SongLibrary {
     } on Exception catch (error) {
       await storage.deleteSong(draft).catchError((Object _) {});
       return Failure("Couldn't import $fileName ($error).");
+    } on OutOfMemoryError {
+      await storage.deleteSong(draft).catchError((Object _) {});
+      return Failure(
+        "Couldn't import $fileName: it is too big to load into memory here. "
+        "Close other tabs or apps and try again, or use a smaller file.",
+      );
     }
   }
 

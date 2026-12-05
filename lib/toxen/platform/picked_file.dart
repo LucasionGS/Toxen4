@@ -28,13 +28,26 @@ abstract interface class PickedFile {
   Future<Uint8List> readBytes();
 }
 
+/// A [PickedFile] the browser handed over, which the web storage can stream
+/// in without reading it into memory.
+abstract interface class BlobPickedFile implements PickedFile {
+  /// The browser's file, wrapped for the web storage (opaque to shared
+  /// code).
+  Object get blob;
+}
+
 /// Turns picked files into what [SongStorage.writeFile] takes.
 extension PickedFileWrite on PickedFile {
-  /// The data to store this file with: a copy from disk when it has a [path],
+  /// The data to store this file with: a copy from disk when it has a
+  /// [path], the browser's file to stream when it is a [BlobPickedFile],
   /// its bytes otherwise.
   Future<SongWriteData> toWriteData() async {
     final path = this.path;
     if (path != null) return SongWriteData.diskFile(path);
+    final self = this;
+    if (self is BlobPickedFile) {
+      return SongWriteData.webFile(self.blob, read: self.readBytes);
+    }
     return SongWriteData.bytes(await readBytes());
   }
 }
@@ -71,7 +84,18 @@ final class DeviceStorageInfo {
     required this.usedBytes,
     required this.quotaBytes,
     required this.isPersistent,
+    this.isMemoryOnly = false,
   });
+
+  /// What to tell the user when [isMemoryOnly].
+  static const memoryOnlyWarning =
+      "This browser isn't keeping data: songs and settings are lost when the "
+      "page reloads, for example in a private window.";
+
+  /// Whether nothing is stored at all: the browser refused its storage
+  /// (some private windows), so songs and settings last only until the page
+  /// reloads. See [memoryOnlyWarning].
+  final bool isMemoryOnly;
 
   /// Bytes used by Toxen's origin, or `null` when the browser doesn't say.
   final int? usedBytes;

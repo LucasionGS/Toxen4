@@ -187,6 +187,11 @@ final class LocalSongStorage implements SongStorage {
       case SongWriteDiskFile(:final path):
         if (p.equals(p.absolute(path), target)) break;
         await AtomicFileWriter.copy(path, target);
+      case SongWriteWebFile():
+        throw SongStorageException(
+          "\"$relPath\" is a file from the browser, which only the web app "
+          "can store. Add it as bytes or as a file on disk instead.",
+        );
     }
     _changes.add(
       SongStorageChange(song.uid, SongStorageAction.write, relPath: relPath),

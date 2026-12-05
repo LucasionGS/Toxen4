@@ -214,10 +214,118 @@ void opfsStorageSuite(String name, OpfsTree Function() newTree) {
         expect(raced, ["Song (1)", "Song (2)"]);
         await seed("Song (3)", "a file, not a folder");
         expect(await storage.createSongFolder("Song"), "Song (4)");
+        // Folders without files aren't songs, and this page's own empty
+        // folders stay (an import may be about to fill them)
         final listing = await storage.listSongs();
-        expect(listing.songs, hasLength(4));
+        expect(listing.songs, isEmpty);
+        for (final name in ["Song", "Song (1)", "Song (2)", "Song (4)"]) {
+          expect(await tree.isDirectory([name]), isTrue);
+        }
       },
     );
+
+    test(
+      "createSongFolder moves on when the folder appears after its check",
+      () async {
+        // Another writer creates "Race" between the check and the create
+        final racing = _RacingTree(
+          tree,
+          beforeCreate: (path) async {
+            if (path.single == "Race") await tree.createDirectory(path);
+          },
+        );
+        final storage = OpfsSongStorage(racing, libraryPath: "opfs:library");
+        expect(await storage.createSongFolder("Race"), "Race (1)");
+        expect(await tree.createDirectory(["Race (1)"]), isFalse);
+      },
+    );
+
+    test("a write never brings back a song folder deleted meanwhile", () async {
+      await seed("Gone/info.json", "{}");
+      // The folder is deleted right after writeFile checked that it exists
+      final racing = _RacingTree(
+        tree,
+        afterIsDirectory: (path) async {
+          if (path.length == 1 && path.single == "Gone") {
+            await tree.delete(path, recursive: true);
+          }
+        },
+      );
+      final storage = OpfsSongStorage(racing, libraryPath: "opfs:library");
+      await expectLater(
+        storage.writeFile(
+          songIn("Gone"),
+          "sub/a.mp3",
+          const SongWriteData.text("x"),
+        ),
+        throwsA(isA<SongStorageException>()),
+      );
+      expect(await tree.isDirectory(["Gone"]), isFalse);
+
+      await expectLater(
+        tree.writeBytes(
+          ["Gone", "sub", "a.mp3"],
+          Uint8List(1),
+          existingParents: 1,
+        ),
+        throwsA(isA<SongStorageException>()),
+      );
+      expect(await tree.isDirectory(["Gone"]), isFalse);
+    });
+
+    test(
+      "a write and a delete of the same song never leave a folder",
+      () async {
+        final storage = open();
+        for (var i = 0; i < 4; i++) {
+          final folder = await storage.createSongFolder("Busy");
+          final song = songIn(folder);
+          final write = storage.writeFile(
+            song,
+            "sub/a.mp3",
+            SongWriteData.bytes(Uint8List(64 * 1024)),
+          );
+          final delete = storage.deleteSong(song);
+          await write.catchError((Object _) {});
+          await delete;
+          expect(await tree.isDirectory([folder]), isFalse);
+        }
+      },
+    );
+
+    test(
+      "a web file is written from its bytes where it can't stream",
+      () async {
+        final storage = open();
+        final folder = await storage.createSongFolder("Blob");
+        await storage.writeFile(
+          songIn(folder),
+          "a.mp3",
+          SongWriteData.webFile(
+            Object(),
+            read: () async => Uint8List.fromList([1, 2, 3]),
+          ),
+        );
+        expect(await tree.readBytes([folder, "a.mp3"]), [1, 2, 3]);
+      },
+    );
+
+    test("empty folders left by cut-off imports aren't songs", () async {
+      // From an earlier visit: not created through this page's storage
+      await tree.createDirectory(["Empty"]);
+      await seed("Settings only/.toxen/state.json", "{}");
+      await seed("Song/a.mp3", "x");
+      final listing = await open().listSongs();
+      expect(listing.songs.map((song) => song.folderName), ["Song"]);
+      expect(listing.skipped, isEmpty);
+      // Only the completely empty folder is removed
+      expect(await tree.isDirectory(["Empty"]), isFalse);
+      expect(await tree.isDirectory(["Settings only"]), isTrue);
+
+      await tree.createDirectory(["Empty"]);
+      await open(readOnly: true).listSongs();
+      expect(await tree.isDirectory(["Empty"]), isTrue);
+    });
 
     test("a song added survives a new storage on the same tree", () async {
       final first = open();
@@ -334,4 +442,72 @@ void opfsStorageSuite(String name, OpfsTree Function() newTree) {
       ]);
     });
   });
+}
+
+/// An [OpfsTree] that runs hooks around some calls of [_inner], to make
+/// another writer act at the worst moment.
+final class _RacingTree implements OpfsTree {
+  _RacingTree(this._inner, {this.beforeCreate, this.afterIsDirectory});
+
+  final OpfsTree _inner;
+  final Future<void> Function(List<String> path)? beforeCreate;
+  final Future<void> Function(List<String> path)? afterIsDirectory;
+
+  @override
+  String get label => _inner.label;
+
+  @override
+  Future<Uint8List?> readBytes(List<String> path) => _inner.readBytes(path);
+
+  @override
+  Future<bool> isFile(List<String> path) => _inner.isFile(path);
+
+  @override
+  Future<bool> isDirectory(List<String> path) async {
+    final result = await _inner.isDirectory(path);
+    await afterIsDirectory?.call(path);
+    return result;
+  }
+
+  @override
+  Future<List<OpfsEntry>> list(List<String> path, {bool withStats = false}) =>
+      _inner.list(path, withStats: withStats);
+
+  @override
+  Future<void> writeBytes(
+    List<String> path,
+    Uint8List bytes, {
+    bool createParents = true,
+    int existingParents = 0,
+  }) => _inner.writeBytes(
+    path,
+    bytes,
+    createParents: createParents,
+    existingParents: existingParents,
+  );
+
+  @override
+  Future<void> writeBlob(
+    List<String> path,
+    Object blob, {
+    required Future<Uint8List> Function() readBytes,
+    bool createParents = true,
+    int existingParents = 0,
+  }) => _inner.writeBlob(
+    path,
+    blob,
+    readBytes: readBytes,
+    createParents: createParents,
+    existingParents: existingParents,
+  );
+
+  @override
+  Future<bool> createDirectory(List<String> path) async {
+    await beforeCreate?.call(path);
+    return _inner.createDirectory(path);
+  }
+
+  @override
+  Future<void> delete(List<String> path, {bool recursive = false}) =>
+      _inner.delete(path, recursive: recursive);
 }

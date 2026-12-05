@@ -7,13 +7,16 @@ import "package:web/web.dart" as web;
 
 import "../../toxen_exception.dart";
 import "../toxen_platform.dart";
+import "opfs_blob.dart";
 
 /// File and folder picking plus window drag-and-drop for the web build
 /// (`WEB-02`).
 ///
 /// Files are never read up front: each [PickedFile] keeps the browser's
-/// `File` and reads it with `arrayBuffer()` when [PickedFile.readBytes] is
-/// called, so a folder of songs costs no memory until it's imported.
+/// `File`, which an import streams into OPFS ([BlobPickedFile]) and
+/// [PickedFile.readBytes] reads with `arrayBuffer()`, so a folder of songs
+/// costs no memory until it's imported, and a big file never has to fit in
+/// memory.
 final class WebFileInput {
   /// Creates the input. Nothing listens until [attach].
   WebFileInput();
@@ -118,28 +121,52 @@ final class WebFileInput {
     if (accept != null) input.accept = accept;
     if (isFolder) input.webkitdirectory = true;
 
+    Timer? fallback;
+    late final JSFunction onFocus;
+
+    List<web.File> chosen() {
+      final list = input.files;
+      return [
+        if (list != null)
+          for (var i = 0; i < list.length; i++) list.item(i)!,
+      ];
+    }
+
     void finish(List<web.File> files) {
+      fallback?.cancel();
+      web.window.removeEventListener("focus", onFocus);
       input.remove();
       if (!completer.isCompleted) completer.complete(files);
     }
 
-    input.addEventListener(
-      "change",
-      ((web.Event _) {
-        final list = input.files;
-        finish([
-          if (list != null)
-            for (var i = 0; i < list.length; i++) list.item(i)!,
-        ]);
-      }).toJS,
-    );
+    onFocus = ((web.Event _) {
+      // Browsers without the input's `cancel` event (Safari before 16.4)
+      // only give focus back when the dialog is dismissed. `change` can
+      // follow focus a little later, and much later for a big folder.
+      fallback?.cancel();
+      fallback = Timer(
+        isFolder ? _folderCancelFallback : _fileCancelFallback,
+        () => finish(chosen()),
+      );
+    }).toJS;
+
+    input.addEventListener("change", ((web.Event _) => finish(chosen())).toJS);
     // Fired when the dialog is closed without a choice
     input.addEventListener("cancel", ((web.Event _) => finish(const [])).toJS);
     // iOS only opens the dialog for inputs that are in the document
     web.document.body?.append(input);
     input.click();
+    web.window.addEventListener("focus", onFocus);
     return completer.future;
   }
+
+  /// How long after the window regains focus a file dialog counts as
+  /// dismissed when neither `change` nor `cancel` came.
+  static const _fileCancelFallback = Duration(seconds: 1);
+
+  /// [_fileCancelFallback] for folders, whose `change` waits until the
+  /// browser has listed every file.
+  static const _folderCancelFallback = Duration(seconds: 4);
 
   /// Opens `showDirectoryPicker` and walks the chosen folder.
   Future<List<PickedFile>> _pickWithDirectoryPicker() async {
@@ -337,8 +364,9 @@ extension type _IteratorStep._(JSObject _) implements JSObject {
   external JSAny? get value;
 }
 
-/// A file the browser handed over, read when asked.
-final class _WebPickedFile implements PickedFile {
+/// A file the browser handed over, read when asked or streamed into OPFS as
+/// it is.
+final class _WebPickedFile implements BlobPickedFile {
   _WebPickedFile(this._file, this.relativePath);
 
   final web.File _file;
@@ -356,16 +384,42 @@ final class _WebPickedFile implements PickedFile {
   int? get sizeBytes => _file.size;
 
   @override
+  Object get blob => OpfsBlob(_file);
+
+  @override
   Future<Uint8List> readBytes() async {
     try {
       final buffer = await _file.arrayBuffer().toDart;
       return buffer.toDart.asUint8List();
     } catch (error) {
-      throw ToxenException(
-        "Toxen couldn't read $name. The browser may have lost access to it, "
-        "so choose the file again.",
-        cause: error,
-      );
+      throw ToxenException(_readFailure(error), cause: error);
     }
+  }
+
+  /// Why reading the file failed, as a sentence for the user.
+  String _readFailure(Object error) {
+    final jsError = error.jsify();
+    final errorName = jsError != null && jsError.isA<JSObject>()
+        ? (jsError as JSObject)["name"]
+        : null;
+    final kind = errorName != null && errorName.isA<JSString>()
+        ? (errorName as JSString).toDart
+        : null;
+    final isOutOfMemory =
+        error is OutOfMemoryError ||
+        error is RangeError ||
+        kind == "RangeError" ||
+        error.toString().toLowerCase().contains("allocation failed");
+    if (isOutOfMemory) {
+      final megabytes = (_file.size / (1 << 20)).toStringAsFixed(0);
+      return "$name ($megabytes MB) is too big for this browser to load into "
+          "memory. Close other tabs and try again, or use a smaller file.";
+    }
+    if (kind == "QuotaExceededError") {
+      return "The browser ran out of space while reading $name. Free up "
+          "space or remove songs, then try again.";
+    }
+    return "Toxen couldn't read $name. The browser may have lost access to "
+        "it, so choose the file again.";
   }
 }

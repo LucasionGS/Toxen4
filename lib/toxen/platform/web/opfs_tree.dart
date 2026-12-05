@@ -34,19 +34,39 @@ abstract interface class OpfsTree {
   /// after another in call order (`DSK-17`).
   ///
   /// Missing parent folders are created unless [createParents] is false, in
-  /// which case a missing parent throws a [SongStorageException].
+  /// which case a missing parent throws a [SongStorageException]. The first
+  /// [existingParents] folders of [path] are never created: when one is
+  /// missing (a song folder deleted meanwhile), the write throws instead.
   Future<void> writeBytes(
     List<String> path,
     Uint8List bytes, {
     bool createParents = true,
+    int existingParents = 0,
+  });
+
+  /// Replaces the file at [path] with the browser `Blob` (or `File`) [blob]
+  /// like [writeBytes], streaming it in without reading it into memory where
+  /// the tree can. Trees that can't take a `Blob` (memory) write the bytes
+  /// [readBytes] returns.
+  Future<void> writeBlob(
+    List<String> path,
+    Object blob, {
+    required Future<Uint8List> Function() readBytes,
+    bool createParents = true,
+    int existingParents = 0,
   });
 
   /// Creates the folder at [path] and its parents. Returns `false` when a
-  /// folder was already there.
+  /// folder was already there, so of two callers creating the same folder
+  /// only one sees `true`.
+  ///
+  /// Throws a [SongStorageException] when a file has that name.
   Future<bool> createDirectory(List<String> path);
 
   /// Deletes the file or folder at [path]; a folder only with [recursive].
-  /// Something missing is not an error.
+  /// Something missing is not an error. A recursive delete waits for the
+  /// pending writes inside the folder, and writes started meanwhile wait for
+  /// it.
   Future<void> delete(List<String> path, {bool recursive = false});
 }
 
@@ -165,12 +185,19 @@ final class OpfsMemoryTree implements OpfsTree {
     List<String> path,
     Uint8List bytes, {
     bool createParents = true,
+    int existingParents = 0,
   }) async {
     final key = path.join("/");
     final parent = path.sublist(0, path.length - 1);
     if (_directories.contains(key)) {
       throw SongStorageException(
         "Couldn't write \"$key\" in $label: a folder has that name.",
+      );
+    }
+    final kept = path.sublist(0, existingParents.clamp(0, parent.length));
+    if (!_directories.contains(kept.join("/"))) {
+      throw SongStorageException(
+        "Couldn't write \"$key\" in $label: its folder doesn't exist.",
       );
     }
     if (!_directories.contains(parent.join("/"))) {
@@ -183,6 +210,20 @@ final class OpfsMemoryTree implements OpfsTree {
     }
     _files[key] = _MemoryFile(Uint8List.fromList(bytes), DateTime.now());
   }
+
+  @override
+  Future<void> writeBlob(
+    List<String> path,
+    Object blob, {
+    required Future<Uint8List> Function() readBytes,
+    bool createParents = true,
+    int existingParents = 0,
+  }) async => writeBytes(
+    path,
+    await readBytes(),
+    createParents: createParents,
+    existingParents: existingParents,
+  );
 
   @override
   Future<bool> createDirectory(List<String> path) async {

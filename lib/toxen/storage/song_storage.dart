@@ -50,7 +50,8 @@ abstract interface class SongStorage {
   Future<Uint8List?> readBytes(Song song, String relPath);
 
   /// Creates or replaces [relPath]. Text and bytes are written atomically;
-  /// [SongWriteData.diskFile] is copied. Emits on [changes].
+  /// [SongWriteData.diskFile] is copied and [SongWriteData.webFile] streamed
+  /// in, on the platforms that take them. Emits on [changes].
   Future<void> writeFile(Song song, String relPath, SongWriteData data);
 
   /// Deletes [relPath]. A missing file isn't an error. Emits on [changes].
@@ -133,6 +134,14 @@ sealed class SongWriteData {
   /// A file already on disk, copied without reading it into memory. Native
   /// only.
   const factory SongWriteData.diskFile(String path) = SongWriteDiskFile;
+
+  /// A file the browser handed over, streamed into storage without reading
+  /// it into memory. Web only: [blob] is opaque to shared code, and storages
+  /// that can't stream it call [read] for the bytes.
+  const factory SongWriteData.webFile(
+    Object blob, {
+    required Future<Uint8List> Function() read,
+  }) = SongWriteWebFile;
 }
 
 /// Text for [SongStorage.writeFile].
@@ -160,6 +169,19 @@ final class SongWriteDiskFile extends SongWriteData {
 
   /// Absolute path of the file to copy.
   final String path;
+}
+
+/// A browser file for [SongStorage.writeFile]. Only the web storage takes
+/// it.
+final class SongWriteWebFile extends SongWriteData {
+  /// Wraps the web storage's [blob] handle, with [read] as the fallback.
+  const SongWriteWebFile(this.blob, {required this.read});
+
+  /// The browser's file, as the web storage wraps it.
+  final Object blob;
+
+  /// Reads the whole file, for storages that can't stream [blob].
+  final Future<Uint8List> Function() read;
 }
 
 /// One file of a song, from [SongStorage.list].
