@@ -184,8 +184,7 @@ void main() {
   testWidgets("Settings scrolls by touch on a phone and keeps its offset", (
     tester,
   ) async {
-    Settings.set(SettingKeys.settingsTab, "visuals");
-    await pumpShell(tester, size: const Size(390, 844));
+    await pumpShell(tester, size: const Size(390, 600));
     await open(tester, "settings");
     final position = panelPosition(tester);
     expect(position.maxScrollExtent, greaterThan(100));

@@ -79,8 +79,9 @@ lib/
     song_panel/             SongPanel, SongElement (list row), SongTile + SongGridDelegate (grid, `songView` setting: auto = grid on the mobile layout), PhoneSongHeader, ShowPlayingButton, CurvedTrackList, queue, search, context menu, delete dialog
     playlist_panel/         PlaylistPanel, PlaylistCard, create form, PlaylistManagerDialog
     music_controls/         MusicControls, ProgressBar, VolumeSlider
-    effects_panel/          EffectsPanel
-    settings_panel/         SettingsPanel, SettingsTab + settingsTabs registry, tabs/, VisualizerStyleOptions
+    effects_panel/          EffectsPanel (desktop), MobileEffectsPage (phone: a card per group, 48 dp sliders, Reset)
+    settings_panel/         SettingsPanel, SettingsTab + settingsTabs registry, tabs/, VisualizerStyleOptions;
+                            phone: MobileSettingsRoot (category list) -> MobileSettingsPage (title bar + tab), page held by MobileUiController.settingsPage
     edit_song/              EditSongPanel + tabs, BackgroundFileSelector, ScreenPositionSelector
     theme_editor/           ThemeEditorPanel
     subtitle_editor/        SubtitlePanel (the editor itself is Phase 7)
@@ -88,7 +89,7 @@ lib/
                             TimelineCanvas + TimelineGeometry (CustomPainter), EventDialog, StoryboardHistory, BpmFinder/BpmTapper, NumpadPulses
     import_panel/           ImportSection, Toxen3ImportPanel, showToxen3ImportModal
     about/  changes/  whats_new/   About section, Changes panel, What's New modal
-    mobile/                 MobileShell, MobileNavBar, MoreSheet, MiniPlayer (cover, swipe to skip), HeroPlayer (Now playing: cover/visualizer/lyrics modes in now_playing_*.dart, nowPlayingMode setting), MobileQueueSheet, MobileUiController
+    mobile/                 MobileShell, MobileNavBar, MoreSheet, MiniPlayer (cover, swipe to skip), HeroPlayer (Now playing: cover/visualizer/lyrics modes in now_playing_*.dart, nowPlayingMode setting), MobileQueueSheet, MobileUiController (also the open settings page)
                             (hero/sheet state, B-16 back order via MobileBackScope)
     notifications/          Notify (static API) + NotificationHost (toasts)
     images/                 SongFileImage / FolderFileImage providers, ThumbnailCache (P-13), SongCover

@@ -11,7 +11,9 @@ import "../shell/shell_controller.dart";
 class MobileUiController extends ChangeNotifier {
   /// Creates a controller that closes the panel of [shell] on back.
   @visibleForTesting
-  MobileUiController(this._shell);
+  MobileUiController(this._shell) {
+    _shell.addListener(_onShellChanged);
+  }
 
   static final _instances = Expando<MobileUiController>("MobileUiController");
 
@@ -22,6 +24,7 @@ class MobileUiController extends ChangeNotifier {
   final ShellController _shell;
   bool _isHeroOpen = false;
   bool _isSheetOpen = false;
+  String? _settingsPage;
 
   /// Whether the hero (now playing) player is open.
   bool get isHeroOpen => _isHeroOpen;
@@ -29,9 +32,31 @@ class MobileUiController extends ChangeNotifier {
   /// Whether the More sheet is open.
   bool get isSheetOpen => _isSheetOpen;
 
+  /// Id of the settings category page open in the Settings panel, or null
+  /// while it shows the category list. Always null with the panel closed or
+  /// on another section, so a reopened Settings starts at the list.
+  String? get settingsPage => _settingsPage;
+
   /// Whether Android back has something to close: the hero player, the More
-  /// sheet or the panel. When false back leaves the app.
+  /// sheet, a settings page or the panel. When false back leaves the app.
   bool get hasBackTarget => _isHeroOpen || _isSheetOpen || _shell.isPanelOpen;
+
+  /// Opens the settings category page [id] (a `SettingsTab.id`), opening the
+  /// Settings panel first when it isn't open.
+  void openSettingsPage(String id) {
+    _shell.openSection("settings");
+    // Refused outside the player mode: the panel shows another section
+    if (_shell.section != "settings" || _settingsPage == id) return;
+    _settingsPage = id;
+    notifyListeners();
+  }
+
+  /// Goes back from a settings page to the category list.
+  void closeSettingsPage() {
+    if (_settingsPage == null) return;
+    _settingsPage = null;
+    notifyListeners();
+  }
 
   /// Opens the hero player. It is the "now playing" screen, so the panel and
   /// the sheet close (Toxen3 `MobilePlayer.tsx:96-99`).
@@ -77,18 +102,34 @@ class MobileUiController extends ChangeNotifier {
   }
 
   /// Handles Android back: closes the hero player, else the More sheet, else
-  /// the panel. Returns false when none was open, and the app should be left
-  /// (B-16).
+  /// a settings page, else the panel. Returns false when none was open, and
+  /// the app should be left (B-16).
   bool handleBack() {
     if (_isHeroOpen) {
       closeHero();
     } else if (_isSheetOpen) {
       closeSheet();
+    } else if (_settingsPage != null) {
+      closeSettingsPage();
     } else if (_shell.isPanelOpen) {
       _shell.closePanel();
     } else {
       return false;
     }
     return true;
+  }
+
+  // A settings page only exists while the Settings panel is open
+  void _onShellChanged() {
+    if (_settingsPage == null) return;
+    if (_shell.isPanelOpen && _shell.section == "settings") return;
+    _settingsPage = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _shell.removeListener(_onShellChanged);
+    super.dispose();
   }
 }

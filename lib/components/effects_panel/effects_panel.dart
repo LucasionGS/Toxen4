@@ -4,11 +4,13 @@ import "../../theme/kit/toxen_alert.dart";
 import "../../theme/kit/toxen_checkbox.dart";
 import "../../theme/kit/toxen_slider.dart";
 import "../../theme/toxen_colors.dart";
+import "../../theme/toxen_layout_scope.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/settings.dart";
 import "../settings_panel/setting_actions.dart";
 import "../sidepanel/sidepanel_section.dart";
+import "mobile_effects_page.dart";
 
 /// Audio effects and crossfade settings (Toxen3 `EffectsPanel.tsx`, design
 /// §4.25; `SET-65`-`SET-71`, `AFX-07`, `AFX-08`): enable switch, reverb,
@@ -17,6 +19,7 @@ import "../sidepanel/sidepanel_section.dart";
 /// Reads and writes [Settings] only; `MusicPlayerController` applies the
 /// changes to the engine. Sliders apply while they move and save when let
 /// go. Rebuilds on `Settings.listenable`. Mounted as a sidepanel section.
+/// The phone layout shows [MobileEffectsPage] instead.
 class EffectsPanel extends StatelessWidget {
   /// Creates the panel.
   const EffectsPanel({super.key});
@@ -32,6 +35,7 @@ class EffectsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (ToxenLayoutScope.isMobileOf(context)) return const MobileEffectsPage();
     return CustomScrollView(
       slivers: [
         SliverPadding(

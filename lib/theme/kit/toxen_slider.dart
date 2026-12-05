@@ -1,6 +1,7 @@
 import "package:material_ui/material_ui.dart";
 
 import "../toxen_colors.dart";
+import "../toxen_layout_scope.dart";
 
 /// Formats a slider value for its label bubble.
 typedef ToxenSliderLabel = String Function(double value);
@@ -77,9 +78,13 @@ class ToxenSlider extends StatelessWidget {
   /// Whether the slider reacts to input.
   final bool enabled;
 
+  /// Height of the slider's touch area in the mobile layout.
+  static const mobileHeight = 48.0;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
+    final isMobile = ToxenLayoutScope.isMobileOf(context);
     final format = label;
     final heading = title;
     final help = description;
@@ -122,8 +127,12 @@ class ToxenSlider extends StatelessWidget {
             thumbColor: colors.accentColor,
             disabledThumbColor: colors.textMuted,
             overlayColor: colors.accentColorDim,
-            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-            overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+            thumbShape: RoundSliderThumbShape(
+              enabledThumbRadius: isMobile ? 11 : 8,
+            ),
+            overlayShape: RoundSliderOverlayShape(
+              overlayRadius: isMobile ? 22 : 16,
+            ),
             trackShape: const RoundedRectSliderTrackShape(),
             activeTickMarkColor: const Color(0x00000000),
             inactiveTickMarkColor: const Color(0x00000000),
@@ -138,14 +147,18 @@ class ToxenSlider extends StatelessWidget {
                 ? ShowValueIndicator.never
                 : ShowValueIndicator.onDrag,
           ),
-          child: Slider(
-            value: clamped,
-            min: min,
-            max: max,
-            divisions: divisions,
-            label: format?.call(clamped),
-            onChanged: active ? onChanged : null,
-            onChangeEnd: active ? onChangeEnd : null,
+          // A tight height makes the whole 48 dp band the touch area
+          child: SizedBox(
+            height: isMobile ? mobileHeight : null,
+            child: Slider(
+              value: clamped,
+              min: min,
+              max: max,
+              divisions: divisions,
+              label: format?.call(clamped),
+              onChanged: active ? onChanged : null,
+              onChangeEnd: active ? onChangeEnd : null,
+            ),
           ),
         ),
         if (help != null)

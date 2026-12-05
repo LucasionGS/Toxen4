@@ -1,6 +1,7 @@
 import "package:material_ui/material_ui.dart";
 
 import "../toxen_colors.dart";
+import "../toxen_layout_scope.dart";
 import "../toxen_metrics.dart";
 import "toxen_icon.dart";
 import "toxen_interactive.dart";
@@ -37,12 +38,18 @@ class ToxenCheckbox extends StatelessWidget {
   static const _boxSize = 20.0;
   static const _gap = 10.0;
 
+  /// Height of the tap target in the mobile layout.
+  static const mobileMinHeight = 48.0;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
     final onChanged = this.onChanged;
     final helpText = help;
     final active = enabled && onChanged != null;
+    final minHeight = ToxenLayoutScope.isMobileOf(context)
+        ? mobileMinHeight
+        : 0.0;
     return ToxenInteractive(
       enabled: active,
       onTap: active ? () => onChanged(!value) : null,
@@ -54,23 +61,26 @@ class ToxenCheckbox extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  _Box(value: value, state: state),
-                  const SizedBox(width: _gap),
-                  Flexible(
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        color: state.isHot
-                            ? colors.textPrimary
-                            : colors.textSecondary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: minHeight),
+                child: Row(
+                  children: [
+                    _Box(value: value, state: state),
+                    const SizedBox(width: _gap),
+                    Flexible(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          color: state.isHot
+                              ? colors.textPrimary
+                              : colors.textSecondary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               if (helpText != null)
                 Padding(

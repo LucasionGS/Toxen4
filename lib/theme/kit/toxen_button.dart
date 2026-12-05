@@ -1,6 +1,7 @@
 import "package:material_ui/material_ui.dart";
 
 import "../toxen_colors.dart";
+import "../toxen_layout_scope.dart";
 import "../toxen_metrics.dart";
 import "toxen_button_group.dart";
 import "toxen_icon.dart";
@@ -99,6 +100,8 @@ class ToxenButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
+    // 48 dp tall in the mobile layout, a phone touch target
+    final buttonPadding = ToxenLayoutScope.isMobileOf(context) ? 14.0 : 10.0;
     final position = ToxenButtonGroupScope.of(context);
     final isJoined = position != ToxenButtonGroupPosition.only;
     return ToxenInteractive(
@@ -133,7 +136,7 @@ class ToxenButton extends StatelessWidget {
             ..scaleByDouble(scale, scale, 1, 1),
           padding: EdgeInsets.symmetric(
             horizontal: compact ? 12 : 16,
-            vertical: compact ? 6 : 10,
+            vertical: compact ? 6 : buttonPadding,
           ),
           decoration: BoxDecoration(
             gradient: LinearGradient(

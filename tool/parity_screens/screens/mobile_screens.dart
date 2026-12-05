@@ -33,4 +33,10 @@ final Map<String, ParitySetUp> mobileScreens = {
     unawaited(showMobileQueueSheet(context.context));
     await context.settle();
   },
+  // Phase M4: the phone settings pages and the phone effects page
+  "m-settings-root": (context) async =>
+      context.services.shell.openSection("settings"),
+  "m-settings-general": (context) async =>
+      MobileUiController.of(context.services.shell).openSettingsPage("general"),
+  "m-effects": (context) async => context.services.shell.openSection("effects"),
 };

@@ -2,6 +2,7 @@ import "package:material_ui/material_ui.dart";
 
 import "../../../theme/toxen_text_styles.dart";
 import "../../../toxen/settings.dart";
+import "../mobile_settings_page.dart";
 import "../setting_actions.dart";
 import "../settings_page.dart";
 import "../settings_tab_view.dart";
@@ -20,10 +21,11 @@ class VisualsTab extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: SettingsPage.controlGap),
-          child: Text("Visuals", style: context.toxenText.h2),
-        ),
+        if (MobileSettingsPageScope.titleOf(context) != "Visuals")
+          Padding(
+            padding: const EdgeInsets.only(bottom: SettingsPage.controlGap),
+            child: Text("Visuals", style: context.toxenText.h2),
+          ),
         ListenableBuilder(
           listenable: Settings.listenable,
           builder: (context, child) => SettingsTabView(

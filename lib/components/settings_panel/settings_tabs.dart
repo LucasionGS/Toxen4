@@ -29,6 +29,8 @@ final class SettingsTab {
     required this.title,
     required this.builder,
     this.icon,
+    this.pageIcon = "settings",
+    this.summary = "",
     this.isAvailable = _always,
   });
 
@@ -40,6 +42,12 @@ final class SettingsTab {
 
   /// Tabler icon name, shown left of the title (Visuals' inner tabs).
   final String? icon;
+
+  /// Tabler icon name of the tab's row in the mobile settings list.
+  final String pageIcon;
+
+  /// One line under the title in the mobile settings list.
+  final String summary;
 
   /// Whether the tab exists here (Window: desktop only).
   final bool Function(ToxenPlatform platform) isAvailable;
@@ -55,56 +63,82 @@ final class SettingsTab {
 final List<SettingsTab> settingsTabs = [
   SettingsTab(
     id: "general",
+    pageIcon: "settings",
+    summary: "Your music library folder",
     title: "General",
     builder: (context) => const GeneralTab(),
   ),
   SettingsTab(
     id: "sidepanel",
+    pageIcon: "layout-navbar-expand",
+    summary: "Panel direction, icons and track list",
     title: "Sidepanel",
     builder: (context) => const SidepanelTab(),
   ),
   SettingsTab(
     id: "controls",
+    pageIcon: "select",
+    summary: "Pause with a click and more",
     title: "Controls",
     builder: (context) => const ControlsTab(),
   ),
   SettingsTab(
     id: "window",
+    pageIcon: "window-maximize",
+    summary: "Window behaviour",
     title: "Window",
     isAvailable: (platform) => platform.isDesktop,
     builder: (context) => const WindowTab(),
   ),
   SettingsTab(
     id: "visuals",
+    pageIcon: "palette",
+    summary: "Theme, background, visualizer and effects",
     title: "Visuals",
     builder: (context) => const VisualsTab(),
   ),
   SettingsTab(
     id: "performance",
+    pageIcon: "gauge",
+    summary: "Low performance mode and caching",
     title: "Performance",
     builder: (context) => const PerformanceTab(),
   ),
   SettingsTab(
     id: "account",
+    pageIcon: "user-circle",
+    summary: "Sign in to your Toxen account",
     title: "Account",
     builder: (context) => const AccountSection(),
   ),
   SettingsTab(
     id: "sync",
+    pageIcon: "cloud",
+    summary: "Cloud storage and syncing",
     title: "Sync",
     builder: (context) => const SyncSettingsTab(),
   ),
   SettingsTab(
     id: "integrations",
+    pageIcon: "plug",
+    summary: "Connected services",
     title: "Integrations",
     builder: (context) => const IntegrationsTab(),
   ),
   SettingsTab(
     id: "advanced",
+    pageIcon: "code",
+    summary: "Raw audio, Discord and updates",
     title: "Advanced",
     builder: (context) => const AdvancedTab(),
   ),
-  SettingsTab(id: "hue", title: "Hue", builder: (context) => const HueTab()),
+  SettingsTab(
+    id: "hue",
+    pageIcon: "bulb",
+    summary: "Philips Hue lights",
+    title: "Hue",
+    builder: (context) => const HueTab(),
+  ),
 ];
 
 /// Visuals' inner tabs (`settings-visuals-tab`).
