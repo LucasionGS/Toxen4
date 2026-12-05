@@ -24,6 +24,12 @@ const appDependencies = <String, String>{
   "audio_session": "^0.2.4",
   "audio_service_mpris": "1.0.0-beta.4",
   "audio_service_win": "^0.1.0",
+  "http": "^1.6.0",
+  "crypto": "^3.0.8",
+  "uuid": "^4.5.0",
+  "flutter_secure_storage": "11.2.0",
+  "socket_io_client": "^3.1.6",
+  "url_launcher": "^6.3.3",
 };
 
 /// The direct development dependencies, as [appDependencies].
