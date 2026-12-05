@@ -9,14 +9,16 @@ import "../../theme/kit/toxen_text_input.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
+import "../../toxen/interaction_mode.dart";
 import "../../toxen/song.dart";
 import "../../toxen/song_library.dart";
 import "../../toxen/toxen_exception.dart";
 import "../notifications/notify.dart";
 import "../shell/toxen_scope.dart";
 
-/// The Subtitles section for the playing song: file, offset, open editor
-/// (Phase 7) (Toxen3 `SubtitleEditorPanel.tsx`; SUB-09, ED-14).
+/// The Subtitles section for the playing song: file, offset and the button
+/// that opens the subtitle editor (Toxen3 `SubtitleEditorPanel.tsx`; SUB-09,
+/// ED-14).
 ///
 /// Reads services with `ToxenScope.of(context)`.
 class SubtitlePanel extends StatelessWidget {
@@ -128,7 +130,15 @@ class _SongSubtitlesState extends State<_SongSubtitles> {
   }
 
   void _openEditor() {
-    Notify.log("The subtitle editor isn't available yet.");
+    final shell = ToxenScope.of(context).shell;
+    if (SongLibrary.isReadOnly) {
+      Notify.error(
+        "The library is read-only until the Toxen3 import is applied or "
+        "skipped, so subtitles can't be saved yet.",
+      );
+      return;
+    }
+    shell.setMode(InteractionMode.subtitlesEditor);
   }
 
   @override

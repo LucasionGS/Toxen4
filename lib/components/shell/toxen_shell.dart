@@ -5,6 +5,7 @@ import "../../theme/kit/toxen_interactive.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_layout_scope.dart";
 import "../../theme/toxen_metrics.dart";
+import "../../toxen/interaction_mode.dart";
 import "../../toxen/settings.dart";
 import "../app_bar/toxen_app_bar.dart";
 import "../background/background_stack.dart";
@@ -12,6 +13,7 @@ import "../loading_screen/loading_screen.dart";
 import "../mobile/mobile_shell.dart";
 import "../music_controls/music_controls.dart";
 import "../sidepanel/sidepanel.dart";
+import "../subtitle_editor/subtitle_editor.dart";
 import "toxen_scope.dart";
 
 /// The app below `MaterialApp`: picks the desktop or mobile layout and stacks the background, panels, controls and overlays (Toxen3 `ToxenApp.tsx:784-986`; NAV-01-NAV-10, NAV-15, MOB-01).
@@ -122,6 +124,8 @@ class _DesktopShell extends StatelessWidget {
                     if (!shell.isPanelHidden &&
                         !services.platform.window.isMiniplayer)
                       const Positioned.fill(child: Sidepanel()),
+                    if (shell.mode == InteractionMode.subtitlesEditor)
+                      const Positioned.fill(child: SubtitleEditor()),
                   ],
                 ),
               ),

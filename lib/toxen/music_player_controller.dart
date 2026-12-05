@@ -115,6 +115,10 @@ class MusicPlayerController extends ChangeNotifier
 
   //#region State
 
+  /// While set, playing any other song than `song` is refused with `message`
+  /// (`PB-23`): the song an open editor works on stays loaded.
+  ({Song song, String message})? editorLock;
+
   /// The song playing or paused, or `null`.
   @override
   Song? get current => _current;
@@ -174,6 +178,8 @@ class MusicPlayerController extends ChangeNotifier
   /// Playing the song that is already loaded does nothing, as in Toxen3.
   /// Failures are emitted on [MusicPlayerEvents.error], never thrown.
   Future<void> playSong(Song song, {bool addToHistory = true}) async {
+    final lock = editorLock;
+    if (lock != null && lock.song.uid != song.uid) return _error(lock.message);
     final token = ++_playToken;
     bool isStale() => token != _playToken;
     // A superseded play's transcode no longer reports, so its progress is

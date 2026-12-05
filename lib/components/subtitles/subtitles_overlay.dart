@@ -1,5 +1,7 @@
 import "package:flutter/widgets.dart";
 
+import "../../theme/toxen_layout_scope.dart";
+import "../../toxen/interaction_mode.dart";
 import "../../toxen/settings_resolver.dart";
 import "../shell/toxen_scope.dart";
 import "subtitle_span.dart";
@@ -13,7 +15,8 @@ import "subtitle_span.dart";
 /// the cue or the idle state changes. The text is centred, at most half the
 /// width (Toxen3's shrink-to-fit box starts at 50 %), and sits 20 % from the
 /// bottom, 10 % when the UI is idle, 25 % in the mini-player, or where the
-/// cue's `verticalPosition` says, moving over 0.5 s.
+/// cue's `verticalPosition` says, moving over 0.5 s. While the subtitle
+/// editor is open it sits above the editor's timeline.
 class SubtitlesOverlay extends StatelessWidget {
   /// Creates the overlay.
   const SubtitlesOverlay({
@@ -34,6 +37,13 @@ class SubtitlesOverlay extends StatelessWidget {
 
   /// Where it sits in the mini-player, % from the bottom.
   static const miniplayerPosition = 25.0;
+
+  /// How far above the bottom the text sits while the subtitle editor is
+  /// open, px: over its timeline.
+  static const editorLift = 220.0;
+
+  /// The same on the mobile layout, as a fraction of the height.
+  static const editorLiftFractionMobile = 0.4;
 
   /// The widest the text gets, as a fraction of the width.
   static const maxWidthFraction = 0.5;
@@ -60,6 +70,7 @@ class SubtitlesOverlay extends StatelessWidget {
         listenable: Listenable.merge([
           controller.current,
           services.shell.isIdle,
+          services.shell,
         ]),
         builder: (context, _) {
           final cue = controller.current.value;
@@ -78,17 +89,22 @@ class SubtitlesOverlay extends StatelessWidget {
                   ? idlePosition
                   : defaultPosition);
 
+          final isEditing =
+              services.shell.mode == InteractionMode.subtitlesEditor;
           return LayoutBuilder(
             builder: (context, constraints) {
+              // The subtitle editor's timeline covers the usual place
+              final bottom = isEditing && style.verticalPosition == null
+                  ? (ToxenLayoutScope.isMobileOf(context)
+                        ? constraints.maxHeight * editorLiftFractionMobile
+                        : editorLift)
+                  : constraints.maxHeight * position / 100;
               return Align(
                 alignment: Alignment.bottomCenter,
                 child: AnimatedPadding(
                   duration: moveDuration,
                   curve: Curves.easeInOut,
-                  padding: EdgeInsets.only(
-                    bottom:
-                        bottomInset + constraints.maxHeight * position / 100,
-                  ),
+                  padding: EdgeInsets.only(bottom: bottomInset + bottom),
                   child: isHidden
                       ? const SizedBox.shrink()
                       : ConstrainedBox(

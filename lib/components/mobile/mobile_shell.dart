@@ -12,6 +12,7 @@ import "../shell/shell_controller.dart";
 import "../shell/toxen_scope.dart";
 import "../sidepanel/sidepanel_content.dart";
 import "../sidepanel/sidepanel_sections.dart";
+import "../subtitle_editor/subtitle_editor.dart";
 import "hero_player.dart";
 import "mini_player.dart";
 import "mobile_back_scope.dart";
@@ -120,6 +121,14 @@ class _MobileShellState extends State<MobileShell> {
             top: 0,
             bottom: barsHeight,
             child: _PanelOverlay(shell: shell),
+          ),
+        if (shell.mode == InteractionMode.subtitlesEditor)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: navHeight,
+            child: const SubtitleEditor(),
           ),
         if (showMini)
           Positioned(

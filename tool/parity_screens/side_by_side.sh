@@ -12,8 +12,11 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 SPEC="tool/fixtures/parity_screens.json"
-OUT="docs/parity-screens/phase4"
+# PARITY_OUT picks another folder (a later phase); its README then lists only
+# the screens that have a joined image there
+OUT="${PARITY_OUT:-docs/parity-screens/phase4}"
 README="$OUT/README.md"
+PHASE="$(basename "$OUT" | sed -E 's/^phase/Phase /')"
 
 # Prints the notes cell of the row for id $1 in the previous README.
 previous_notes() {
@@ -71,7 +74,7 @@ done
 
 TMP="$(mktemp "$OUT/.README.XXXXXX")"
 {
-  echo "# Phase 4 parity screens"
+  echo "# $PHASE parity screens"
   echo
   echo "Each image is Toxen3 (left) beside Toxen4 (right) for one screen in \`$SPEC\`, captured with the invented fixture library from \`tool/toxen3_reference/fixture_library.ts\`."
   echo
@@ -84,6 +87,9 @@ TMP="$(mktemp "$OUT/.README.XXXXXX")"
   echo "| Id | Screen | Design | Side by side | Notes |"
   echo "|---|---|---|---|---|"
   while IFS=$'\t' read -r ID TITLE DESIGN; do
+    if [[ -n "${PARITY_OUT:-}" && ! -f "$OUT/$ID.png" ]]; then
+      continue
+    fi
     if [[ -f "$OUT/$ID.png" ]]; then
       IMAGE="[$ID.png]($ID.png)"
     else
