@@ -130,6 +130,21 @@ void main() {
       expect(notified, 2);
     });
 
+    test("move puts a queued song at its new place and notifies", () {
+      final queue = PlayQueue();
+      queue.enqueueAll([_song("a"), _song("b"), _song("c")]);
+      var notified = 0;
+      queue.addListener(() => notified++);
+      queue.move(0, 2);
+      expect(_uids(queue.queue), ["b", "c", "a"]);
+      queue.move(2, 0);
+      expect(_uids(queue.queue), ["a", "b", "c"]);
+      queue.move(1, 1);
+      queue.move(5, 0);
+      expect(_uids(queue.queue), ["a", "b", "c"]);
+      expect(notified, 2);
+    });
+
     test("the exposed lists can't be changed", () {
       final queue = PlayQueue();
       queue.enqueue(_song("a"));

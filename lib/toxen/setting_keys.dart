@@ -279,6 +279,14 @@ abstract final class SettingKeys {
     false,
   );
 
+  /// The mobile Now playing screen's view: `"cover"`, `"visualizer"` or
+  /// `"lyrics"` (`NowPlayingMode`).
+  static const nowPlayingMode = SettingKey<String>(
+    "nowPlayingMode",
+    SettingType.string,
+    "cover",
+  );
+
   /// Toxen3's visualizer worker switch. Kept for import; unused.
   static const visualizerUseWorker = SettingKey<bool>(
     "visualizerUseWorker",
@@ -758,6 +766,7 @@ abstract final class SettingKeys {
     hideOffScreenSongElements,
     enableThumbnailCache,
     lowPerformanceMode,
+    nowPlayingMode,
     visualizerUseWorker,
     songWheelEffect,
     songView,

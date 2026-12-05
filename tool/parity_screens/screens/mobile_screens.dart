@@ -1,9 +1,14 @@
+import "dart:async";
+
+import "package:toxen/components/mobile/mobile_queue_sheet.dart";
 import "package:toxen/components/mobile/mobile_ui_controller.dart";
+import "package:toxen/toxen/song_library.dart";
 
 import "../parity_screen.dart";
 
 /// Setups of the screens of the mobile layout, by screen id. The player
-/// starts with the panel closed, as the app does.
+/// starts with the panel closed, as the app does. The Now playing mode of
+/// `m-hero*` comes from the fixture's `nowPlayingMode` setting.
 final Map<String, ParitySetUp> mobileScreens = {
   "m-player": (context) async {},
   "m-panel": (context) async => context.services.shell.openSection("songPanel"),
@@ -13,4 +18,19 @@ final Map<String, ParitySetUp> mobileScreens = {
       MobileUiController.of(context.services.shell).openSheet(),
   "m-hero": (context) async =>
       MobileUiController.of(context.services.shell).openHero(),
+  "m-hero-visualizer": (context) async =>
+      MobileUiController.of(context.services.shell).openHero(),
+  "m-hero-lyrics": (context) async =>
+      MobileUiController.of(context.services.shell).openHero(),
+  "m-queue": (context) async {
+    final services = context.services;
+    final playing = services.player.current?.uid;
+    services.player.queue.enqueueAll(
+      SongLibrary.songs.where((song) => song.uid != playing).take(5),
+    );
+    MobileUiController.of(services.shell).openHero();
+    // The sheet stays open until the screen is captured
+    unawaited(showMobileQueueSheet(context.context));
+    await context.settle();
+  },
 };

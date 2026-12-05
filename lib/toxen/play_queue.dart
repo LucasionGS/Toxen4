@@ -82,6 +82,16 @@ class PlayQueue extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Moves the queued song at [oldIndex] to [newIndex], the index it has once
+  /// it has left its old place (so the last place is `length - 1`).
+  void move(int oldIndex, int newIndex) {
+    if (oldIndex < 0 || oldIndex >= _queue.length) return;
+    final target = newIndex.clamp(0, _queue.length - 1);
+    if (target == oldIndex) return;
+    _queue.insert(target, _queue.removeAt(oldIndex));
+    notifyListeners();
+  }
+
   /// Empties the queue.
   void clear() {
     if (_queue.isEmpty) return;

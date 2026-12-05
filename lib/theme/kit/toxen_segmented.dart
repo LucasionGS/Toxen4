@@ -31,6 +31,7 @@ class ToxenSegmented<T> extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.expand = false,
+    this.minSegmentHeight = 0,
   });
 
   /// The choices, left to right.
@@ -44,6 +45,9 @@ class ToxenSegmented<T> extends StatelessWidget {
 
   /// Whether the segments share the full width.
   final bool expand;
+
+  /// The least height of a segment, so touch layouts can reach 48 px.
+  final double minSegmentHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +69,7 @@ class ToxenSegmented<T> extends StatelessWidget {
                 _Segment(
                   segment: segment,
                   selected: segment.value == value,
+                  minHeight: minSegmentHeight,
                   onTap: onChanged == null
                       ? null
                       : () => onChanged(segment.value),
@@ -83,11 +88,13 @@ class _Segment<T> extends StatelessWidget {
   const _Segment({
     required this.segment,
     required this.selected,
+    required this.minHeight,
     required this.onTap,
   });
 
   final ToxenSegment<T> segment;
   final bool selected;
+  final double minHeight;
   final VoidCallback? onTap;
 
   @override
@@ -104,6 +111,24 @@ class _Segment<T> extends StatelessWidget {
             : state.isHot
             ? colors.textPrimary
             : colors.textSecondary;
+        final row = Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null) ...[
+              ToxenIcon(icon, size: 16, color: foreground),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              segment.label,
+              style: TextStyle(
+                color: foreground,
+                fontSize: 14,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ],
+        );
         return AnimatedContainer(
           duration: ToxenMetrics.fast,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -115,24 +140,15 @@ class _Segment<T> extends StatelessWidget {
                 : const Color(0x00000000),
             borderRadius: BorderRadius.circular(ToxenMetrics.radiusSm),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (icon != null) ...[
-                ToxenIcon(icon, size: 16, color: foreground),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                segment.label,
-                style: TextStyle(
-                  color: foreground,
-                  fontSize: 14,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
+          child: minHeight > 0
+              ? SizedBox(
+                  height: minHeight - 16,
+                  // A narrow phone or a large font shrinks the label
+                  child: Center(
+                    child: FittedBox(fit: BoxFit.scaleDown, child: row),
+                  ),
+                )
+              : row,
         );
       },
     );

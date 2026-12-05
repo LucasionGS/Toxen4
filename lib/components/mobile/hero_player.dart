@@ -1,30 +1,36 @@
-import "dart:ui" as ui;
-
-import "package:flutter/foundation.dart";
 import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_interactive.dart";
+import "../../theme/kit/toxen_segmented.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
+import "../../toxen/music_player_controller.dart";
 import "../../toxen/playlists.dart";
 import "../../toxen/settings.dart";
-import "../background/background_scene.dart";
-import "../music_controls/progress_bar.dart";
-import "../music_controls/time_format.dart";
-import "../music_controls/volume_slider.dart";
 import "../shell/toxen_scope.dart";
+import "mobile_queue_sheet.dart";
+import "now_playing_backdrop.dart";
+import "now_playing_controls.dart";
+import "now_playing_cover.dart";
+import "now_playing_lyrics.dart";
+import "now_playing_mode.dart";
 
-/// The full-screen now playing player over the live background (Toxen3
-/// `MobilePlayer.tsx`, design §4.36; MOB-05): close button and playlist pill,
-/// artist and title, the seek bar with the times, shuffle, previous,
-/// play/pause, next, repeat, and the volume.
+/// The full-screen Now playing screen (Toxen3 `MobilePlayer.tsx`, design
+/// §4.36; MOB-05) in three modes, picked with the segmented control at the top
+/// and remembered in the `nowPlayingMode` setting ([NowPlayingMode]):
+///
+/// - Cover: the song's large cover over its blurred self, the title, the seek
+///   bar, the controls and a Queue button.
+/// - Visualizer: the live background and the visualizer behind the title and
+///   the controls, as before.
+/// - Lyrics: the song's subtitles as a scrolling, highlighted list.
 ///
 /// Slides up from the bottom when [isOpen] turns true, and builds its content
 /// only while it is on screen, so the seek bar reports its rectangle to the
-/// Progress Bar visualizer style only then. [onClose] is the chevron. Fills
-/// its parent.
+/// Progress Bar visualizer style only then. [onClose] is the chevron, and a
+/// swipe down on the top bar or the cover. Fills its parent.
 class HeroPlayer extends StatefulWidget {
   /// Creates the player.
   const HeroPlayer({super.key, required this.isOpen, required this.onClose});
@@ -32,7 +38,7 @@ class HeroPlayer extends StatefulWidget {
   /// Whether the player is up.
   final bool isOpen;
 
-  /// Called when the chevron is tapped.
+  /// Called when the chevron is tapped or the screen is swiped down.
   final VoidCallback onClose;
 
   @override
@@ -75,13 +81,7 @@ class _HeroPlayerState extends State<HeroPlayer>
           child: SlideTransition(position: _offset, child: child),
         );
       },
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const _Scrim(),
-          _HeroContent(onClose: widget.onClose),
-        ],
-      ),
+      child: _HeroContent(onClose: widget.onClose),
     );
   }
 }
@@ -143,257 +143,188 @@ class _HeroContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final safe = MediaQuery.viewPaddingOf(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 10 + safe.top, 16, 24 + safe.bottom),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _Top(onClose: onClose),
-          const Spacer(),
-          const _Bottom(),
-        ],
-      ),
+    final player = ToxenScope.of(context).player;
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        player,
+        Settings.listenableFor([SettingKeys.nowPlayingMode]),
+      ]),
+      builder: (context, _) {
+        final mode = NowPlayingMode.saved;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            // The visualizer mode shows the live background through a scrim;
+            // the others cover it with the blurred cover
+            if (mode == NowPlayingMode.visualizer)
+              const _Scrim()
+            else
+              NowPlayingBackdrop(song: player.current),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                10 + safe.top,
+                16,
+                24 + safe.bottom,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SwipeDownToClose(
+                    onClose: onClose,
+                    child: _Top(onClose: onClose, mode: mode),
+                  ),
+                  Expanded(
+                    child: switch (mode) {
+                      NowPlayingMode.cover => _CoverBody(
+                        player: player,
+                        onClose: onClose,
+                      ),
+                      NowPlayingMode.visualizer => _VisualizerBody(
+                        player: player,
+                        onClose: onClose,
+                      ),
+                      NowPlayingMode.lyrics => _LyricsBody(player: player),
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
 
-/// The close button and the playlist pill.
-class _Top extends StatelessWidget {
-  const _Top({required this.onClose});
+/// Calls [onClose] when [child] is flung downwards. Only vertical drags are
+/// claimed, so the seek bar and horizontal swipes under it keep working.
+class SwipeDownToClose extends StatelessWidget {
+  /// Wraps [child].
+  const SwipeDownToClose({
+    super.key,
+    required this.onClose,
+    required this.child,
+  });
 
+  /// Pixels per second a downward swipe needs to close.
+  static const velocity = 400.0;
+
+  /// Called by the swipe.
   final VoidCallback onClose;
 
-  static const _closeSize = 44.0;
+  /// The area that listens.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragEnd: (details) {
+        if ((details.primaryVelocity ?? 0) > velocity) onClose();
+      },
+      child: child,
+    );
+  }
+}
+
+/// The close button, the mode control and, in the visualizer mode, the
+/// playlist pill.
+class _Top extends StatelessWidget {
+  const _Top({required this.onClose, required this.mode});
+
+  final VoidCallback onClose;
+  final NowPlayingMode mode;
+
+  static const _closeSize = 48.0;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ToxenInteractive(
-          onTap: onClose,
-          canRequestFocus: false,
-          semanticsLabel: "Close the player",
-          builder: (context, state) => Container(
-            width: _closeSize,
-            height: _closeSize,
-            decoration: BoxDecoration(
-              color: colors.shadowHeavy,
-              shape: BoxShape.circle,
-              border: Border.all(color: colors.borderSecondary),
-            ),
-            child: Center(
-              child: ToxenIcon(
-                "chevron-down",
-                size: 22,
-                color: colors.textSecondary,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Flexible(
-          child: ListenableBuilder(
-            listenable: Playlists.listenable,
-            builder: (context, _) {
-              final playlist = Playlists.active;
-              if (playlist == null) return const SizedBox.shrink();
-              return Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 7,
-                ),
+        Row(
+          children: [
+            ToxenInteractive(
+              onTap: onClose,
+              canRequestFocus: false,
+              semanticsLabel: "Close the player",
+              builder: (context, state) => Container(
+                width: _closeSize,
+                height: _closeSize,
                 decoration: BoxDecoration(
                   color: colors.shadowHeavy,
-                  borderRadius: BorderRadius.circular(ToxenMetrics.radiusPill),
-                  border: Border.all(
-                    color: colors.accentColor.withValues(alpha: 0.22),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: colors.borderSecondary),
+                ),
+                child: Center(
+                  child: ToxenIcon(
+                    "chevron-down",
+                    size: 22,
+                    color: colors.textSecondary,
                   ),
                 ),
-                child: Text(
-                  playlist.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.toxenText.body.copyWith(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    height: 1.2,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: ToxenSegmented<NowPlayingMode>(
+                expand: true,
+                minSegmentHeight: 48,
+                value: mode,
+                onChanged: (mode) => mode.save(),
+                segments: const [
+                  ToxenSegment(value: NowPlayingMode.cover, label: "Cover"),
+                  ToxenSegment(
+                    value: NowPlayingMode.visualizer,
+                    label: "Visualizer",
                   ),
-                ),
-              );
-            },
-          ),
+                  ToxenSegment(value: NowPlayingMode.lyrics, label: "Lyrics"),
+                ],
+              ),
+            ),
+          ],
         ),
+        if (mode == NowPlayingMode.visualizer) const _PlaylistPill(),
       ],
     );
   }
 }
 
-/// Artist, title, seek bar, times, controls and volume.
-class _Bottom extends StatelessWidget {
-  const _Bottom();
+/// The name of the active playlist, under the mode control.
+class _PlaylistPill extends StatelessWidget {
+  const _PlaylistPill();
 
   @override
   Widget build(BuildContext context) {
-    final services = ToxenScope.of(context);
-    final player = services.player;
     final colors = context.toxenColors;
-    final text = context.toxenText.body;
     return ListenableBuilder(
-      listenable: Listenable.merge([player, Settings.listenable]),
+      listenable: Playlists.listenable,
       builder: (context, _) {
-        final song = player.current;
-        final showMs = Settings.get(SettingKeys.progressBarShowMs);
-        final timeStyle = text.copyWith(
-          fontSize: 12.5,
-          color: colors.textMuted,
-          fontFeatures: const [ui.FontFeature.tabularFigures()],
-        );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Text(
-                song?.displayArtist ?? "",
-                style: text.copyWith(fontSize: 15, color: colors.textMuted),
+        final playlist = Playlists.active;
+        if (playlist == null) return const SizedBox.shrink();
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: Container(
+            margin: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: colors.shadowHeavy,
+              borderRadius: BorderRadius.circular(ToxenMetrics.radiusPill),
+              border: Border.all(
+                color: colors.accentColor.withValues(alpha: 0.22),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 18),
-              child: Text(
-                song == null ? "" : song.title ?? "Unknown Title",
-                style: text.copyWith(
-                  fontSize: 29,
-                  fontWeight: FontWeight.w700,
-                  height: 1.15,
-                  letterSpacing: -0.4,
-                ),
+            child: Text(
+              playlist.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.toxenText.body.copyWith(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                height: 1.2,
               ),
-            ),
-            _SeekBar(
-              position: player.position,
-              duration: player.duration,
-              onSeek: player.seek,
-              fill: services.background.progressFill,
-              rect: services.background.progressBarRect,
-              bufferedEnd: player.transcodeProgress ?? 0,
-              showMs: showMs,
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 6),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  ValueListenableBuilder<Duration>(
-                    valueListenable: player.position,
-                    builder: (context, position, _) => Text(
-                      formatTimestamp(position, showMs: showMs),
-                      style: timeStyle,
-                    ),
-                  ),
-                  Text(
-                    formatTimestamp(player.duration, showMs: showMs),
-                    style: timeStyle,
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _Control(
-                    icon: "arrows-shuffle",
-                    label: "Shuffle",
-                    size: 24,
-                    isOn: player.shuffle,
-                    onTap: () => player.shuffle = !player.shuffle,
-                  ),
-                  _Control(
-                    icon: "chevrons-left",
-                    label: "Previous",
-                    size: 28,
-                    onTap: player.playPrev,
-                  ),
-                  _PlayButton(
-                    isPlaying: player.isPlaying,
-                    onTap: player.toggle,
-                  ),
-                  _Control(
-                    icon: "chevrons-right",
-                    label: "Next",
-                    size: 28,
-                    onTap: player.playNext,
-                  ),
-                  _Control(
-                    icon: "refresh",
-                    label: "Repeat",
-                    size: 24,
-                    isOn: player.repeat,
-                    onTap: () => player.repeat = !player.repeat,
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
-              child: VolumeSlider(
-                volume: player.volume * 100,
-                onChanged: (value) => player.volume = value / 100,
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// The shared [ProgressBar] at the full width of the player, in its touch
-/// look (the knob always shows).
-class _SeekBar extends StatelessWidget {
-  const _SeekBar({
-    required this.position,
-    required this.duration,
-    required this.onSeek,
-    required this.fill,
-    required this.rect,
-    required this.bufferedEnd,
-    required this.showMs,
-  });
-
-  final ValueListenable<Duration> position;
-  final Duration duration;
-  final Future<void> Function(Duration target) onSeek;
-  final ValueListenable<ProgressFill> fill;
-  final ValueNotifier<Rect?> rect;
-  final double bufferedEnd;
-  final bool showMs;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // The bar takes 95 % of what it is given; give it enough for 100 %
-        final width = constraints.maxWidth / ProgressBar.touchWidthFactor;
-        // An overflow box takes the biggest size it is given, so the column
-        // above can't hand it an unbounded height
-        return SizedBox(
-          height: ProgressBar.restHeight,
-          child: OverflowBox(
-            minWidth: width,
-            maxWidth: width,
-            child: ProgressBar(
-              position: position,
-              duration: duration,
-              onSeek: onSeek,
-              fill: fill,
-              bufferedEnd: bufferedEnd,
-              showMs: showMs,
-              isTouch: true,
-              rect: rect,
             ),
           ),
         );
@@ -402,92 +333,149 @@ class _SeekBar extends StatelessWidget {
   }
 }
 
-/// A 52 px glyph of the controls row; on it glows in the accent colour.
-class _Control extends StatelessWidget {
-  const _Control({
-    required this.icon,
-    required this.label,
-    required this.size,
-    required this.onTap,
-    this.isOn = false,
-  });
+/// The cover mode: the cover, the title, the controls and the Queue button.
+class _CoverBody extends StatelessWidget {
+  const _CoverBody({required this.player, required this.onClose});
 
-  final String icon;
-  final String label;
-  final double size;
-  final VoidCallback onTap;
-  final bool isOn;
-
-  static const _box = 52.0;
+  final MusicPlayerController player;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.toxenColors;
-    final Color color;
-    if (isOn) {
-      color = colors.accentColor;
-    } else if (size < 28) {
-      color = colors.textMuted;
-    } else {
-      color = colors.textSecondary;
-    }
-    return ToxenInteractive(
-      onTap: onTap,
-      canRequestFocus: false,
-      semanticsLabel: label,
-      builder: (context, state) => SizedBox(
-        width: _box,
-        height: _box,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            if (isOn)
-              ImageFiltered(
-                imageFilter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-                child: ToxenIcon(icon, size: size, color: color),
-              ),
-            ToxenIcon(icon, size: size, color: color),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: SwipeDownToClose(
+            onClose: onClose,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+              child: NowPlayingCover(player: player),
+            ),
+          ),
         ),
-      ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
+          child: NowPlayingHeading(song: player.current),
+        ),
+        const NowPlayingTransport(),
+        const NowPlayingVolume(),
+        const _QueueButton(),
+      ],
     );
   }
 }
 
-/// The 74 px accent circle.
-class _PlayButton extends StatelessWidget {
-  const _PlayButton({required this.isPlaying, required this.onTap});
+/// The visualizer mode: the live background shows above the title, the seek
+/// bar, the controls and the volume (on the forced mobile layout of a
+/// desktop). Swiping down on the open background closes.
+class _VisualizerBody extends StatelessWidget {
+  const _VisualizerBody({required this.player, required this.onClose});
 
-  final bool isPlaying;
-  final VoidCallback onTap;
-
-  static const _diameter = 74.0;
+  final MusicPlayerController player;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
-    return ToxenInteractive(
-      onTap: onTap,
-      canRequestFocus: false,
-      semanticsLabel: isPlaying ? "Pause" : "Play",
-      builder: (context, state) => Container(
-        width: _diameter,
-        height: _diameter,
-        decoration: BoxDecoration(
-          color: colors.accentColor,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: colors.accentColor.withValues(alpha: 0.35),
-              blurRadius: 28,
-            ),
-          ],
+    final text = context.toxenText.body;
+    final song = player.current;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: SwipeDownToClose(
+            onClose: onClose,
+            child: const SizedBox.expand(),
+          ),
         ),
-        child: Center(
-          child: ToxenIcon(
-            isPlaying ? "player-pause" : "player-play",
-            size: 30,
-            color: colors.textInverse,
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            song?.displayArtist ?? "",
+            style: text.copyWith(fontSize: 15, color: colors.textMuted),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Text(
+            song == null ? "" : song.title ?? "Unknown Title",
+            style: text.copyWith(
+              fontSize: 29,
+              fontWeight: FontWeight.w700,
+              height: 1.15,
+              letterSpacing: -0.4,
+            ),
+          ),
+        ),
+        const NowPlayingTransport(),
+        const NowPlayingVolume(),
+        const _QueueButton(),
+      ],
+    );
+  }
+}
+
+/// The lyrics mode: the title, the lyrics, then the seek bar and the controls.
+class _LyricsBody extends StatelessWidget {
+  const _LyricsBody({required this.player});
+
+  final MusicPlayerController player;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
+          child: NowPlayingHeading(song: player.current),
+        ),
+        const Expanded(child: NowPlayingLyrics()),
+        const NowPlayingTransport(),
+        const NowPlayingVolume(),
+        const _QueueButton(),
+      ],
+    );
+  }
+}
+
+/// Opens the queue sheet; 48 px tall.
+class _QueueButton extends StatelessWidget {
+  const _QueueButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.toxenColors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Center(
+        child: ToxenInteractive(
+          onTap: () => showMobileQueueSheet(context),
+          canRequestFocus: false,
+          semanticsLabel: "Queue",
+          builder: (context, state) => Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            decoration: BoxDecoration(
+              color: colors.shadowHeavy,
+              borderRadius: BorderRadius.circular(ToxenMetrics.radiusPill),
+              border: Border.all(color: colors.borderSecondary),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ToxenIcon("list", size: 20, color: colors.textSecondary),
+                const SizedBox(width: 8),
+                Text(
+                  "Queue",
+                  style: context.toxenText.body.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

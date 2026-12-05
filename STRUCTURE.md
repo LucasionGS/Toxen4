@@ -88,7 +88,7 @@ lib/
                             TimelineCanvas + TimelineGeometry (CustomPainter), EventDialog, StoryboardHistory, BpmFinder/BpmTapper, NumpadPulses
     import_panel/           ImportSection, Toxen3ImportPanel, showToxen3ImportModal
     about/  changes/  whats_new/   About section, Changes panel, What's New modal
-    mobile/                 MobileShell, MobileNavBar, MoreSheet, MiniPlayer, HeroPlayer, MobileUiController
+    mobile/                 MobileShell, MobileNavBar, MoreSheet, MiniPlayer (cover, swipe to skip), HeroPlayer (Now playing: cover/visualizer/lyrics modes in now_playing_*.dart, nowPlayingMode setting), MobileQueueSheet, MobileUiController
                             (hero/sheet state, B-16 back order via MobileBackScope)
     notifications/          Notify (static API) + NotificationHost (toasts)
     images/                 SongFileImage / FolderFileImage providers, ThumbnailCache (P-13), SongCover
