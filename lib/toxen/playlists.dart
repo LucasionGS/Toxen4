@@ -3,6 +3,8 @@ import "dart:convert";
 
 import "package:flutter/foundation.dart";
 
+import "package:path/path.dart" as p;
+
 import "change_signal.dart";
 import "platform/folder_access.dart";
 import "playlist.dart";
@@ -194,6 +196,35 @@ abstract final class Playlists {
 
   /// Folder of the playlist backgrounds, relative to the library folder.
   static const backgroundFolder = ".playlistBackgrounds";
+
+  /// The folder to copy playlist backgrounds into and read them from: the
+  /// library root of the open library, or `null` before one is loaded. Works
+  /// on every platform, because it is the storage's own folder.
+  static FolderAccess? get libraryFolder => SongLibrary.storage?.libraryFolder;
+
+  /// The bytes of the playlist background [name] (the `background` of a
+  /// playlist), or `null` when the file is missing.
+  ///
+  /// A plain name is read from `.playlistBackgrounds/` of [library]. An
+  /// absolute path, as older playlists have, is read through [openFolder] on
+  /// the folder holding it, except on the web, where there is no such file
+  /// and it counts as missing. [isWeb] overrides the platform, for tests.
+  static Future<Uint8List?> readBackground(
+    String name, {
+    required FolderAccess? library,
+    required FolderAccess Function(String path) openFolder,
+    bool? isWeb,
+  }) async {
+    try {
+      if (p.isAbsolute(name)) {
+        if (isWeb ?? kIsWeb) return null;
+        return await openFolder(p.dirname(name)).readBytes(p.basename(name));
+      }
+      return await library?.readBytes("$backgroundFolder/$name");
+    } on ToxenException {
+      return null;
+    }
+  }
 
   /// Whether the library is open read-only, so no playlist can be changed.
   static bool get isReadOnly => _storage?.isReadOnly ?? false;

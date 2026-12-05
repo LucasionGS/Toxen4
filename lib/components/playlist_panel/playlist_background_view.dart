@@ -6,7 +6,6 @@ import "package:path/path.dart" as p;
 import "../../toxen/platform/toxen_platform.dart";
 import "../../toxen/playlists.dart";
 import "../../toxen/song_library.dart";
-import "../../toxen/toxen_exception.dart";
 import "../shell/toxen_scope.dart";
 
 /// A playlist's background image, read from `.playlistBackgrounds/` of the
@@ -62,7 +61,7 @@ class _PlaylistBackgroundViewState extends State<PlaylistBackgroundView> {
     final key = p.isAbsolute(name) ? name : "$library|$name";
     final cached = _cache[key];
     if (cached != null) return cached;
-    final future = _read(platform, library, name);
+    final future = _read(platform, name);
     _cache[key] = future;
     // A failed read isn't kept, so the next build tries again
     future.then((bytes) {
@@ -71,24 +70,12 @@ class _PlaylistBackgroundViewState extends State<PlaylistBackgroundView> {
     return future;
   }
 
-  static Future<Uint8List?> _read(
-    ToxenPlatform platform,
-    String library,
-    String name,
-  ) async {
-    try {
-      if (p.isAbsolute(name)) {
-        return await platform
-            .openFolder(p.dirname(name), readOnly: true)
-            .readBytes(p.basename(name));
-      }
-      if (library.isEmpty) return null;
-      return await platform
-          .openFolder(library, readOnly: true)
-          .readBytes("${Playlists.backgroundFolder}/$name");
-    } on ToxenException {
-      return null;
-    }
+  static Future<Uint8List?> _read(ToxenPlatform platform, String name) {
+    return Playlists.readBackground(
+      name,
+      library: Playlists.libraryFolder,
+      openFolder: (path) => platform.openFolder(path, readOnly: true),
+    );
   }
 
   @override

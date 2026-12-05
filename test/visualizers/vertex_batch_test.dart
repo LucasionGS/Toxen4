@@ -45,4 +45,31 @@ void main() {
       },
     );
   });
+
+  group("VertexBatch when the decoder never answers", () {
+    tearDown(() {
+      VertexBatch.debugDecode = null;
+      VertexBatch.rampTimeout = const Duration(seconds: 5);
+      VertexBatch.debugReset();
+    });
+
+    test(
+      "prepare gives up after the timeout and marks the texture failed",
+      () async {
+        VertexBatch.debugReset();
+        VertexBatch.rampTimeout = const Duration(milliseconds: 50);
+        VertexBatch.debugDecode = (pixels, width, height, format, callback) {};
+        await VertexBatch.prepare().timeout(const Duration(seconds: 2));
+        expect(VertexBatch.debugRampFailed, isTrue);
+      },
+    );
+
+    test("prepare gives up when the decoder throws", () async {
+      VertexBatch.debugReset();
+      VertexBatch.debugDecode = (pixels, width, height, format, callback) =>
+          throw StateError("no decoder");
+      await VertexBatch.prepare();
+      expect(VertexBatch.debugRampFailed, isTrue);
+    });
+  });
 }

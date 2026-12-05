@@ -3,7 +3,7 @@ import "dart:math" as math;
 import "dart:typed_data";
 import "dart:ui";
 
-import "package:flutter/foundation.dart" show debugPrint;
+import "package:flutter/foundation.dart" show debugPrint, visibleForTesting;
 
 import "canvas_gradient.dart";
 
@@ -162,22 +162,53 @@ final class VertexBatch {
   static Future<void> prepare() => _rampLoading ??= _prepare();
 
   static Future<void> _prepare() async {
-    if (_rampImage != null || _decodeRampSync() != null) return;
+    if (_rampImage != null) return;
+    if (debugDecode == null && _decodeRampSync() != null) return;
     final completer = Completer<Image>();
     try {
-      decodeImageFromPixels(
+      (debugDecode ?? decodeImageFromPixels)(
         _rampPixels(),
         2,
         2,
         PixelFormat.rgba8888,
         completer.complete,
       );
-      _rampImage = await completer.future;
+      // An asynchronous decode failure never calls back, so give up after a
+      // while and let the rectangles draw without the edge coverage
+      _rampImage = await completer.future.timeout(rampTimeout);
     } catch (error) {
       _rampFailed = true;
       debugPrint("Visualizer coverage texture unavailable: $error");
     }
   }
+
+  /// How long [prepare] waits for the asynchronous decoder before it gives up
+  /// and draws without the coverage texture.
+  static Duration rampTimeout = const Duration(seconds: 5);
+
+  /// Replaces the asynchronous decoder (and skips the synchronous one), for
+  /// tests.
+  @visibleForTesting
+  static void Function(
+    Uint8List pixels,
+    int width,
+    int height,
+    PixelFormat format,
+    ImageDecoderCallback callback,
+  )?
+  debugDecode;
+
+  /// Forgets the prepared texture and any failure, for tests.
+  @visibleForTesting
+  static void debugReset() {
+    _rampImage = null;
+    _rampLoading = null;
+    _rampFailed = false;
+  }
+
+  /// Whether [prepare] gave up on the coverage texture, for tests.
+  @visibleForTesting
+  static bool get debugRampFailed => _rampFailed;
 
   //#region Rectangles
 

@@ -10,7 +10,6 @@ import "../../theme/toxen_metrics.dart";
 import "../../toxen/platform/toxen_platform.dart";
 import "../../toxen/playlist.dart";
 import "../../toxen/playlists.dart";
-import "../../toxen/song_library.dart";
 import "../../toxen/toxen_exception.dart";
 import "../notifications/notify.dart";
 import "../shell/toxen_scope.dart";
@@ -66,7 +65,7 @@ class _BackgroundBodyState extends State<_BackgroundBody> {
   }
 
   Future<void> _pick(ToxenPlatform platform) async {
-    final library = SongLibrary.storage?.libraryPath;
+    final library = Playlists.libraryFolder;
     if (library == null) {
       throw const ToxenException(
         "Open a song library before adding a playlist background.",
@@ -81,7 +80,7 @@ class _BackgroundBodyState extends State<_BackgroundBody> {
     final bytes = await file.readBytes();
     await Playlists.setBackgroundImage(
       widget.playlist,
-      library: platform.openFolder(library),
+      library: library,
       bytes: bytes,
       extension: p.extension(file.name),
     );

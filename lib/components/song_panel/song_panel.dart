@@ -5,7 +5,6 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/toxen_colors.dart";
 import "../../toxen/music_player_controller.dart";
-import "../../toxen/platform/folder_access.dart";
 import "../../toxen/playlists.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/song.dart";
@@ -65,8 +64,6 @@ class _SongPanelState extends State<SongPanel> {
   bool _isReloading = false;
   bool _isInitialized = false;
   Timer? _entranceTimer;
-  FolderAccess? _backdropFolder;
-  String? _backdropFolderPath;
 
   MusicPlayerController get _player => _services.player;
 
@@ -262,25 +259,14 @@ class _SongPanelState extends State<SongPanel> {
 
   ImageProvider? _backdrop() {
     final file = Playlists.active?.background;
-    final library = SongLibrary.storage?.libraryPath;
+    final library = Playlists.libraryFolder;
     final isAbsolute =
         file != null &&
         (file.startsWith("/") || RegExp(r"^[A-Za-z]:[\\/]").hasMatch(file));
     if (file == null || file.isEmpty || isAbsolute || library == null) {
       return null;
     }
-    try {
-      if (_backdropFolderPath != library) {
-        _backdropFolder = _services.platform.openFolder(
-          library,
-          readOnly: true,
-        );
-        _backdropFolderPath = library;
-      }
-    } on ToxenException {
-      return null;
-    }
-    return FolderFileImage(_backdropFolder!, ".playlistBackgrounds/$file");
+    return FolderFileImage(library, "${Playlists.backgroundFolder}/$file");
   }
 
   @override

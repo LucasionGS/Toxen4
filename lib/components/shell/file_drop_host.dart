@@ -25,10 +25,36 @@ class FileDropHost extends StatefulWidget {
   State<FileDropHost> createState() => _FileDropHostState();
 }
 
+/// Runs jobs one after another. A job that throws is passed to the error
+/// handler and the jobs behind it still run.
+class DropQueue {
+  /// Creates a queue that reports a failed job to [onError].
+  DropQueue(this.onError);
+
+  /// Called with the error of each job that throws.
+  final void Function(Object error) onError;
+
+  Future<void> _running = Future.value();
+
+  /// Runs [job] once the jobs added before it are done. The returned future
+  /// completes after [job] has finished, whether or not it threw.
+  Future<void> add(Future<void> Function() job) {
+    return _running = _running.then((_) async {
+      try {
+        await job();
+      } catch (error) {
+        onError(error);
+      }
+    });
+  }
+}
+
 class _FileDropHostState extends State<FileDropHost> {
   ToxenPlatform? _platform;
   StreamSubscription<List<PickedFile>>? _subscription;
-  Future<void> _running = Future.value();
+  final _queue = DropQueue(
+    (error) => Notify.error("Couldn't import the dropped files: $error"),
+  );
 
   @override
   void didChangeDependencies() {
@@ -54,9 +80,7 @@ class _FileDropHostState extends State<FileDropHost> {
       );
       return;
     }
-    _running = _running.then(
-      (_) => importPickedFiles(files, skipUnsupported: true),
-    );
+    _queue.add(() => importPickedFiles(files, skipUnsupported: true));
   }
 
   @override
