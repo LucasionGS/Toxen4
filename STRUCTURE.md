@@ -75,6 +75,8 @@ lib/
     edit_song/              EditSongPanel + tabs, BackgroundFileSelector, ScreenPositionSelector
     theme_editor/           ThemeEditorPanel
     subtitle_editor/        SubtitlePanel (the editor itself is Phase 7)
+    storyboard_editor/      StoryboardEditor (mode), StoryboardEditorController (open/close, edits, save), EditorToolbar,
+                            TimelineCanvas + TimelineGeometry (CustomPainter), EventDialog, StoryboardHistory, BpmFinder/BpmTapper, NumpadPulses
     import_panel/           ImportSection, Toxen3ImportPanel, showToxen3ImportModal
     about/  changes/  whats_new/   About section, Changes panel, What's New modal
     mobile/                 MobileShell, MobileNavBar, MoreSheet, MiniPlayer, HeroPlayer, MobileUiController

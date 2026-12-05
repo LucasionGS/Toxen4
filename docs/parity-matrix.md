@@ -285,13 +285,13 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | SB-21 | Components: Philips Hue | `toxen/storyboard/components/hue_*` (four components) | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Needs `toxen_hue`; no-op elsewhere |
 | SB-22 | Documented but missing components | `toxen/storyboard/components/visualizer_shuffle`, `visualizer_normalize`, `visualizer_pulse_background`, `background` alias | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | B-14: add the four documented components; the settings they toggle exist |
 | SB-23 | Reload storyboard | `toxen_app/ToxenApp.reloadStoryboard` + `toxen/platform/ToxenPlatform` menu | ✓ | — | ✓ | ✓ | — | — | 4 | Ctrl+Shift+S (KEY-12) |
-| SB-24 | Storyboard editor mode | `components/storyboard_editor/StoryboardEditor` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Convert to .OGG offer needs `ProcessMediaTools` (desktop) |
-| SB-25 | Editor toolbar | `components/storyboard_editor/EditorToolbar` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 |  |
-| SB-26 | Timeline canvas | `components/storyboard_editor/TimelineCanvas` (`CustomPainter`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Toxen3 pointer model: middle drag, wheel zoom |
-| SB-27 | Numpad corner pulses | `components/storyboard_editor/StoryboardEditor` numpad capture | ✓ | — | ✓ | ✓ | — | ✓ | 7 | Needs a numpad |
-| SB-28 | Event modal | `components/storyboard_editor/EventDialog` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 |  |
-| SB-29 | Undo/redo | `components/storyboard_editor/StoryboardHistory` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | 50 snapshots |
-| SB-30 | BPM finder | `components/storyboard_editor/BpmFinder` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 |  |
+| SB-24 | Storyboard editor mode | `components/storyboard_editor/StoryboardEditor` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Convert to .OGG offer needs `ProcessMediaTools` (desktop). Parity screenshots: [warning](parity-screens/phase7/x-storyboard-warning.png), [editor](parity-screens/phase7/j-storyboard-editor.png), [mobile](parity-screens/phase7/m-storyboard-editor.png) |
+| SB-25 | Editor toolbar | `components/storyboard_editor/EditorToolbar` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
+| SB-26 | Timeline canvas | `components/storyboard_editor/TimelineCanvas` (`CustomPainter`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Toxen3 pointer model: middle drag, wheel zoom. Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
+| SB-27 | Numpad corner pulses | `components/storyboard_editor/StoryboardEditor` numpad capture | ✓ | — | ✓ | ✓ | — | ✓ | 7 | Needs a numpad. Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
+| SB-28 | Event modal | `components/storyboard_editor/EventDialog` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Parity screenshots: [dialog](parity-screens/phase7/x-event-dialog.png) |
+| SB-29 | Undo/redo | `components/storyboard_editor/StoryboardHistory` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | 50 snapshots. Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
+| SB-30 | BPM finder | `components/storyboard_editor/BpmFinder` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
 | SB-31 | Storyboard editor side panel | — (dropped) | — | — | — | — | — | — | — | Dead in Toxen3 (unverified): nothing opens the panel |
 
 ## Subtitles
