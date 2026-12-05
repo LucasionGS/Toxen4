@@ -3,6 +3,7 @@ import "dart:typed_data";
 import "../audio/audio_engine.dart";
 import "../platform/folder_access.dart";
 import "../song.dart";
+import "../toxen_exception.dart";
 import "../video/video_source.dart";
 import "song_info_repair.dart";
 
@@ -58,6 +59,30 @@ abstract interface class SongStorage {
   /// The bytes of [relPath], or `null` when it doesn't exist.
   Future<Uint8List?> readBytes(Song song, String relPath);
 
+  /// A key for the current content of [relPath] that is known without
+  /// reading the file (the cloud manifest's sha256), or `null` when the
+  /// storage has none. Storages whose reads cost a download return one, so
+  /// what callers derive from the file, such as a song row thumbnail, can be
+  /// kept on disk under it and is never downloaded again.
+  String? previewKey(Song song, String relPath);
+
+  /// An encoded image of [relPath] for a preview of at least [size], or
+  /// `null` when the file doesn't exist. Callers decode whatever comes back
+  /// and scale it down themselves.
+  ///
+  /// This is the seam for smaller renditions: [FullFilePreviews] and the
+  /// cloud return the whole file today, and a storage that can serve a small
+  /// variant or another format (a server-made preview, say) returns that
+  /// instead, with no change to its callers. [isWanted] is asked before a
+  /// queued download starts; when it says no, the request is dropped with a
+  /// [PreviewDroppedException] instead of being downloaded.
+  Future<Uint8List?> readPreview(
+    Song song,
+    String relPath,
+    PreviewSize size, {
+    bool Function()? isWanted,
+  });
+
   /// Creates or replaces [relPath]. Text and bytes are written atomically;
   /// [SongWriteData.diskFile] is copied and [SongWriteData.webFile] streamed
   /// in, on the platforms that take them. Emits on [changes].
@@ -111,6 +136,47 @@ abstract interface class SongStorage {
   FolderAccess get libraryFolder;
 
   //#endregion
+}
+
+/// The preview renditions [SongStorage.readPreview] is asked for. A new
+/// size or format of preview starts as a value here.
+enum PreviewSize {
+  /// A song row's background thumbnail, covering 160x90.
+  rowThumbnail(160, 90);
+
+  const PreviewSize(this.width, this.height);
+
+  /// Smallest width the preview is shown at, px.
+  final int width;
+
+  /// Smallest height the preview is shown at, px.
+  final int height;
+}
+
+/// [SongStorage.readPreview] dropped a request whose image was no longer
+/// wanted (its song row scrolled away) before it was downloaded.
+class PreviewDroppedException extends SongStorageException {
+  /// Creates the exception for [relPath].
+  PreviewDroppedException(String relPath)
+    : super("The preview of \"$relPath\" isn't needed any more.");
+}
+
+/// The previews of a storage whose files are cheap to read: the whole file,
+/// with no [previewKey]. Mixed into the local and browser storages.
+mixin FullFilePreviews {
+  /// See [SongStorage.readBytes].
+  Future<Uint8List?> readBytes(Song song, String relPath);
+
+  /// See [SongStorage.previewKey]. Always `null`: the file itself is at hand.
+  String? previewKey(Song song, String relPath) => null;
+
+  /// See [SongStorage.readPreview]. The whole file.
+  Future<Uint8List?> readPreview(
+    Song song,
+    String relPath,
+    PreviewSize size, {
+    bool Function()? isWanted,
+  }) => readBytes(song, relPath);
 }
 
 /// Where a song's files are stored.

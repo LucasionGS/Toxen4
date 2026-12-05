@@ -13,7 +13,9 @@ import "package:toxen/toxen/toxen_exception.dart";
 /// A [SyncableSongStorage] in memory, for engine tests: one library whose
 /// files live in a [MemoryFolderAccess] (song folders and `.toxen/`), with
 /// modification times from [clock], one tick later per write.
-final class MemorySyncableStorage implements SyncableSongStorage {
+final class MemorySyncableStorage
+    with FullFilePreviews
+    implements SyncableSongStorage {
   /// Creates an empty library.
   MemorySyncableStorage({DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;

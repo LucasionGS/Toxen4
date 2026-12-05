@@ -20,6 +20,7 @@ import "../sync/sync_api.dart";
 import "../sync/sync_state.dart";
 import "../sync/sync_v2.dart";
 import "../toxen_exception.dart";
+import "preview_fetch_queue.dart";
 import "song_info_repair.dart";
 import "song_storage.dart";
 import "verified_file_writer.dart";
@@ -33,9 +34,12 @@ typedef CloudDownload = ({String uid, String relPath, int received, int total});
 /// Holds the songs that exist only in the cloud. Their metadata is the live
 /// manifests in [SyncState] (`SyncEngine` keeps them current), so
 /// [listSongs] never waits for the network. Files are read through
-/// `openTrackFile`. Audio is downloaded into [cache] as
-/// `<uid>/<sha256><extension>` and played from there, with the progress on
-/// [downloadProgress]; there is no URL streaming. A song that is downloaded
+/// `openTrackFile`. Audio, video and every file read with [readBytes] (the
+/// full-screen background) are downloaded into [cache] as
+/// `<uid>/<relPathKey>/<sha256><extension>` and read from there, with the
+/// progress on [downloadProgress]; there is no URL streaming. Row thumbnails
+/// come through [readPreview], which reuses that cache, queues its own
+/// downloads and keeps none of them. A song that is downloaded
 /// is on this device too and uses the local storage instead (see
 /// `StorageSelector`), so the writes here are for cloud-only songs: a file
 /// or an info edit is uploaded and committed against the manifest's rev,
@@ -65,6 +69,11 @@ final class CloudSongStorage implements SongStorage {
   /// Commit attempts for one write before a stale base is reported.
   static const maxCommitAttempts = 3;
 
+  /// Preview downloads ([readPreview]) that run at once while no playback
+  /// download does. While one does, a single preview runs, so song rows
+  /// filling in don't hold back the audio about to play.
+  static const maxPreviewFetches = 3;
+
   final SyncApi _api;
   final FolderAccess _cache;
   final SyncStateData Function() _state;
@@ -78,6 +87,9 @@ final class CloudSongStorage implements SongStorage {
   // The manifest each listed song was built from, the base of its info edits
   final _built = <String, TrackManifest>{};
   final _progress = ValueNotifier<CloudDownload?>(null);
+  late final _previews = PreviewFetchQueue(
+    limit: () => _downloads.isEmpty ? maxPreviewFetches : 1,
+  );
 
   @override
   SongStorageKind get kind => SongStorageKind.cloud;
@@ -194,12 +206,8 @@ final class CloudSongStorage implements SongStorage {
     String relPath,
     ManifestFileEntry entry,
   ) {
-    final dot = relPath.lastIndexOf(".");
-    final extension = dot > relPath.lastIndexOf("/") && dot >= 0
-        ? relPath.substring(dot)
-        : "";
     final folder = "$uid/${relPathKey(relPath)}";
-    final cached = "$folder/${entry.sha256}$extension";
+    final cached = _cachedPath(uid, relPath, entry);
     return _downloads.putIfAbsent(cached, () async {
       try {
         if (await _cache.exists(cached)) return cached;
@@ -240,8 +248,24 @@ final class CloudSongStorage implements SongStorage {
       } finally {
         _progress.value = null;
         unawaited(_downloads.remove(cached));
+        // Previews get their full share of slots back
+        _previews.pump();
       }
     });
+  }
+
+  /// Where [relPath] at [entry]'s revision is kept in the cache:
+  /// `<uid>/<relPathKey>/<sha256><extension>`.
+  static String _cachedPath(
+    String uid,
+    String relPath,
+    ManifestFileEntry entry,
+  ) {
+    final dot = relPath.lastIndexOf(".");
+    final extension = dot > relPath.lastIndexOf("/") && dot >= 0
+        ? relPath.substring(dot)
+        : "";
+    return "$uid/${relPathKey(relPath)}/${entry.sha256}$extension";
   }
 
   /// The cache folder name of [relPath] inside its song's folder: the first
@@ -316,14 +340,24 @@ final class CloudSongStorage implements SongStorage {
     });
   }
 
-  /// Reads the body of [relPath] into memory with progress, or `null` on a
-  /// 404. For small files and the web.
-  Future<Uint8List?> _fetch(String uid, String relPath, int? size) async {
+  /// Reads the body of [relPath] into memory, or `null` on a 404. For small
+  /// files and the web. The progress goes to [downloadProgress] unless
+  /// [showProgress] is false (previews, which the buffering overlay isn't
+  /// about).
+  Future<Uint8List?> _fetch(
+    String uid,
+    String relPath,
+    int? size, {
+    bool showProgress = true,
+  }) async {
     final response = await _open(uid, relPath);
     if (response == null) return null;
+    final body = showProgress
+        ? _withProgress(uid, relPath, response, size)
+        : response.body;
     final builder = BytesBuilder(copy: false);
     try {
-      await for (final chunk in _withProgress(uid, relPath, response, size)) {
+      await for (final chunk in body) {
         builder.add(chunk);
       }
     } on ServerException catch (error) {
@@ -332,9 +366,7 @@ final class CloudSongStorage implements SongStorage {
     return builder.takeBytes();
   }
 
-  static SongStorageException _gone(String relPath) => SongStorageException(
-    "\"$relPath\" is no longer in the cloud, so it can't be played.",
-  );
+  static SongStorageException _gone(String relPath) => _FileGone(relPath);
 
   static SongStorageException _mismatch(String relPath) => SongStorageException(
     "The downloaded \"$relPath\" doesn't match what the server listed, so it "
@@ -353,11 +385,64 @@ final class CloudSongStorage implements SongStorage {
     return bytes == null ? null : utf8.decode(bytes, allowMalformed: true);
   }
 
+  /// Downloads [relPath] into the cache unless it is there, as audio is, and
+  /// reads it from there. The full-screen background is read this way, so a
+  /// played song's background is downloaded once and its row thumbnail
+  /// ([readPreview]) is made from that copy.
   @override
   Future<Uint8List?> readBytes(Song song, String relPath) async {
     final entry = manifestOf(song.uid)?.files[relPath];
     if (entry == null) return null;
-    return _fetch(song.uid, relPath, entry.size);
+    final String cached;
+    try {
+      cached = await _download(song.uid, relPath, entry);
+    } on _FileGone {
+      return null;
+    }
+    final bytes = await _cache.readBytes(cached);
+    if (bytes == null) {
+      throw SongStorageException(
+        "The downloaded \"$relPath\" disappeared from the cache before it was "
+        "read. Try again.",
+      );
+    }
+    return bytes;
+  }
+
+  @override
+  String? previewKey(Song song, String relPath) =>
+      manifestOf(song.uid)?.files[relPath]?.sha256;
+
+  /// The whole file: the copy in the cache when it was downloaded for
+  /// playback or the full-screen background, else a download through a
+  /// queue of at most [maxPreviewFetches] (one while playback downloads),
+  /// newest request first. The download isn't kept: a few hundred rows would
+  /// fill the cache with full-size backgrounds, while the caller keeps the
+  /// small thumbnail. A server endpoint for small variants plugs in here.
+  @override
+  Future<Uint8List?> readPreview(
+    Song song,
+    String relPath,
+    PreviewSize size, {
+    bool Function()? isWanted,
+  }) async {
+    final uid = song.uid;
+    final entry = manifestOf(uid)?.files[relPath];
+    if (entry == null) return null;
+    final cached = _cachedPath(uid, relPath, entry);
+    // A download of the same revision is running (the playing song's
+    // background): share it instead of fetching a second copy
+    final running = _downloads[cached];
+    if (running != null) await running;
+    final local = await _cache.readBytes(cached);
+    if (local != null) return local;
+    return _previews.run(relPath, isWanted: isWanted, () async {
+      final bytes = await _fetch(uid, relPath, entry.size, showProgress: false);
+      if (bytes != null && bytes.length != entry.size) {
+        throw _mismatch(relPath);
+      }
+      return bytes;
+    });
   }
 
   @override
@@ -721,6 +806,12 @@ final class CloudSongStorage implements SongStorage {
 }
 
 /// What one commit changes.
+/// The server answered 404 for a file its manifest lists.
+final class _FileGone extends SongStorageException {
+  _FileGone(String relPath)
+    : super("\"$relPath\" is no longer in the cloud, so it can't be played.");
+}
+
 final class _Change {
   const _Change({this.info, this.infoUpdatedAt, this.files, this.deletes});
 

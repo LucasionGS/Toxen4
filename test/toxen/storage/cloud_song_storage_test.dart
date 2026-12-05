@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 import "dart:io";
 import "dart:typed_data";
@@ -517,5 +518,173 @@ void main() {
       throwsA(isA<SongStorageException>()),
     );
     expect(await storage.libraryFolder.list(""), isEmpty);
+  });
+
+  group("previews", () {
+    final background = List.generate(40000, (index) => index % 251);
+
+    /// Commits a track [uid] with a background and audio.
+    Future<Song> track(String uid) async {
+      final reply = await fake.commitAs(
+        "toxen3",
+        email: _email,
+        uid: uid,
+        baseRev: null,
+        info: {
+          "uid": uid,
+          "paths": {"media": "song.mp3", "background": "bg.png"},
+        },
+        files: {"song.mp3": bytes("audio of $uid"), "bg.png": background},
+      );
+      expect(reply.status, 200);
+      await pull();
+      return Song.fromJson(
+        CloudSongStorage.toSongInfo(state.songs[uid]!.remote!),
+      );
+    }
+
+    int fileRequests() => fake.requests
+        .where((request) => request.path.contains("/files/"))
+        .length;
+
+    List<File> cachedFiles() =>
+        cacheDir.listSync(recursive: true).whereType<File>().toList();
+
+    /// Holds every file download whose path contains [part] until the
+    /// returned gate completes; [held] gets each held path.
+    Completer<void> holdFiles(List<String> held, {String part = "/files/"}) {
+      final gate = Completer<void>();
+      fake.beforeReply = (request) {
+        final path = request.uri.path;
+        if (!path.contains(part)) return null;
+        held.add(path);
+        return gate.future;
+      };
+      return gate;
+    }
+
+    Future<void> until(bool Function() condition) async {
+      for (var i = 0; i < 200 && !condition(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(condition(), isTrue);
+    }
+
+    test("the preview key is the manifest's sha256", () async {
+      final song = await track("cloudsong0000010");
+      expect(
+        storage.previewKey(song, "bg.png"),
+        state.songs[song.uid]!.remote!.files["bg.png"]!.sha256,
+      );
+      expect(storage.previewKey(song, "missing.png"), isNull);
+    });
+
+    test("readBytes keeps the background, and its preview is read from that "
+        "copy", () async {
+      final song = await track("cloudsong0000011");
+      final before = fileRequests();
+      expect(await storage.readBytes(song, "bg.png"), background);
+      expect(await storage.readBytes(song, "bg.png"), background);
+      expect(fileRequests(), before + 1, reason: "downloaded once");
+      final preview = await storage.readPreview(
+        song,
+        "bg.png",
+        PreviewSize.rowThumbnail,
+      );
+      expect(preview, background);
+      expect(fileRequests(), before + 1, reason: "no download for the preview");
+    });
+
+    test("a preview download isn't kept and shows no progress", () async {
+      final song = await track("cloudsong0000012");
+      var progress = 0;
+      storage.downloadProgress.addListener(() => progress++);
+      final before = fileRequests();
+      final preview = await storage.readPreview(
+        song,
+        "bg.png",
+        PreviewSize.rowThumbnail,
+      );
+      expect(preview, background);
+      expect(fileRequests(), before + 1);
+      expect(cachedFiles(), isEmpty);
+      expect(progress, 0);
+    });
+
+    test("three previews download at once, and a waiting one that is no "
+        "longer wanted isn't downloaded", () async {
+      final songs = [
+        for (var i = 0; i < 5; i++) await track("cloudsong000002$i"),
+      ];
+      final held = <String>[];
+      final gate = holdFiles(held);
+      final wanted = List.filled(5, true);
+      final results = <Future<Uint8List?>>[];
+      for (var i = 0; i < 5; i++) {
+        results.add(
+          storage.readPreview(
+            songs[i],
+            "bg.png",
+            PreviewSize.rowThumbnail,
+            isWanted: () => wanted[i],
+          ),
+        );
+        // Each request is in the queue before the next one comes
+        await until(() => held.length >= (i < 3 ? i + 1 : 3));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(held, hasLength(3), reason: "at most three at once");
+
+      // The row of the fourth scrolled away before its turn
+      wanted[3] = false;
+      final dropped = expectLater(
+        results[3],
+        throwsA(isA<PreviewDroppedException>()),
+      );
+      gate.complete();
+      for (final i in [0, 1, 2, 4]) {
+        expect(await results[i], background);
+      }
+      await dropped;
+      expect(held, hasLength(4));
+      expect(
+        held.last,
+        contains(songs[4].uid),
+        reason: "the newest request went first",
+      );
+      expect(held.where((path) => path.contains(songs[3].uid)), isEmpty);
+    });
+
+    test("one preview downloads at a time while audio downloads", () async {
+      final playing = await track("cloudsong0000030");
+      final rows = [
+        await track("cloudsong0000031"),
+        await track("cloudsong0000032"),
+      ];
+      final held = <String>[];
+      final gate = holdFiles(held);
+      final audio = storage.audioSource(playing, "song.mp3");
+      await until(() => held.length == 1);
+      final previews = [
+        for (final row in rows)
+          storage.readPreview(row, "bg.png", PreviewSize.rowThumbnail),
+      ];
+      await until(() => held.length == 2);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(held, hasLength(2), reason: "audio and a single preview");
+      gate.complete();
+      await audio;
+      expect(await Future.wait(previews), [background, background]);
+      expect(held, hasLength(3));
+    });
+
+    test("an offline preview is a storage error", () async {
+      final song = await track("cloudsong0000040");
+      fake.offline = true;
+      await expectLater(
+        storage.readPreview(song, "bg.png", PreviewSize.rowThumbnail),
+        throwsA(isA<SongStorageException>()),
+      );
+    });
   });
 }

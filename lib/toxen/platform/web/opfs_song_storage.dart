@@ -32,7 +32,9 @@ import "opfs_tree.dart";
 /// Like [LocalSongStorage], an `info.json` that exists but isn't a JSON
 /// object is rebuilt in memory when listed, and the first [saveInfo] keeps
 /// the original as `info.json.corrupt`.
-final class OpfsSongStorage implements SyncableSongStorage {
+final class OpfsSongStorage
+    with FullFilePreviews
+    implements SyncableSongStorage {
   /// Opens the library in [tree], reported as [libraryPath]. With
   /// [isReadOnly], every write throws a [SongStorageException]. [newUid]
   /// makes the uid of an info that has none; it defaults to

@@ -156,7 +156,8 @@ Folders are created when the first file goes into them. Folders with no files ye
 | Data | Where | Written by |
 |---|---|---|
 | `settings.json`, `statistics.json`, `themes/` | app data folder (`ToxenPlatform.appData`, Linux `~/.local/share/dev.ionnet.toxen`) | `Settings`, `Statistics`, `Themes` (theme.json v2), through `FolderAccess` |
-| song row thumbnails (P-13) | app data `cache/thumbnails/<uid>-<hash>.png` | `ThumbnailCache` through `FolderAccess`; safe to delete |
+| song row thumbnails (P-13) | app data `cache/thumbnails/<uid>-<key>.png`: `<key>` is the cloud manifest's sha256 (always kept, so a cloud background is downloaded at most once per version), else a size/modified hash (local, only with `enableThumbnailCache`) | `ThumbnailCache` from `SongStorage.readPreview`, the seam for future server-made preview variants (`PreviewSize`); safe to delete |
+| cloud song files | app data `cache/cloud/<uid>/<relPathKey>/<sha256><ext>`: audio, video and files read with `readBytes` (the full-screen background) | `CloudSongStorage`; preview downloads reuse it but aren't kept there, and run at most 3 at once (1 during a playback download), newest first; safe to delete |
 | `<library>/<song>/info.json` | library folder, shared with Toxen3 on desktop | `SongStorage.saveInfo`; Toxen3 keys only |
 | `<library>/<song>/.toxen/toxen4.json` | song folder, ignored by Toxen3's listing and sync | `SongSidecar` through `SongStorage.writeFile` |
 | `<library>/playlists.json` | library folder | `Playlists.save` |

@@ -34,7 +34,9 @@ import "verified_file_writer_io.dart";
 /// when listed. The first [saveInfo] of that song copies the original to
 /// `info.json.corrupt` before replacing it, as `Settings` does for
 /// `settings.json`; a read-only storage never copies or writes.
-final class LocalSongStorage implements SyncableSongStorage {
+final class LocalSongStorage
+    with FullFilePreviews
+    implements SyncableSongStorage {
   /// Opens the library at [libraryPath]. With [isReadOnly], every write
   /// throws a [SongStorageException]. [newUid] makes the uid of an info that
   /// has none; it defaults to [Song.generateUid].

@@ -263,7 +263,9 @@ abstract final class SettingKeys {
     true,
   );
 
-  /// Whether thumbnails are cached.
+  /// Whether thumbnails of local songs are kept on disk. Cloud songs'
+  /// thumbnails always are, since making one costs a download
+  /// (`ThumbnailCache`).
   static const enableThumbnailCache = SettingKey<bool>(
     "enableThumbnailCache",
     SettingType.boolean,
