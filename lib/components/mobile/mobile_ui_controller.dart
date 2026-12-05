@@ -63,7 +63,10 @@ class MobileUiController extends ChangeNotifier {
   /// Opens the settings category page [id] (a `SettingsTab.id`), opening the
   /// Settings panel first when it isn't open.
   void openSettingsPage(String id) {
-    _shell.openSection("settings");
+    // Asking again would repeat the "currently editing" refusal
+    if (!_shell.isPanelOpen || _shell.section != "settings") {
+      _shell.openSection("settings");
+    }
     // Refused outside the player mode: the panel shows another section
     if (_shell.section != "settings" || _settingsPage == id) return;
     _settingsPage = id;

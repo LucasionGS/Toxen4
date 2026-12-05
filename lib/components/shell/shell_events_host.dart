@@ -115,12 +115,11 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
     await Account.refresh();
     if (!mounted) return;
     Settings.set(SettingKeys.settingsTab, "sync");
-    shell.openSection("settings");
-    shell.reloadSection();
-    // The phone layout shows Settings as a list of pages, so it opens the
-    // Sync page there. This host sits above the layout scope; on desktop the
-    // page id is never read.
+    // Opens the Settings section, and on the phone layout, where Settings is
+    // a list of pages, the Sync page. This host sits above the layout scope;
+    // on desktop the page id is never read.
     MobileUiController.of(shell).openSettingsPage("sync");
+    shell.reloadSection();
   }
 
   /// The buffering overlay over the cloud downloads, or `null` while the
