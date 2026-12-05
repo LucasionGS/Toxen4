@@ -163,6 +163,27 @@ class MusicPlayerController extends ChangeNotifier
     );
   }
 
+  /// The songs that play by themselves after the queue, at most [limit]
+  /// ([predictAutoPlay]), for the "Then" list of the queue sheet. Empty with
+  /// shuffle on, as Next then picks at random.
+  List<Song> autoPlayAfterQueue({int limit = 20}) {
+    if (shuffle) return const [];
+    final playlist = Playlists.active;
+    return predictAutoPlay(
+      source: resolvePlayableSongs(
+        queue: const [],
+        librarySongs: SongLibrary.songs,
+        searchResults: searchResults,
+        playlistSongs: playlist == null
+            ? null
+            : Playlists.songsOf(playlist, SongLibrary.getSong),
+      ),
+      queue: queue.queue,
+      current: current,
+      limit: limit,
+    );
+  }
+
   /// Whether songs crossfade: on in the settings and not in raw audio mode
   /// (`SET-72`).
   bool get _isCrossfadeEnabled =>

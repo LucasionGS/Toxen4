@@ -72,7 +72,7 @@ class MobileNavBar extends StatelessWidget {
               children: [
                 for (final section in tabSections)
                   Expanded(
-                    child: _Tab(
+                    child: MobileNavTab(
                       icon: section.icon!,
                       label: section.title!,
                       isActive: isActive(section.id),
@@ -80,7 +80,7 @@ class MobileNavBar extends StatelessWidget {
                     ),
                   ),
                 Expanded(
-                  child: _Tab(
+                  child: MobileNavTab(
                     icon: "dots",
                     label: moreLabel,
                     isActive: moreActive || ui.isSheetOpen,
@@ -96,24 +96,43 @@ class MobileNavBar extends StatelessWidget {
   }
 }
 
-/// One tab: icon over label, accent with a 2 px top border while active.
-class _Tab extends StatelessWidget {
-  const _Tab({
+/// One tab of the tab bar or the rail: icon over label, in the accent colour
+/// with a 2 px border while active, on the top edge in the bar and on the
+/// left edge in the rail ([isVertical]).
+class MobileNavTab extends StatelessWidget {
+  /// Creates the tab.
+  const MobileNavTab({
+    super.key,
     required this.icon,
     required this.label,
     required this.isActive,
     required this.onTap,
+    this.isVertical = false,
   });
 
+  /// Tabler icon name.
   final String icon;
+
+  /// Text under the icon, also the semantics label.
   final String label;
+
+  /// Whether the tab's section (or sheet) is open.
   final bool isActive;
+
+  /// Called on tap.
   final VoidCallback onTap;
+
+  /// Whether the tab sits in the rail, so the active border is on its left.
+  final bool isVertical;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
     final color = isActive ? colors.accentColor : colors.textMuted;
+    final edge = BorderSide(
+      width: MobileNavBar._activeBorder,
+      color: isActive ? colors.accentColor : const Color(0x00000000),
+    );
     return ToxenInteractive(
       onTap: onTap,
       canRequestFocus: false,
@@ -122,12 +141,7 @@ class _Tab extends StatelessWidget {
         duration: ToxenMetrics.fast,
         decoration: BoxDecoration(
           color: isActive ? colors.accentColorDim : const Color(0x00000000),
-          border: Border(
-            top: BorderSide(
-              width: MobileNavBar._activeBorder,
-              color: isActive ? colors.accentColor : const Color(0x00000000),
-            ),
-          ),
+          border: isVertical ? Border(left: edge) : Border(top: edge),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,

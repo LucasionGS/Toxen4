@@ -436,7 +436,11 @@ class _ParityHost extends StatelessWidget {
             child: RepaintBoundary(
               key: runner.boundaryKey,
               child: MediaQuery(
-                data: MediaQueryData(size: spec.size),
+                data: MediaQueryData(
+                  size: spec.size,
+                  padding: spec.insets,
+                  viewPadding: spec.insets,
+                ),
                 child: KeyedSubtree(
                   key: ValueKey(spec.id),
                   child: buildParityRoot(services, spec),

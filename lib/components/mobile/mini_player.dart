@@ -8,6 +8,7 @@ import "../../theme/toxen_text_styles.dart";
 import "../../toxen/music_player_controller.dart";
 import "../../toxen/settings.dart";
 import "../images/song_cover.dart";
+import "mobile_haptics.dart";
 import "mobile_surfaces.dart";
 import "swipe_to_skip.dart";
 
@@ -20,13 +21,22 @@ import "swipe_to_skip.dart";
 /// cover slides with the finger unless low performance mode is on (P-10).
 class MiniPlayer extends StatelessWidget {
   /// Creates the mini-player for [player].
-  const MiniPlayer({super.key, required this.player, required this.onOpen});
+  const MiniPlayer({
+    super.key,
+    required this.player,
+    required this.onOpen,
+    this.bottomPadding = 0,
+  });
 
   /// The player the buttons drive.
   final MusicPlayerController player;
 
   /// Called when the bar is tapped or swiped up.
   final VoidCallback onOpen;
+
+  /// System inset under the bar (the gesture area) when it sits at the
+  /// bottom of the screen, as in the rail layout; its colour fills it.
+  final double bottomPadding;
 
   static const _coverSize = 48.0;
   static const _buttonSize = 48.0;
@@ -62,7 +72,7 @@ class MiniPlayer extends StatelessWidget {
                 color: colors.secondaryBg.withValues(alpha: 0.96),
                 border: Border(top: BorderSide(color: colors.accentColorDim)),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: EdgeInsets.fromLTRB(12, 0, 12, bottomPadding),
               child: SizedBox(
                 height: ToxenMetrics.mobileMiniPlayerHeight - 1,
                 child: Row(
@@ -85,7 +95,10 @@ class MiniPlayer extends StatelessWidget {
                     _MiniButton(
                       icon: isPlaying ? "player-pause" : "player-play",
                       label: isPlaying ? "Pause" : "Play",
-                      onTap: player.toggle,
+                      onTap: () {
+                        MobileHaptics.light(context);
+                        player.toggle();
+                      },
                     ),
                     const SizedBox(width: 4),
                     _MiniButton(

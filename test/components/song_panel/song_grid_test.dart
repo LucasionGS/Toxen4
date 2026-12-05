@@ -249,6 +249,32 @@ void main() {
       expect(find.text("Artist 02 - Title 02"), findsOneWidget);
     });
 
+    testWidgets("a long press taps lightly before the sheet opens", (
+      tester,
+    ) async {
+      final haptics = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == "HapticFeedback.vibrate") {
+            haptics.add(call.arguments);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await pumpPanel(tester, isMobile: true);
+      await tester.longPress(tileOf("song-02"));
+      await frames(tester);
+      expect(haptics, contains("HapticFeedbackType.lightImpact"));
+      expect(find.text("Edit info"), findsOneWidget);
+    });
+
     testWidgets("the playing tile shows the equalizer and the others don't", (
       tester,
     ) async {

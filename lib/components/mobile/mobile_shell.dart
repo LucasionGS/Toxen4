@@ -1,4 +1,7 @@
+import "dart:async";
+
 import "package:flutter/scheduler.dart";
+import "package:flutter/services.dart";
 import "package:material_ui/material_ui.dart";
 
 import "../../theme/toxen_colors.dart";
@@ -17,16 +20,25 @@ import "../subtitle_editor/subtitle_editor.dart";
 import "hero_player.dart";
 import "mini_player.dart";
 import "mobile_back_scope.dart";
+import "mobile_form_factor.dart";
 import "mobile_more_sheet.dart";
 import "mobile_nav_bar.dart";
+import "mobile_nav_rail.dart";
 import "mobile_surfaces.dart";
 import "mobile_ui_controller.dart";
+import "now_playing_pane.dart";
 
 /// The mobile layout: tab bar, More sheet, mini player and hero player (Toxen3 `MobileUI/*`; MOB-01-MOB-06, B-16).
 ///
-/// Back to front under the app bar: the background (above the tab bar), the
-/// panel as a full-screen overlay, the mini-player, the tab bar, the More
-/// sheet, the hero player and the loading screen. Reads services with
+/// Arranged by [MobileFormFactor]: upright phones get the bottom tab bar, a
+/// phone on its side or a narrow tablet gets the [MobileNavRail], and a wide
+/// tablet shows the open section and [NowPlayingPane] side by side.
+///
+/// Back to front under the app bar: the background, the panel, the
+/// mini-player, the tabs, the More sheet, the hero player and the loading
+/// screen. The app draws edge to edge: the app bar reaches up behind the
+/// status bar and the system insets keep the controls clear of the
+/// navigation bar and display cutouts. Reads services with
 /// `ToxenScope.of(context)`; Android back goes through [MobileBackScope].
 class MobileShell extends StatefulWidget {
   /// Creates the widget.
@@ -40,7 +52,23 @@ class _MobileShellState extends State<MobileShell> {
   // `.mobile-navbar`, `.mobile-mini-player`: `transition: opacity` 0.3 s
   static const _barsFade = ToxenMetrics.normal;
 
+  // Width of the section pane of the two-pane layout: a comfortable list
+  // width, the rest goes to Now playing
+  static const _paneFraction = 0.42;
+  static const _paneMinWidth = 360.0;
+  static const _paneMaxWidth = 480.0;
+
   double _notifyInset = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Android 15 enforces edge to edge for apps that target it; asking for it
+    // makes older versions draw behind the bars the same way
+    if (ToxenScope.of(context).platform.isMobile) {
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    }
+  }
 
   @override
   void dispose() {
@@ -58,25 +86,64 @@ class _MobileShellState extends State<MobileShell> {
     });
   }
 
+  /// Transparent system bars with icons that read on the theme's background.
+  static SystemUiOverlayStyle overlayStyleFor(ToxenColors colors) {
+    final isDark = colors.primaryBg.computeLuminance() < 0.5;
+    final icons = isDark ? Brightness.light : Brightness.dark;
+    return SystemUiOverlayStyle(
+      statusBarColor: const Color(0x00000000),
+      systemNavigationBarColor: const Color(0x00000000),
+      systemNavigationBarDividerColor: const Color(0x00000000),
+      systemNavigationBarContrastEnforced: false,
+      systemStatusBarContrastEnforced: false,
+      statusBarIconBrightness: icons,
+      systemNavigationBarIconBrightness: icons,
+      // iOS names the bar's background instead of its icons
+      statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final services = ToxenScope.of(context);
     final shell = services.shell;
     final ui = MobileUiController.of(shell);
-    return MobileBackScope(
-      ui: ui,
-      shell: shell,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const ToxenAppBar(),
-          Expanded(
-            child: ListenableBuilder(
-              listenable: Listenable.merge([shell, ui, services.player]),
-              builder: (context, _) => _buildBody(context, services, ui),
+    final colors = context.toxenColors;
+    final safe = MediaQuery.viewPaddingOf(context);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyleFor(colors),
+      child: MobileBackScope(
+        ui: ui,
+        shell: shell,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The app bar's colour runs up behind the status bar
+            ColoredBox(
+              color: colors.primaryBg,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  safe.left,
+                  safe.top,
+                  safe.right,
+                  0,
+                ),
+                child: const ToxenAppBar(),
+              ),
             ),
-          ),
-        ],
+            Expanded(
+              // The app bar took the top inset
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([shell, ui, services.player]),
+                  builder: (context, _) => _buildBody(context, services, ui),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -86,22 +153,57 @@ class _MobileShellState extends State<MobileShell> {
     ToxenServices services,
     MobileUiController ui,
   ) {
+    final formFactor = MobileFormFactor.of(context);
     final shell = services.shell;
-    final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
     final isPlayerMode = shell.mode == InteractionMode.player;
-    // Editors take over the screen, so the player stays out of the way
-    final showMini = services.player.current != null && isPlayerMode;
+    final hasSong = services.player.current != null;
+    // Editors take over the screen, so the player stays out of the way. Two
+    // panes always show Now playing, so neither the mini player nor the
+    // modal is needed there
+    final showMini =
+        hasSong && isPlayerMode && formFactor != MobileFormFactor.twoPane;
     final isHeroOpen = ui.isHeroOpen && showMini;
     if (ui.isHeroOpen && !showMini) {
       SchedulerBinding.instance.addPostFrameCallback((_) => ui.closeHero());
     }
-    final navHeight = ToxenMetrics.mobileTabBarHeight + safeBottom;
+    return switch (formFactor) {
+      MobileFormFactor.phone => _buildPhone(
+        context,
+        services,
+        ui,
+        showMini,
+        isHeroOpen,
+      ),
+      MobileFormFactor.rail => _buildRail(
+        context,
+        services,
+        ui,
+        showMini,
+        isHeroOpen,
+      ),
+      MobileFormFactor.twoPane => _buildTwoPane(context, services),
+    };
+  }
+
+  /// An upright phone: the tab bar at the bottom, the mini player above it.
+  Widget _buildPhone(
+    BuildContext context,
+    ToxenServices services,
+    MobileUiController ui,
+    bool showMini,
+    bool isHeroOpen,
+  ) {
+    final shell = services.shell;
+    final safe = MediaQuery.viewPaddingOf(context);
+    final navHeight = ToxenMetrics.mobileTabBarHeight + safe.bottom;
     final barsHeight =
         navHeight + (showMini ? ToxenMetrics.mobileMiniPlayerHeight : 0);
     _setNotifyInset(
       ToxenMetrics.mobileTabBarHeight +
           (showMini ? ToxenMetrics.mobileMiniPlayerHeight : 0),
     );
+    // A side cutout can reach an upright phone's edges too
+    final sides = EdgeInsets.only(left: safe.left, right: safe.right);
     return Stack(
       children: [
         // The background stops above the tab bar
@@ -116,8 +218,8 @@ class _MobileShellState extends State<MobileShell> {
           ),
         ),
         Positioned(
-          left: 0,
-          right: 0,
+          left: safe.left,
+          right: safe.right,
           top: 0,
           bottom: navHeight,
           child: const StoryboardEditor(),
@@ -128,20 +230,23 @@ class _MobileShellState extends State<MobileShell> {
             right: 0,
             top: 0,
             bottom: barsHeight,
-            child: _PanelOverlay(shell: shell),
+            child: Padding(
+              padding: sides,
+              child: _PanelOverlay(shell: shell),
+            ),
           ),
         if (shell.mode == InteractionMode.subtitlesEditor)
           Positioned(
-            left: 0,
-            right: 0,
+            left: safe.left,
+            right: safe.right,
             top: 0,
             bottom: navHeight,
             child: const SubtitleEditor(),
           ),
         if (showMini)
           Positioned(
-            left: 0,
-            right: 0,
+            left: safe.left,
+            right: safe.right,
             bottom: navHeight,
             child: _FadeOut(
               isHidden: isHeroOpen,
@@ -154,13 +259,184 @@ class _MobileShellState extends State<MobileShell> {
           bottom: 0,
           child: _FadeOut(
             isHidden: isHeroOpen,
-            child: MobileNavBar(bottomPadding: safeBottom),
+            child: Padding(
+              padding: sides,
+              child: MobileNavBar(bottomPadding: safe.bottom),
+            ),
           ),
         ),
-        Positioned.fill(child: MobileMoreSheet(bottomPadding: safeBottom)),
+        Positioned.fill(child: MobileMoreSheet(bottomPadding: safe.bottom)),
         Positioned.fill(
           child: HeroPlayer(isOpen: isHeroOpen, onClose: ui.closeHero),
         ),
+        const Positioned.fill(child: LoadingScreen()),
+      ],
+    );
+  }
+
+  /// A phone on its side or a narrow tablet: the rail on the left, the mini
+  /// player at the bottom of the content and the modal Now playing.
+  Widget _buildRail(
+    BuildContext context,
+    ToxenServices services,
+    MobileUiController ui,
+    bool showMini,
+    bool isHeroOpen,
+  ) {
+    final shell = services.shell;
+    final safe = MediaQuery.viewPaddingOf(context);
+    final railWidth = MobileNavRail.width + safe.left;
+    final miniHeight = showMini ? ToxenMetrics.mobileMiniPlayerHeight : 0.0;
+    _setNotifyInset(miniHeight);
+    return Stack(
+      children: [
+        // Edge to edge: the background runs behind the navigation bar
+        Positioned(
+          left: railWidth,
+          right: 0,
+          top: 0,
+          bottom: 0,
+          child: BackgroundStack(
+            scene: services.background,
+            bottomInset: ToxenMetrics.mobileMiniPlayerHeight + safe.bottom,
+          ),
+        ),
+        Positioned(
+          left: railWidth,
+          right: safe.right,
+          top: 0,
+          bottom: safe.bottom,
+          child: const StoryboardEditor(),
+        ),
+        if (shell.isPanelOpen && !shell.isPanelHidden)
+          Positioned(
+            left: railWidth,
+            right: safe.right,
+            top: 0,
+            bottom: miniHeight,
+            // Without the mini player the panel's colour fills the gesture
+            // area, and its content stays above it
+            child: _PanelOverlay(
+              shell: shell,
+              bottomPadding: showMini ? 0 : safe.bottom,
+            ),
+          ),
+        if (shell.mode == InteractionMode.subtitlesEditor)
+          Positioned(
+            left: railWidth,
+            right: safe.right,
+            top: 0,
+            bottom: safe.bottom,
+            child: const SubtitleEditor(),
+          ),
+        if (showMini)
+          Positioned(
+            left: railWidth,
+            right: safe.right,
+            bottom: 0,
+            child: _FadeOut(
+              isHidden: isHeroOpen,
+              child: MiniPlayer(
+                player: services.player,
+                onOpen: ui.openHero,
+                bottomPadding: safe.bottom,
+              ),
+            ),
+          ),
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          child: _FadeOut(
+            isHidden: isHeroOpen,
+            child: MobileNavRail(
+              padding: EdgeInsets.only(left: safe.left, bottom: safe.bottom),
+            ),
+          ),
+        ),
+        Positioned.fill(child: MobileMoreSheet(bottomPadding: safe.bottom)),
+        Positioned.fill(
+          child: HeroPlayer(isOpen: isHeroOpen, onClose: ui.closeHero),
+        ),
+        const Positioned.fill(child: LoadingScreen()),
+      ],
+    );
+  }
+
+  /// A wide tablet: the rail, the open section and Now playing side by side.
+  /// With no section open Now playing takes the whole width.
+  Widget _buildTwoPane(BuildContext context, ToxenServices services) {
+    final shell = services.shell;
+    final safe = MediaQuery.viewPaddingOf(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final railWidth = MobileNavRail.width + safe.left;
+    final isPanelShown = shell.isPanelOpen && !shell.isPanelHidden;
+    final paneWidth = ((width - railWidth) * _paneFraction).clamp(
+      _paneMinWidth,
+      _paneMaxWidth,
+    );
+    final isPlayerMode = shell.mode == InteractionMode.player;
+    _setNotifyInset(0);
+    return Stack(
+      children: [
+        Positioned(
+          left: railWidth,
+          right: 0,
+          top: 0,
+          bottom: 0,
+          child: BackgroundStack(scene: services.background),
+        ),
+        Positioned(
+          left: railWidth,
+          right: safe.right,
+          top: 0,
+          bottom: safe.bottom,
+          child: const StoryboardEditor(),
+        ),
+        if (isPlayerMode)
+          AnimatedPositioned(
+            duration: _barsFade,
+            curve: Curves.easeOutCubic,
+            left: railWidth + (isPanelShown ? paneWidth : 0),
+            right: 0,
+            top: 0,
+            bottom: 0,
+            // The rail and the section pane hold the left edge
+            child: MediaQuery.removePadding(
+              context: context,
+              removeLeft: true,
+              child: const NowPlayingPane(),
+            ),
+          ),
+        if (isPanelShown)
+          Positioned(
+            left: railWidth,
+            width: paneWidth,
+            top: 0,
+            bottom: 0,
+            child: _PanelOverlay(
+              shell: shell,
+              hasDivider: true,
+              bottomPadding: safe.bottom,
+            ),
+          ),
+        if (shell.mode == InteractionMode.subtitlesEditor)
+          Positioned(
+            left: railWidth,
+            right: safe.right,
+            top: 0,
+            bottom: safe.bottom,
+            child: const SubtitleEditor(),
+          ),
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          child: MobileNavRail(
+            padding: EdgeInsets.only(left: safe.left, bottom: safe.bottom),
+          ),
+        ),
+        Positioned.fill(child: MobileMoreSheet(bottomPadding: safe.bottom)),
         const Positioned.fill(child: LoadingScreen()),
       ],
     );
@@ -191,9 +467,19 @@ class _FadeOut extends StatelessWidget {
 /// The open section as a full-width overlay: `primary-bg` at 92 % over the
 /// mobile blur, no resizer and no backdrop (design §1.6).
 class _PanelOverlay extends StatelessWidget {
-  const _PanelOverlay({required this.shell});
+  const _PanelOverlay({
+    required this.shell,
+    this.hasDivider = false,
+    this.bottomPadding = 0,
+  });
 
   final ShellController shell;
+
+  // System inset under the content when the panel reaches the screen bottom
+  final double bottomPadding;
+
+  // The section pane of two panes ends in a line against Now playing
+  final bool hasDivider;
 
   @override
   Widget build(BuildContext context) {
@@ -203,7 +489,11 @@ class _PanelOverlay extends StatelessWidget {
     return MobileBlurBox(
       decoration: BoxDecoration(
         color: colors.primaryBg.withValues(alpha: 0.92),
+        border: hasDivider
+            ? Border(right: BorderSide(color: colors.accentColorDim))
+            : null,
       ),
+      padding: EdgeInsets.only(bottom: bottomPadding),
       child: SidepanelContent(
         key: ValueKey((section.id, shell.sectionGeneration)),
         section: section,

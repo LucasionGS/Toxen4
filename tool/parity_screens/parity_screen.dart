@@ -50,12 +50,16 @@ final class ParityScreenSpec {
     this.owner = "",
     this.settings = const {},
     this.play,
+    this.insets = EdgeInsets.zero,
   });
 
   /// Reads one JSON entry.
   factory ParityScreenSpec.fromJson(Map<String, dynamic> json) {
     final size = json["size"] as List<dynamic>;
     final play = json["play"] as Map<String, dynamic>?;
+    final insets = (json["insets"] as List<dynamic>?)
+        ?.map((value) => (value as num).toDouble())
+        .toList();
     return ParityScreenSpec(
       id: json["id"] as String,
       title: json["title"] as String,
@@ -72,6 +76,9 @@ final class ParityScreenSpec {
                 milliseconds: ((play["position"] as num) * 1000).round(),
               ),
             ),
+      insets: insets == null
+          ? EdgeInsets.zero
+          : EdgeInsets.fromLTRB(insets[0], insets[1], insets[2], insets[3]),
     );
   }
 
@@ -97,6 +104,11 @@ final class ParityScreenSpec {
 
   /// The fixture song playing in this screen, or `null` when nothing plays.
   final ParityPlay? play;
+
+  /// System insets the screen pretends the device has (status bar,
+  /// navigation bar, cutout), left, top, right, bottom, to check the edge to
+  /// edge layout. Toxen4 only.
+  final EdgeInsets insets;
 }
 
 /// The fixture song a screen plays, and where it is frozen.

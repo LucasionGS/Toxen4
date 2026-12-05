@@ -50,4 +50,13 @@ final Map<String, ParitySetUp> mobileScreens = {
     PhonePlaylistPages.open(Playlists.byId("pPlaylistEvening"));
     context.services.shell.openSection("playlist");
   },
+  // Phase M5: system insets, a phone on its side and a tablet. The insets
+  // come from the fixture; the form factor follows from the size
+  "m-edge": (context) async => context.services.shell.openSection("songPanel"),
+  "m-land-grid": (context) async =>
+      context.services.shell.openSection("songPanel"),
+  "m-land-hero": (context) async =>
+      MobileUiController.of(context.services.shell).openHero(),
+  "t-home": (context) async => context.services.shell.openSection("songPanel"),
+  "t-nowplaying": (context) async {},
 };

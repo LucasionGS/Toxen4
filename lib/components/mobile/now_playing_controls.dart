@@ -13,6 +13,7 @@ import "../music_controls/progress_bar.dart";
 import "../music_controls/time_format.dart";
 import "../music_controls/volume_slider.dart";
 import "../shell/toxen_scope.dart";
+import "mobile_haptics.dart";
 
 /// The seek bar with its times, and the shuffle, previous, play/pause, next
 /// and repeat row, shared by every mode of the Now playing screen.
@@ -94,7 +95,10 @@ class NowPlayingTransport extends StatelessWidget {
                   ),
                   _PlayButton(
                     isPlaying: player.isPlaying,
-                    onTap: player.toggle,
+                    onTap: () {
+                      MobileHaptics.light(context);
+                      player.toggle();
+                    },
                   ),
                   _Control(
                     icon: "chevrons-right",

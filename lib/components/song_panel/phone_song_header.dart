@@ -122,64 +122,88 @@ class PhoneSongHeader extends StatelessWidget {
     }
   }
 
+  /// Width from which the search field and the buttons share one row (a
+  /// phone on its side, a tablet pane), so the short screen shows songs
+  /// sooner.
+  static const wideWidth = 560.0;
+
   @override
   Widget build(BuildContext context) {
+    final search = ToxenTextInput(
+      controller: searchController,
+      focusNode: searchFocus,
+      hint: "Search...",
+      leadingIcon: "search",
+      onChanged: (text) {
+        if (text.isEmpty) onApplySearch();
+      },
+      onSubmitted: (_) => onApplySearch(),
+    );
+    // Scrolls rather than overflows on a narrow phone
+    const chips = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: LibraryFilterChips(),
+    );
+    final buttons = [
+      ToxenIconButton(
+        icon: "arrows-sort",
+        tooltip: "Sort by ${sort.label}",
+        size: buttonSize,
+        iconSize: 20,
+        subtle: true,
+        onPressed: () => _pickSort(context),
+      ),
+      ToxenIconButton(
+        icon: isGrid ? "list" : "layout-grid",
+        tooltip: isGrid ? "Show as list" : "Show as grid",
+        size: buttonSize,
+        iconSize: 20,
+        subtle: true,
+        onPressed: onToggleView,
+      ),
+      ToxenIconButton(
+        icon: "dots-vertical",
+        tooltip: "More",
+        size: buttonSize,
+        iconSize: 20,
+        subtle: true,
+        onPressed: () => _openMore(context),
+      ),
+    ];
     return SectionHeader(
       title: title,
       backdrop: backdrop,
       animate: animate,
       compact: true,
-      bottom: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ToxenTextInput(
-            controller: searchController,
-            focusNode: searchFocus,
-            hint: "Search...",
-            leadingIcon: "search",
-            onChanged: (text) {
-              if (text.isEmpty) onApplySearch();
-            },
-            onSubmitted: (_) => onApplySearch(),
-          ),
-          const SizedBox(height: 4),
-          Row(
+      bottom: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= wideWidth;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Scrolls rather than overflows on a narrow phone
-              const Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: LibraryFilterChips(),
+              if (isWide)
+                Row(
+                  children: [
+                    Expanded(flex: 3, child: search),
+                    const SizedBox(width: 8),
+                    const Expanded(flex: 2, child: chips),
+                    ...buttons,
+                  ],
+                )
+              else ...[
+                search,
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Expanded(child: chips),
+                    ...buttons,
+                  ],
                 ),
-              ),
-              ToxenIconButton(
-                icon: "arrows-sort",
-                tooltip: "Sort by ${sort.label}",
-                size: buttonSize,
-                iconSize: 20,
-                subtle: true,
-                onPressed: () => _pickSort(context),
-              ),
-              ToxenIconButton(
-                icon: isGrid ? "list" : "layout-grid",
-                tooltip: isGrid ? "Show as list" : "Show as grid",
-                size: buttonSize,
-                iconSize: 20,
-                subtle: true,
-                onPressed: onToggleView,
-              ),
-              ToxenIconButton(
-                icon: "dots-vertical",
-                tooltip: "More",
-                size: buttonSize,
-                iconSize: 20,
-                subtle: true,
-                onPressed: () => _openMore(context),
-              ),
+              ],
+              const SyncSummaryLine(),
             ],
-          ),
-          const SyncSummaryLine(),
-        ],
+          );
+        },
       ),
     );
   }

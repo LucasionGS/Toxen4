@@ -6,6 +6,7 @@ import "package:toxen/theme/toxen_theme_scope.dart";
 import "package:toxen/toxen/import/toxen3_importer.dart";
 import "package:toxen/toxen/music_player_controller.dart";
 import "package:toxen/toxen/platform/folder_access.dart";
+import "package:toxen/toxen/platform/media_tools.dart";
 import "package:toxen/toxen/platform/memory_folder_access.dart";
 import "package:toxen/toxen/platform/no_media_tools.dart";
 import "package:toxen/toxen/platform/toxen_platform.dart";
@@ -37,6 +38,13 @@ class PhonePlatform implements ToxenPlatform {
 
   @override
   FolderAccess get appData => _appData;
+
+  // The song menu of Now playing asks what the platform can do
+  @override
+  bool get canOpenFileManager => false;
+
+  @override
+  MediaTools get mediaTools => const NoMediaTools();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

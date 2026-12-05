@@ -6,10 +6,13 @@ import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/music_player_controller.dart";
+import "../../toxen/playlists.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/song.dart";
+import "../../toxen/song_library.dart";
 import "../images/song_cover.dart";
 import "../shell/toxen_scope.dart";
+import "mobile_haptics.dart";
 
 /// Opens the queue as a draggable bottom sheet over the Now playing screen.
 Future<void> showMobileQueueSheet(BuildContext context) {
@@ -24,11 +27,16 @@ Future<void> showMobileQueueSheet(BuildContext context) {
 
 /// The queue of the mobile layout: the playing song, then the songs queued
 /// after it (`QH-03`) with their covers. Drag a row's handle to reorder,
-/// swipe a row away to remove it and tap one to play it. Reads the player
-/// from `ToxenScope.of(context)`.
+/// swipe a row away to remove it and tap one to play it. Under them "Then"
+/// lists, read-only, the first [thenLimit] songs that play by themselves
+/// once the queue runs out (`MusicPlayerController.autoPlayAfterQueue`).
+/// Reads the player from `ToxenScope.of(context)`.
 class MobileQueueSheet extends StatelessWidget {
   /// Creates the sheet's content, to sit in a modal bottom sheet.
   const MobileQueueSheet({super.key});
+
+  /// The most songs the "Then" section lists.
+  static const thenLimit = 20;
 
   static const _rowHeight = 64.0;
 
@@ -53,7 +61,13 @@ class MobileQueueSheet extends StatelessWidget {
           listenable: Listenable.merge([
             player,
             player.queue,
-            Settings.listenableFor([SettingKeys.lowPerformanceMode]),
+            Playlists.listenable,
+            SongLibrary.listenable,
+            Settings.listenableFor([
+              SettingKeys.lowPerformanceMode,
+              SettingKeys.shuffle,
+              SettingKeys.repeat,
+            ]),
           ]),
           builder: (context, _) {
             final songs = player.queue.queue;
@@ -65,9 +79,16 @@ class MobileQueueSheet extends StatelessWidget {
                 bottom: MediaQuery.viewPaddingOf(context).bottom + 16,
               ),
               header: _Header(player: player, animate: animate),
-              footer: songs.isEmpty ? const _EmptyQueue() : null,
+              footer: _Footer(
+                player: player,
+                isQueueEmpty: songs.isEmpty,
+                animate: animate,
+              ),
               itemCount: songs.length,
-              onReorderItem: player.queue.move,
+              onReorderItem: (from, to) {
+                MobileHaptics.selection(context);
+                player.queue.move(from, to);
+              },
               proxyDecorator: (child, index, animation) => Material(
                 color: colors.secondaryBg,
                 elevation: 6,
@@ -182,6 +203,66 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
+/// Under the queue: the empty-queue hint, then the "Then" section.
+class _Footer extends StatelessWidget {
+  const _Footer({
+    required this.player,
+    required this.isQueueEmpty,
+    required this.animate,
+  });
+
+  final MusicPlayerController player;
+  final bool isQueueEmpty;
+  final bool animate;
+
+  @override
+  Widget build(BuildContext context) {
+    final then = player.autoPlayAfterQueue(limit: MobileQueueSheet.thenLimit);
+    // Repeat plays the current song again when it ends, so neither the
+    // queue nor these songs come up by themselves
+    final note = player.repeat
+        ? "Repeat is on, so this song plays again when it ends."
+        : player.shuffle
+        ? "Shuffle is on, so a random song plays after the queue."
+        : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (isQueueEmpty) const _EmptyQueue(),
+        if (then.isNotEmpty || note != null) const _SectionLabel("Then"),
+        if (note != null) _Note(note),
+        for (final song in then)
+          _SongRow(
+            key: ValueKey("then-${song.uid}"),
+            song: song,
+            animate: animate,
+            isMuted: true,
+          ),
+      ],
+    );
+  }
+}
+
+class _Note extends StatelessWidget {
+  const _Note(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+      child: Text(
+        text,
+        style: context.toxenText.body.copyWith(
+          color: context.toxenColors.textMuted,
+          height: 1.4,
+        ),
+      ),
+    );
+  }
+}
+
 class _EmptyQueue extends StatelessWidget {
   const _EmptyQueue();
 
@@ -240,14 +321,16 @@ class _DragHandle extends StatelessWidget {
 
 /// A row of the queue: the cover, title and artist, and [trailing] (the drag
 /// handle) for the queued ones. The playing song's title is in the accent
-/// colour and doesn't react to taps.
+/// colour and doesn't react to taps; [isMuted] rows ("Then") are dimmed.
 class _SongRow extends StatelessWidget {
   const _SongRow({
+    super.key,
     required this.song,
     required this.animate,
     this.onTap,
     this.trailing,
     this.isCurrent = false,
+    this.isMuted = false,
   });
 
   final Song song;
@@ -255,12 +338,13 @@ class _SongRow extends StatelessWidget {
   final VoidCallback? onTap;
   final Widget? trailing;
   final bool isCurrent;
+  final bool isMuted;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
     final text = context.toxenText.body;
-    return ToxenInteractive(
+    final row = ToxenInteractive(
       onTap: onTap,
       enabled: onTap != null,
       canRequestFocus: false,
@@ -322,5 +406,7 @@ class _SongRow extends StatelessWidget {
         ),
       ),
     );
+    // The sheet is the same colour, so the fade only dims the content
+    return isMuted ? Opacity(opacity: 0.6, child: row) : row;
   }
 }

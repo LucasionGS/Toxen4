@@ -24,11 +24,15 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- No POST_NOTIFICATIONS: the media session notification is exempt on
          Android 13+, and Toxen posts no other notifications -->
+    <!-- Predictive back (Android 14+): every back step of the app is a
+         PopScope, which tells the system when Flutter takes back, so the
+         system only animates back to home when nothing is left to close -->
     <application
         android:label="Toxen"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:requestLegacyExternalStorage="true">
+        android:requestLegacyExternalStorage="true"
+        android:enableOnBackInvokedCallback="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

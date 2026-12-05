@@ -39,19 +39,10 @@ class SongContextMenuHostState extends State<SongContextMenuHost> {
     // A sheet for touch: a phone, or the phone layout of a narrow window
     if (ToxenScope.of(context).platform.isMobile ||
         ToxenLayoutScope.isMobileOf(context)) {
-      final action = await showToxenActionSheet<SongMenuAction>(
+      final action = await showSongMenuSheet(
         context,
         title: title,
-        actions: [
-          for (final spec in specs)
-            if (spec.action != null)
-              ToxenActionSheetAction(
-                label: spec.label,
-                value: spec.action!,
-                icon: spec.icon,
-                danger: spec.danger,
-              ),
-        ],
+        specs: specs,
       );
       if (action != null) onSelected(action);
       return;
@@ -87,4 +78,28 @@ class SongContextMenuHostState extends State<SongContextMenuHost> {
       builder: (context, controller) => widget.child,
     );
   }
+}
+
+/// Shows the rows of [specs] as a bottom sheet of buttons titled [title], the
+/// touch form of the song menu, and returns the chosen action, or null when
+/// the sheet is dismissed. Dividers are left out.
+Future<SongMenuAction?> showSongMenuSheet(
+  BuildContext context, {
+  required String title,
+  required List<SongMenuSpec> specs,
+}) {
+  return showToxenActionSheet<SongMenuAction>(
+    context,
+    title: title,
+    actions: [
+      for (final spec in specs)
+        if (spec.action != null)
+          ToxenActionSheetAction(
+            label: spec.label,
+            value: spec.action!,
+            icon: spec.icon,
+            danger: spec.danger,
+          ),
+    ],
+  );
 }

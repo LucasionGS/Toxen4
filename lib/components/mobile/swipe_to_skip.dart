@@ -1,7 +1,9 @@
 import "package:material_ui/material_ui.dart";
 
+import "mobile_haptics.dart";
+
 /// Lets a horizontal swipe on [child] skip songs: left calls [onNext], right
-/// calls [onPrevious]. The child follows the finger and, after a skip, slides
+/// calls [onPrevious], with a haptic tick on phones. The child follows the finger and, after a skip, slides
 /// in from the side it left; without a skip it springs back.
 ///
 /// A swipe skips when it ends faster than [flingVelocity] or has moved
@@ -90,7 +92,10 @@ class _SwipeToSkipState extends State<SwipeToSkip>
     final direction = velocity != 0 ? velocity.sign : moved.sign;
     _dx = 0;
     final skips = isSkip && direction != 0;
-    if (skips) (direction < 0 ? widget.onNext : widget.onPrevious)();
+    if (skips) {
+      MobileHaptics.selection(context);
+      (direction < 0 ? widget.onNext : widget.onPrevious)();
+    }
     // A skipped song's cover comes in from the opposite side
     _settleFrom = skips ? -direction * widget.maxOffset * 0.6 : moved;
     if (widget.animate) {

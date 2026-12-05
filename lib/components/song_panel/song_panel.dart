@@ -13,15 +13,16 @@ import "../../toxen/song.dart";
 import "../../toxen/song_library.dart";
 import "../../toxen/toxen_exception.dart";
 import "../images/folder_file_image.dart";
+import "../mobile/mobile_haptics.dart";
 import "../notifications/notify.dart";
 import "../shell/shell_controller.dart";
 import "../shell/toxen_scope.dart";
 import "../sidepanel/sidepanel_section.dart";
 import "../sync/library_filter.dart";
-import "../sync/song_sync_actions.dart";
 import "curved_track_list.dart";
 import "queue_playlist_dialog.dart";
 import "show_playing_button.dart";
+import "song_action_sheet.dart";
 import "song_context_menu.dart";
 import "song_element.dart";
 import "song_grid_delegate.dart";
@@ -295,7 +296,7 @@ class _SongPanelState extends State<SongPanel> {
           : null,
       onPlay: () => _player.playSong(song),
       onContextMenu: (position) => _showMenu(song, position),
-      onLongPress: _hasTouch ? () => _showMenu(song, Offset.zero) : null,
+      onLongPress: _hasTouch ? () => _longPressMenu(song) : null,
     );
   }
 
@@ -311,7 +312,7 @@ class _SongPanelState extends State<SongPanel> {
       lowPerformance: lowPerformance,
       onPlay: () => _player.playSong(song),
       onContextMenu: (position) => _showMenu(song, position),
-      onLongPress: _hasTouch ? () => _showMenu(song, Offset.zero) : null,
+      onLongPress: _hasTouch ? () => _longPressMenu(song) : null,
     );
   }
 
@@ -319,21 +320,17 @@ class _SongPanelState extends State<SongPanel> {
   bool get _hasTouch =>
       _services.platform.isMobile || ToxenLayoutScope.isMobileOf(context);
 
+  // A long press is felt before the sheet comes up, as the finger hides it
+  void _longPressMenu(Song song) {
+    MobileHaptics.light(context);
+    _showMenu(song, Offset.zero);
+  }
+
   void _showMenu(Song song, Offset position) {
     final selected = _selection.pick([..._queued, ..._songs]);
     final isMulti = selected.length > 1 && _selection.contains(song);
     final targets = isMulti ? selected : [song];
-    final specs = songMenuSpecs(
-      songCount: targets.length,
-      inQueue: _player.queue.isQueued(song),
-      playlist: Playlists.active,
-      advanced: Settings.get(SettingKeys.showAdvancedSettings),
-      canOpenFileManager: _services.platform.canOpenFileManager,
-      canTrim: _services.platform.mediaTools.canTranscode,
-      downloadCount: SongSyncActions.downloadable(targets).length,
-      removeCount: SongSyncActions.removable(targets).length,
-      uploadCount: SongSyncActions.uploadable(targets).length,
-    );
+    final specs = songMenuSpecsFor(_services, targets, song: song);
     final actions = SongActions(context: context, selection: _selection);
     _menuKey.currentState?.show(
       globalPosition: position,

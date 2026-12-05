@@ -9,7 +9,10 @@ import "../../theme/toxen_text_styles.dart";
 import "../../toxen/music_player_controller.dart";
 import "../../toxen/playlists.dart";
 import "../../toxen/settings.dart";
+import "../../toxen/song.dart";
 import "../shell/toxen_scope.dart";
+import "../song_panel/song_action_sheet.dart";
+import "../song_panel/song_menu_actions.dart";
 import "mobile_queue_sheet.dart";
 import "now_playing_backdrop.dart";
 import "now_playing_controls.dart";
@@ -81,7 +84,7 @@ class _HeroPlayerState extends State<HeroPlayer>
           child: SlideTransition(position: _offset, child: child),
         );
       },
-      child: _HeroContent(onClose: widget.onClose),
+      child: NowPlayingView(onClose: widget.onClose),
     );
   }
 }
@@ -135,10 +138,28 @@ class _ScrimPainter extends CustomPainter {
   bool shouldRepaint(_ScrimPainter oldDelegate) => false;
 }
 
-class _HeroContent extends StatelessWidget {
-  const _HeroContent({required this.onClose});
+/// What the Now playing screen shows, without the slide: the backdrop of
+/// the mode, the top bar and the mode's body. [HeroPlayer] wraps it in the
+/// modal; the two-pane tablet layout embeds it as a pane (`NowPlayingPane`).
+///
+/// Upright it is a column: the mode's area (cover, open background or
+/// lyrics) over the title, the seek bar and the controls. Wider than
+/// [landscapeAspect] (a phone on its side, a wide pane) the area moves left
+/// and the top bar, title and controls stack on the right, so the short
+/// height doesn't have to hold both.
+///
+/// [onClose] null embeds it: no close button and no swipe down. Insets come
+/// from `MediaQuery.viewPaddingOf`, so the caller removes the sides that
+/// don't touch the screen edge.
+class NowPlayingView extends StatelessWidget {
+  /// Creates the view.
+  const NowPlayingView({super.key, this.onClose});
 
-  final VoidCallback onClose;
+  /// Width to height ratio from which the view lays out side by side.
+  static const landscapeAspect = 1.2;
+
+  /// Closes the modal; null when the view is embedded.
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -160,32 +181,99 @@ class _HeroContent extends StatelessWidget {
               const _Scrim()
             else
               NowPlayingBackdrop(song: player.current),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                10 + safe.top,
-                16,
-                24 + safe.bottom,
-              ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isLandscape =
+                    constraints.maxWidth >
+                    constraints.maxHeight * landscapeAspect;
+                return Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    16 + safe.left,
+                    10 + safe.top,
+                    16 + safe.right,
+                    (isLandscape ? 12 : 24) + safe.bottom,
+                  ),
+                  child: isLandscape
+                      ? _buildLandscape(player, mode)
+                      : _buildPortrait(player, mode),
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildPortrait(MusicPlayerController player, NowPlayingMode mode) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _closable(_Top(onClose: onClose, mode: mode)),
+        Expanded(
+          child: switch (mode) {
+            NowPlayingMode.cover => _CoverBody(
+              player: player,
+              onClose: onClose,
+            ),
+            NowPlayingMode.visualizer => _VisualizerBody(
+              player: player,
+              onClose: onClose,
+            ),
+            NowPlayingMode.lyrics => _LyricsBody(player: player),
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLandscape(MusicPlayerController player, NowPlayingMode mode) {
+    final area = switch (mode) {
+      NowPlayingMode.cover => _closable(
+        Padding(
+          padding: const EdgeInsets.all(4),
+          child: NowPlayingCover(player: player),
+        ),
+      ),
+      NowPlayingMode.visualizer => _closable(const SizedBox.expand()),
+      NowPlayingMode.lyrics => const NowPlayingLyrics(),
+    };
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The controls keep a comfortable width; the area takes the rest
+        final side = (constraints.maxWidth * 0.48).clamp(320.0, 460.0);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: area),
+            const SizedBox(width: 24),
+            SizedBox(
+              width: side,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SwipeDownToClose(
-                    onClose: onClose,
-                    child: _Top(onClose: onClose, mode: mode),
+                  _closable(
+                    _Top(onClose: onClose, mode: mode, hasQueueButton: true),
                   ),
                   Expanded(
-                    child: switch (mode) {
-                      NowPlayingMode.cover => _CoverBody(
-                        player: player,
-                        onClose: onClose,
+                    child: Center(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
+                              child: mode == NowPlayingMode.visualizer
+                                  ? _VisualizerHeading(song: player.current)
+                                  : NowPlayingHeading(song: player.current),
+                            ),
+                            const NowPlayingTransport(),
+                            const NowPlayingVolume(),
+                          ],
+                        ),
                       ),
-                      NowPlayingMode.visualizer => _VisualizerBody(
-                        player: player,
-                        onClose: onClose,
-                      ),
-                      NowPlayingMode.lyrics => _LyricsBody(player: player),
-                    },
+                    ),
                   ),
                 ],
               ),
@@ -194,6 +282,13 @@ class _HeroContent extends StatelessWidget {
         );
       },
     );
+  }
+
+  // A swipe down closes the modal; the embedded view has nothing to close
+  Widget _closable(Widget child) {
+    final onClose = this.onClose;
+    if (onClose == null) return child;
+    return SwipeDownToClose(onClose: onClose, child: child);
   }
 }
 
@@ -228,46 +323,36 @@ class SwipeDownToClose extends StatelessWidget {
   }
 }
 
-/// The close button, the mode control and, in the visualizer mode, the
-/// playlist pill.
+/// The close button (modal only), the mode control, the Queue button in
+/// landscape ([hasQueueButton]) and the song menu (⋮), then the playlist
+/// pill in the visualizer mode.
 class _Top extends StatelessWidget {
-  const _Top({required this.onClose, required this.mode});
+  const _Top({
+    required this.onClose,
+    required this.mode,
+    this.hasQueueButton = false,
+  });
 
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
   final NowPlayingMode mode;
-
-  static const _closeSize = 48.0;
+  final bool hasQueueButton;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.toxenColors;
+    final onClose = this.onClose;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            ToxenInteractive(
-              onTap: onClose,
-              canRequestFocus: false,
-              semanticsLabel: "Close the player",
-              builder: (context, state) => Container(
-                width: _closeSize,
-                height: _closeSize,
-                decoration: BoxDecoration(
-                  color: colors.shadowHeavy,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: colors.borderSecondary),
-                ),
-                child: Center(
-                  child: ToxenIcon(
-                    "chevron-down",
-                    size: 22,
-                    color: colors.textSecondary,
-                  ),
-                ),
+            if (onClose != null) ...[
+              _RoundButton(
+                icon: "chevron-down",
+                label: "Close the player",
+                onTap: onClose,
               ),
-            ),
-            const SizedBox(width: 10),
+              const SizedBox(width: 10),
+            ],
             Expanded(
               child: ToxenSegmented<NowPlayingMode>(
                 expand: true,
@@ -284,9 +369,124 @@ class _Top extends StatelessWidget {
                 ],
               ),
             ),
+            if (hasQueueButton) ...[
+              const SizedBox(width: 8),
+              _RoundButton(
+                icon: "list",
+                label: "Queue",
+                onTap: () => showMobileQueueSheet(context),
+              ),
+            ],
+            _SongMenuButton(onClose: onClose),
           ],
         ),
         if (mode == NowPlayingMode.visualizer) const _PlaylistPill(),
+      ],
+    );
+  }
+}
+
+/// A 48 px round glyph button of the top bar.
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  static const _size = 48.0;
+
+  final String icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.toxenColors;
+    return ToxenInteractive(
+      onTap: onTap,
+      canRequestFocus: false,
+      semanticsLabel: label,
+      builder: (context, state) => Container(
+        width: _size,
+        height: _size,
+        decoration: BoxDecoration(
+          color: colors.shadowHeavy,
+          shape: BoxShape.circle,
+          border: Border.all(color: colors.borderSecondary),
+        ),
+        child: Center(
+          child: ToxenIcon(icon, size: 22, color: colors.textSecondary),
+        ),
+      ),
+    );
+  }
+}
+
+/// ⋮: the playing song's menu as an action sheet, the one a long press
+/// opens in the song list. "Edit info" opens its panel, which the modal
+/// would cover, so the modal closes first.
+class _SongMenuButton extends StatelessWidget {
+  const _SongMenuButton({required this.onClose});
+
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final song = ToxenScope.of(context).player.current;
+    if (song == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: _RoundButton(
+        icon: "dots-vertical",
+        label: "Song actions",
+        onTap: () => showSongActionSheet(
+          context,
+          song,
+          onSelected: (action) {
+            if (action == SongMenuAction.editInfo) onClose?.call();
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// The artist over the large title of the visualizer mode.
+class _VisualizerHeading extends StatelessWidget {
+  const _VisualizerHeading({required this.song});
+
+  final Song? song;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.toxenColors;
+    final text = context.toxenText.body;
+    final song = this.song;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            song?.displayArtist ?? "",
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: text.copyWith(fontSize: 15, color: colors.textMuted),
+          ),
+        ),
+        Text(
+          song == null ? "" : song.title ?? "Unknown Title",
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: text.copyWith(
+            fontSize: 29,
+            fontWeight: FontWeight.w700,
+            height: 1.15,
+            letterSpacing: -0.4,
+          ),
+        ),
       ],
     );
   }
@@ -338,7 +538,7 @@ class _CoverBody extends StatelessWidget {
   const _CoverBody({required this.player, required this.onClose});
 
   final MusicPlayerController player;
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -347,7 +547,7 @@ class _CoverBody extends StatelessWidget {
       children: [
         Expanded(
           child: SwipeDownToClose(
-            onClose: onClose,
+            onClose: onClose ?? () {},
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
               child: NowPlayingCover(player: player),
@@ -373,40 +573,22 @@ class _VisualizerBody extends StatelessWidget {
   const _VisualizerBody({required this.player, required this.onClose});
 
   final MusicPlayerController player;
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.toxenColors;
-    final text = context.toxenText.body;
-    final song = player.current;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
           child: SwipeDownToClose(
-            onClose: onClose,
+            onClose: onClose ?? () {},
             child: const SizedBox.expand(),
           ),
         ),
         Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text(
-            song?.displayArtist ?? "",
-            style: text.copyWith(fontSize: 15, color: colors.textMuted),
-          ),
-        ),
-        Padding(
           padding: const EdgeInsets.only(bottom: 18),
-          child: Text(
-            song == null ? "" : song.title ?? "Unknown Title",
-            style: text.copyWith(
-              fontSize: 29,
-              fontWeight: FontWeight.w700,
-              height: 1.15,
-              letterSpacing: -0.4,
-            ),
-          ),
+          child: _VisualizerHeading(song: player.current),
         ),
         const NowPlayingTransport(),
         const NowPlayingVolume(),

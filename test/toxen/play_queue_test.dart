@@ -246,4 +246,54 @@ void main() {
       expect(queue.history.single, same(fresh));
     });
   });
+  group("predictAutoPlay", () {
+    final source = [
+      for (final uid in ["a", "b", "c", "d"]) _song(uid),
+    ];
+
+    test("continues after the current song and wraps round to it", () {
+      final upcoming = predictAutoPlay(
+        source: source,
+        queue: const [],
+        current: source[1],
+      );
+      expect(_uids(upcoming), ["c", "d", "a"]);
+    });
+
+    test("continues after the last queued song when there is a queue", () {
+      final upcoming = predictAutoPlay(
+        source: source,
+        queue: [_song("x"), _song("c")],
+        current: source[0],
+      );
+      expect(_uids(upcoming), ["d", "a", "b"]);
+    });
+
+    test("starts at the top when the anchor isn't in the source", () {
+      final upcoming = predictAutoPlay(
+        source: source,
+        queue: [_song("x")],
+        current: null,
+      );
+      expect(_uids(upcoming), ["a", "b", "c", "d"]);
+    });
+
+    test("stops at the limit and is empty without a source", () {
+      expect(
+        _uids(
+          predictAutoPlay(
+            source: source,
+            queue: const [],
+            current: null,
+            limit: 2,
+          ),
+        ),
+        ["a", "b"],
+      );
+      expect(
+        predictAutoPlay(source: const [], queue: const [], current: null),
+        isEmpty,
+      );
+    });
+  });
 }

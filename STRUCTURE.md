@@ -76,7 +76,7 @@ lib/
                             floating-title painters, EngineVisualizerInput, VideoLayer + VideoSurface (the only
                             code that imports media_kit: media_kit_video_surface.dart, media_kit_audio_off_*.dart)
     subtitles/              SubtitlesOverlay
-    song_panel/             SongPanel, SongElement (list row), SongTile + SongGridDelegate (grid, `songView` setting: auto = grid on the mobile layout), PhoneSongHeader, ShowPlayingButton, CurvedTrackList, queue, search, context menu, delete dialog
+    song_panel/             SongPanel, SongElement (list row), showSongActionSheet (song menu outside the panel), SongTile + SongGridDelegate (grid, `songView` setting: auto = grid on the mobile layout), PhoneSongHeader, ShowPlayingButton, CurvedTrackList, queue, search, context menu, delete dialog
     playlist_panel/         PlaylistPanel, PlaylistCard, create form, PlaylistManagerDialog; mobile layout: PhonePlaylistPanel (PlaylistTile grid of PlaylistMosaic covers, "All Tracks" first, PlaylistPage per playlist with Play/Shuffle, PlaylistActions sheet on long press; the open page is `PhonePlaylistPages` state and Android back reaches it through `MobileUiController.setPanelBack`)
     music_controls/         MusicControls, ProgressBar, VolumeSlider
     effects_panel/          EffectsPanel (desktop), MobileEffectsPage (phone: a card per group, 48 dp sliders, Reset)
@@ -90,7 +90,11 @@ lib/
     import_panel/           ImportSection, Toxen3ImportPanel, showToxen3ImportModal
     about/  changes/  whats_new/   About section, Changes panel, What's New modal
     mobile/                 MobileShell, MobileNavBar, MoreSheet, MiniPlayer (cover, swipe to skip), HeroPlayer (Now playing: cover/visualizer/lyrics modes in now_playing_*.dart, nowPlayingMode setting), MobileQueueSheet, MobileUiController (also the open settings page)
-                            (hero/sheet state, B-16 back order via MobileBackScope)
+                            (hero/sheet state, B-16 back order via MobileBackScope; predictive back is on, PopScope tells Android when back stays in the app)
+                            MobileFormFactor picks the arrangement from the screen size: phone (bottom bar), rail (phone on its side,
+                            tablet under 840 dp: MobileNavRail), twoPane (shortest side >= 600 and >= 840 wide: rail + section + NowPlayingPane).
+                            NowPlayingView is the Now playing screen itself (side by side when wide); edge to edge: the shell pads with the system
+                            insets and sets transparent bars. MobileHaptics: light haptics, Android/iOS only
     notifications/          Notify (static API) + NotificationHost (toasts)
     images/                 SongFileImage / FolderFileImage providers, ThumbnailCache (P-13), SongCover
   theme/                    ToxenColors (ThemeExtension), ToxenMetrics, text styles, ThemeData, ToxenThemeScope,
@@ -217,7 +221,7 @@ No widget tests (`docs/code-style.md` §5.4). UI is checked by running it:
 
 - **Parity screenshots** (PLAN §4.3). `tool/fixtures/parity_screens.json` lists every screen id (design §1.3 letters, `x-` for components). `tool/toxen3_reference/capture_screens.ts` serves `../Toxen3/buildweb` read-only, seeds the same fixture library into its device storage and writes `docs/parity-screens/phase4/<id>-toxen3.png`. `tool/parity_screens/parity_screens.dart` (built with `flutter build linux -t …`, run under Xvfb with the scratch home) renders `ToxenRoot` at the JSON size with a silent `AudioEngine`, the fixed spectrum and a frozen clock, runs the id's `ParitySetUp` and writes `<id>-toxen4.png`. `tool/parity_screens/side_by_side.sh` joins each pair into `<id>.png` and regenerates `docs/parity-screens/phase4/README.md`. `--screens a-player,d-music` limits a run.
 - **Visualizer frames.** `tool/fixtures/visualizer_cases.json` lists style × variant cases (options, dynLight, pulse, logo, centre image, particles with a `Mulberry32` seed and warm-up frames). `render_styles.ts --cases` and `tool/visualizer_frames/` render each case at 1920x1080 into `docs/parity-screens/phase4/visualizers/`.
-- **Comparison is by eye**, no pixel diff tooling. Mobile screens on Linux use the forced mobile layout at 412x915; the real Android run is a separate check.
+- **Comparison is by eye**, no pixel diff tooling. Mobile screens on Linux use the forced mobile layout at 412x915 (`m-land-*` at 915x412, `t-*` tablets at 1280x800); an entry's optional `insets` [l, t, r, b] fakes the system bars to check edge to edge. The real Android run is a separate check.
 
 ## Generated files
 

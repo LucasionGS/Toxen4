@@ -148,3 +148,32 @@ List<Song> resolvePlayableSongs({
   }
   return const [];
 }
+
+/// The songs that play by themselves once the queue runs out, in order and
+/// at most [limit] of them, as [MusicPlayerController.playNext] would pick
+/// them: forward through [source] (the playable songs without the queue)
+/// from the song that plays last before the switch, wrapping round to the
+/// start.
+///
+/// That song is the last of [queue], or [current] when nothing is queued. It
+/// is never listed itself, so one lap ends before it. Empty when [source] is
+/// empty; shuffle makes the order unknowable, so callers leave it out then.
+List<Song> predictAutoPlay({
+  required List<Song> source,
+  required List<Song> queue,
+  required Song? current,
+  int limit = 20,
+}) {
+  if (source.isEmpty || limit <= 0) return const [];
+  final anchor = queue.isNotEmpty ? queue.last : current;
+  final start = anchor == null
+      ? -1
+      : source.indexWhere((song) => song.uid == anchor.uid);
+  final upcoming = <Song>[];
+  for (var step = 1; step <= source.length && upcoming.length < limit; step++) {
+    final song = source[(start + step) % source.length];
+    if (song.uid == anchor?.uid) break;
+    upcoming.add(song);
+  }
+  return upcoming;
+}

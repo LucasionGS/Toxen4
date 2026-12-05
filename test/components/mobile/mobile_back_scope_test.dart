@@ -11,14 +11,19 @@ void main() {
   late ShellController shell;
   late MobileUiController ui;
   var exits = 0;
+  final handlesBack = <bool>[];
 
   setUp(() {
     exits = 0;
+    handlesBack.clear();
     shell = ShellController();
     ui = MobileUiController(shell);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
           if (call.method == "SystemNavigator.pop") exits++;
+          if (call.method == "SystemNavigator.setFrameworkHandlesBack") {
+            handlesBack.add(call.arguments as bool);
+          }
           return null;
         });
   });
@@ -113,6 +118,25 @@ void main() {
     expect(shell.isPanelOpen, isFalse);
     expect(exits, 0);
   });
+
+  // With `enableOnBackInvokedCallback` Android only sends back to Flutter
+  // while the framework says it handles it; otherwise the system plays the
+  // predictive back-to-home animation itself
+  testWidgets("tells the system when back stays in the app", (tester) async {
+    await pumpScope(tester);
+    // The app only reports to the engine once it runs
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(handlesBack.lastOrNull ?? false, isFalse);
+
+    ui.openHero();
+    await tester.pump();
+    expect(handlesBack.last, isTrue);
+
+    await back(tester);
+    expect(ui.isHeroOpen, isFalse);
+    expect(handlesBack.last, isFalse);
+    expect(exits, 0);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets("selecting the open section closes the panel", (tester) async {
     await pumpScope(tester);
