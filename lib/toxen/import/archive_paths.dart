@@ -1,3 +1,5 @@
+import "package:archive/archive.dart";
+
 import "../toxen_exception.dart";
 
 /// Turns the entry name of a zip archive into a relative path that stays
@@ -33,3 +35,34 @@ ImportException _unsafe(String entryName) => ImportException(
   "The archive entry \"$entryName\" points outside the folder it would be "
   "extracted to, so nothing was imported. Only open archives you trust.",
 );
+
+/// Throws an [ImportException] when [archive] holds more than [maxEntries]
+/// entries or declares more than [maxBytes] of uncompressed data (zip bomb
+/// protection). Reads the sizes the archive declares and decompresses
+/// nothing, so call it before reading any entry's bytes.
+///
+/// [what] names the archive in the message, such as `a song package`.
+void checkArchiveSize(
+  Archive archive, {
+  required int maxBytes,
+  required int maxEntries,
+  required String what,
+}) {
+  if (archive.length > maxEntries) {
+    throw ImportException(
+      "The archive holds ${archive.length} entries, more than the "
+      "$maxEntries Toxen reads from $what, so nothing was imported.",
+    );
+  }
+  var total = 0;
+  for (final file in archive) {
+    total += file.size;
+    if (total > maxBytes) {
+      throw ImportException(
+        "The archive would unpack to more than ${maxBytes ~/ (1024 * 1024)} "
+        "MB, which is more than Toxen reads from $what, so nothing was "
+        "imported. Only open archives you trust.",
+      );
+    }
+  }
+}

@@ -141,7 +141,7 @@ void main() {
         final url = request.url.toString();
         if (url == "https://soundcloud.com/") {
           return http.Response(
-            '<script crossorigin src="https://a-v2.sndcdn.test/old.js"></script>'
+            '<script crossorigin src="https://a-v2.sndcdn.com/old.js"></script>'
             '<script src="/assets/app.js"></script>',
             200,
           );
@@ -159,9 +159,34 @@ void main() {
       expect(requests, isEmpty, reason: "the saved ID is reused");
     });
 
+    test("only fetches HTTPS scripts on SoundCloud's own hosts", () async {
+      handler = (request) async {
+        final url = request.url.toString();
+        if (url == "https://soundcloud.com/") {
+          return http.Response(
+            '<script src="http://a-v2.sndcdn.com/plain.js"></script>'
+            '<script src="https://other.example.test/a.js"></script>'
+            '<script src="https://sndcdn.com.example.test/b.js"></script>'
+            '<script src="//a-v2.sndcdn.com/c.js"></script>',
+            200,
+          );
+        }
+        return http.Response('client_id="$_clientId"', 200);
+      };
+      expect(await provider().getClientId(), _clientId);
+      final fetched = requests.map((request) => request.url.toString());
+      expect(fetched, [
+        "https://soundcloud.com/",
+        "https://a-v2.sndcdn.com/c.js",
+      ]);
+    });
+
     test("is found in a query string too", () async {
       handler = (request) async => request.url.path == "/"
-          ? http.Response('<script src="https://s.test/a.js"></script>', 200)
+          ? http.Response(
+              '<script src="https://a-v2.sndcdn.com/a.js"></script>',
+              200,
+            )
           : http.Response("fetch('/x?client_id=$_clientId&y=1')", 200);
       expect(await provider().getClientId(), _clientId);
     });

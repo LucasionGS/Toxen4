@@ -22,6 +22,12 @@ abstract final class ThemePackage {
   /// The extension of a theme archive, with the dot.
   static const zipExtension = ".theme.zip";
 
+  /// The most uncompressed data a theme archive may declare: 200 MB.
+  static const maxUncompressedBytes = 200 * 1024 * 1024;
+
+  /// The most entries a theme archive may hold.
+  static const maxEntries = 500;
+
   static const _themeFile = "theme.json";
   static final _illegalNameCharacters = RegExp(r'[\\/:*?"<>|\x00-\x1f]');
   static const _dataImageExtensions = {
@@ -66,6 +72,12 @@ abstract final class ThemePackage {
         cause: error,
       );
     }
+    checkArchiveSize(
+      archive,
+      maxBytes: maxUncompressedBytes,
+      maxEntries: maxEntries,
+      what: "a theme archive",
+    );
     final files = <String, ArchiveFile>{};
     for (final file in archive) {
       final path = safeArchivePath(file.name);

@@ -182,22 +182,34 @@ final class YtdlpRunner {
 
   /// See [MediaTools.fetchVideoInfo].
   Future<List<OnlineVideo>> fetchVideoInfo(String url) =>
-      _list([url, "--dump-json", "--no-warnings"]);
+      _list(url, ["--dump-json", "--no-warnings"]);
 
   /// See [MediaTools.fetchPlaylist].
-  Future<List<OnlineVideo>> fetchPlaylist(String url) => _list([
-    url,
+  Future<List<OnlineVideo>> fetchPlaylist(String url) => _list(url, [
     "--flat-playlist",
     "--dump-json",
     "--quiet",
     "--no-warnings",
   ]);
 
-  Future<List<OnlineVideo>> _list(List<String> args) async {
+  /// Throws unless [url] is an `http://` or `https://` link. yt-dlp would take
+  /// anything else, such as `--exec=...`, for an option.
+  static void _checkUrl(String url) {
+    final scheme = Uri.tryParse(url.trim())?.scheme.toLowerCase();
+    if (scheme != "http" && scheme != "https") {
+      throw ToxenException(
+        "\"$url\" isn't a web link. Use a link that starts with http:// or "
+        "https://.",
+      );
+    }
+  }
+
+  Future<List<OnlineVideo>> _list(String url, List<String> options) async {
+    _checkUrl(url);
     final result = await runTool(
       startProcess,
       _requirePath(),
-      args,
+      [...options, "--", url.trim()],
       keepStdout: true,
       missingMessage: _missingMessage,
     );
@@ -227,6 +239,7 @@ final class YtdlpRunner {
     ToolCancelToken? cancel,
   }) async {
     final ytdlp = _requirePath();
+    _checkUrl(video.originalUrl);
     await Directory(tempFolder).create(recursive: true);
     final base = _randomName();
     final audioPath = p.join(tempFolder, "$base.mp3");
@@ -254,7 +267,6 @@ final class YtdlpRunner {
         startProcess,
         ytdlp,
         [
-          video.originalUrl,
           "--no-playlist",
           "--newline",
           "--extract-audio",
@@ -265,6 +277,8 @@ final class YtdlpRunner {
           if (ffmpeg != null) ...["--ffmpeg-location", ffmpeg],
           "--output",
           audioPath,
+          "--",
+          video.originalUrl.trim(),
         ],
         onStdout: (line) {
           final percent = _progressPattern.firstMatch(line)?.group(1);
@@ -315,17 +329,17 @@ final class YtdlpRunner {
   ) async {
     final output = p.join(tempFolder, "$base.%(ext)s");
     final common = [
-      video.originalUrl,
       "--write-subs",
       "--write-auto-subs",
       "--skip-download",
       "--output",
       output,
     ];
+    final target = ["--", video.originalUrl.trim()];
     final first = await runTool(
       startProcess,
       ytdlp,
-      [...common, "--sub-langs", "$language,-live_chat"],
+      [...common, "--sub-langs", "$language,-live_chat", ...target],
       cancel: cancel,
       missingMessage: _missingMessage,
     );
@@ -333,7 +347,7 @@ final class YtdlpRunner {
       await runTool(
         startProcess,
         ytdlp,
-        common,
+        [...common, ...target],
         cancel: cancel,
         missingMessage: _missingMessage,
       );

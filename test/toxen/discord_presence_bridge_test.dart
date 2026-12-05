@@ -185,6 +185,19 @@ void main() {
       expect(bridge.activityFor(song).details, "Listening to Someone - Title");
     });
 
+    test("long lines are cut to Discord's limit with an ellipsis", () {
+      final song = _song(title: "T" * 300, source: "S" * 200);
+      player.play(song);
+      final activity = bridge.activityFor(song);
+      expect(activity.details.length, 128);
+      expect(activity.details, endsWith("…"));
+      expect(activity.state!.length, 128);
+      expect(activity.state, endsWith("…"));
+
+      final short = _song(source: "YouTube");
+      expect(bridge.activityFor(short).state, "From YouTube");
+    });
+
     test("not detailed shows only the generic line", () async {
       isDetailed = false;
       bridge.start();

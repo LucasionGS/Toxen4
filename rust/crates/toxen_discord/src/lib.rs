@@ -116,18 +116,16 @@ impl Connection {
     /// Shows `activity`. On a failure the connection is dropped.
     pub fn set_activity(&mut self, activity: &Activity) -> Result<(), Error> {
         let client = self.client.as_mut().ok_or(Error::NotConnected)?;
-        let result = client
-            .set_activity(build_activity(activity))
-            .and_then(|()| client.recv().map(|_| ()));
+        // The reply isn't read: `recv` has no timeout, and a frozen Discord
+        // would block every later call while the global lock is held.
+        let result = client.set_activity(build_activity(activity));
         self.drop_on_error(result)
     }
 
     /// Removes the activity from the profile and keeps the connection.
     pub fn clear(&mut self) -> Result<(), Error> {
         let client = self.client.as_mut().ok_or(Error::NotConnected)?;
-        let result = client
-            .clear_activity()
-            .and_then(|()| client.recv().map(|_| ()));
+        let result = client.clear_activity();
         self.drop_on_error(result)
     }
 

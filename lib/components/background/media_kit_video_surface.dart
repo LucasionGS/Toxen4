@@ -83,8 +83,11 @@ final class MediaKitVideoSurface implements VideoSurface {
       await _player.setPlaylistMode(
         loop ? PlaylistMode.single : PlaylistMode.none,
       );
+      if (_isDisposed) return;
       await _player.open(Media(source.location), play: false);
-    } on Exception catch (error) {
+    } on Object catch (error) {
+      // Disposed while opening: media_kit throws an Error nobody can act on
+      if (_isDisposed) return;
       throw VideoSurfaceException(
         "The video ${source.location} couldn't be opened ($error). Check "
         "that the file exists and is a video.",
@@ -96,7 +99,11 @@ final class MediaKitVideoSurface implements VideoSurface {
   Future<void> close() async {
     if (_isDisposed) return;
     _videoSize.value = null;
-    await _player.stop();
+    try {
+      await _player.stop();
+    } on Object catch (error) {
+      if (!_isDisposed) debugPrint("Couldn't stop the video: $error");
+    }
   }
 
   @override

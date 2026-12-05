@@ -167,7 +167,7 @@ class _VideoLayerState extends State<VideoLayer> {
         case BackgroundVideo(:final source):
           return await _resolveBackground(source);
       }
-    } on Exception catch (error) {
+    } on Object catch (error) {
       debugPrint("Video background unavailable: $error");
       return null;
     }

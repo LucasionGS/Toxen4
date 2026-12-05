@@ -217,10 +217,33 @@ final class ServerClient {
     if (seconds != null) {
       return Duration(milliseconds: (seconds * 1000).round().clamp(0, 1 << 40));
     }
-    final date = DateTime.tryParse(value.trim());
+    final date =
+        _parseHttpDate(value.trim()) ?? DateTime.tryParse(value.trim());
     if (date == null) return null;
     final wait = date.difference(DateTime.now());
     return wait.isNegative ? Duration.zero : wait;
+  }
+
+  // Example: `Wed, 21 Oct 2015 07:28:00 GMT`
+  static final _httpDate = RegExp(
+    r"^(?:[A-Za-z]{3},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+"
+    r"(\d{2}):(\d{2}):(\d{2})\s+(?:GMT|UTC|Z)$",
+  );
+
+  static const _months = [
+    "jan", "feb", "mar", "apr", "may", "jun", //
+    "jul", "aug", "sep", "oct", "nov", "dec",
+  ];
+
+  /// Reads an RFC 1123 date (the HTTP-date form of `Retry-After`) without
+  /// dart:io, which the web build can't use. Returns `null` for anything else.
+  static DateTime? _parseHttpDate(String value) {
+    final match = _httpDate.firstMatch(value);
+    if (match == null) return null;
+    final month = _months.indexOf(match.group(2)!.toLowerCase());
+    if (month < 0) return null;
+    int part(int group) => int.parse(match.group(group)!);
+    return DateTime.utc(part(3), month + 1, part(1), part(4), part(5), part(6));
   }
 
   /// Encodes each `/`-separated segment of a relative file path, keeping

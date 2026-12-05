@@ -230,6 +230,55 @@ void main() {
     });
   });
 
+  group("checkArchiveSize", () {
+    // Entries that only declare a size, as a zip bomb's headers do
+    Archive declaring(List<int> sizes) {
+      final archive = Archive();
+      for (var i = 0; i < sizes.length; i++) {
+        archive.add(ArchiveFile.noData("file$i.bin")..size = sizes[i]);
+      }
+      return archive;
+    }
+
+    test("rejects a total of declared sizes over the limit", () {
+      const gigabyte = 1024 * 1024 * 1024;
+      final archive = declaring([3 * gigabyte, 2 * gigabyte]);
+      expect(
+        () => checkArchiveSize(
+          archive,
+          maxBytes: TxzPackage.maxUncompressedBytes,
+          maxEntries: TxzPackage.maxEntries,
+          what: "a song package",
+        ),
+        throwsA(
+          isA<ImportException>().having(
+            (error) => error.message,
+            "message",
+            contains("4096 MB"),
+          ),
+        ),
+      );
+    });
+
+    test("rejects too many entries and accepts a normal archive", () {
+      expect(
+        () => checkArchiveSize(
+          declaring([1, 1, 1]),
+          maxBytes: 100,
+          maxEntries: 2,
+          what: "a test",
+        ),
+        throwsA(isA<ImportException>()),
+      );
+      checkArchiveSize(
+        declaring([10, 20]),
+        maxBytes: 100,
+        maxEntries: 2,
+        what: "a test",
+      );
+    });
+  });
+
   group("safeArchivePath", () {
     test("normalises separators and drops dot segments", () {
       expect(safeArchivePath("Album\\.\\01 Intro.mp3"), "Album/01 Intro.mp3");

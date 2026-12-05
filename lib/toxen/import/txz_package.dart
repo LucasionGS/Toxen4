@@ -22,6 +22,12 @@ abstract final class TxzPackage {
   /// The file extension of a song package, with the dot.
   static const fileExtension = ".txz";
 
+  /// The most uncompressed data a package may declare: 4 GB.
+  static const maxUncompressedBytes = 4 * 1024 * 1024 * 1024;
+
+  /// The most entries a package may hold.
+  static const maxEntries = 20000;
+
   /// Folders the package reader leaves out: Toxen4's own data of the song it
   /// was exported from (`SongSidecar`), which doesn't belong to the new song.
   static const _skippedFolder = ".toxen/";
@@ -137,6 +143,12 @@ abstract final class TxzPackage {
         cause: error,
       );
     }
+    checkArchiveSize(
+      archive,
+      maxBytes: maxUncompressedBytes,
+      maxEntries: maxEntries,
+      what: "a song package",
+    );
     final entries = <_Entry>[];
     for (final file in archive) {
       final path = safeArchivePath(file.name);

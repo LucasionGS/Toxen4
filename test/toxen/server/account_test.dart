@@ -149,6 +149,40 @@ void main() {
       );
     });
 
+    test("reads an HTTP-date Retry-After", () {
+      Duration? retryAfter(String value) => ServerClient.exceptionFor(
+        ServerResponse(
+          status: 429,
+          headers: {"retry-after": value},
+          body: const Stream.empty(),
+        ),
+        "GET",
+        Uri.parse("https://fake.example.test/api/v2/me"),
+      ).retryAfter;
+
+      const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+      const months = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", //
+        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+      ];
+      String two(int number) => number.toString().padLeft(2, "0");
+      String format(DateTime t) =>
+          "${days[t.weekday - 1]}, ${two(t.day)} ${months[t.month - 1]} "
+          "${t.year} ${two(t.hour)}:${two(t.minute)}:${two(t.second)} GMT";
+
+      final future = DateTime.now().toUtc().add(const Duration(hours: 1));
+      final wait = retryAfter(format(future))!;
+      expect(wait, greaterThan(const Duration(minutes: 59)));
+      expect(wait, lessThanOrEqualTo(const Duration(hours: 1)));
+      expect(
+        retryAfter("Wed, 21 Oct 2015 07:28:00 GMT"),
+        Duration.zero,
+        reason: "a date in the past means retry now",
+      );
+      expect(retryAfter("soon"), isNull);
+      expect(retryAfter("12"), const Duration(seconds: 12));
+    });
+
     test("an offline server is status 0", () async {
       fake.offline = true;
       final client = _client(fake);

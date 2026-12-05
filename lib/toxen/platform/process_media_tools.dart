@@ -29,7 +29,7 @@ final class ProcessMediaTools implements MediaTools {
   ProcessMediaTools({
     required this.tempFolder,
     required this.toolsFolder,
-    this.startProcess = Process.start,
+    this.startProcess = startToolProcess,
     this.lookUp = lookUpOnPath,
     FileDownloader download = downloadFile,
   }) {
@@ -57,7 +57,7 @@ final class ProcessMediaTools implements MediaTools {
   /// would live.
   final String toolsFolder;
 
-  /// Runs ffmpeg; [Process.start] unless a test replaces it.
+  /// Runs ffmpeg; [startToolProcess] unless a test replaces it.
   final ProcessStarter startProcess;
 
   /// Searches the `PATH`; [lookUpOnPath] unless a test replaces it.

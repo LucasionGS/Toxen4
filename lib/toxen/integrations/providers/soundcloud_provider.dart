@@ -164,15 +164,15 @@ class SoundcloudProvider extends Provider {
       final scripts = RegExp(r'<script[^>]+src="([^"]+\.js)"')
           .allMatches(page)
           .map((match) => match.group(1)!)
-          .map(
-            (src) =>
-                src.startsWith("http") ? src : "https://soundcloud.com$src",
-          )
+          .map((src) => Uri.tryParse(src))
+          .whereType<Uri>()
+          .map(Uri.parse(homepage).resolveUri)
+          .where(isTrustedScript)
           .toList()
           .reversed
           .take(maxScriptsScanned);
       for (final script in scripts) {
-        final text = await _getText(Uri.parse(script)).catchError((_) => "");
+        final text = await _getText(script).catchError((_) => "");
         final match =
             RegExp(r'''client_id\s*[:=]\s*["']([a-zA-Z0-9_-]{32})["']''')
                 .firstMatch(text) ??
@@ -184,6 +184,19 @@ class SoundcloudProvider extends Provider {
       debugPrint("Unable to auto-detect SoundCloud client ID: $error");
     }
     return "";
+  }
+
+  /// Whether [script] may be fetched when looking for a client ID: HTTPS on
+  /// soundcloud.com or sndcdn.com (or a subdomain), so a page can't point
+  /// Toxen at another host or at plain HTTP.
+  @visibleForTesting
+  static bool isTrustedScript(Uri script) {
+    if (script.scheme != "https") return false;
+    final host = script.host.toLowerCase();
+    return const [
+      "soundcloud.com",
+      "sndcdn.com",
+    ].any((domain) => host == domain || host.endsWith(".$domain"));
   }
 
   Future<String> _getText(Uri url) async {

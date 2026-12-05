@@ -239,11 +239,19 @@ final class DropImporter {
     if (!isReadOnly) {
       for (final file in plan.media) {
         steps.begin("Importing ${file.name}...");
-        _collect(report, (await SongLibrary.importMedia([file])).single);
+        try {
+          _collect(report, (await SongLibrary.importMedia([file])).single);
+        } on Object catch (error) {
+          report.failures.add("Couldn't import ${file.name}: ${_why(error)}");
+        }
       }
       for (final file in plan.packages) {
         steps.begin("Importing song package ${file.name}...");
-        _collect(report, await SongLibrary.importPackage(file));
+        try {
+          _collect(report, await SongLibrary.importPackage(file));
+        } on Object catch (error) {
+          report.failures.add("Couldn't import ${file.name}: ${_why(error)}");
+        }
       }
     }
     if (song != null) await _applyAssets(plan, song, report, steps);
@@ -259,6 +267,10 @@ final class DropImporter {
     steps.begin("Done");
     return report;
   }
+
+  /// What went wrong, as a sentence: a [ToxenException]'s own message.
+  static String _why(Object error) =>
+      error is ToxenException ? error.message : "$error";
 
   void _collect(DropReport report, Result<Song> result) {
     switch (result) {
@@ -278,32 +290,48 @@ final class DropImporter {
     Future<void> apply(
       PickedFile? file,
       String what,
-      void Function(String name) assign,
+      String? Function() read,
+      void Function(String? name) assign,
       void Function()? changed,
     ) async {
       if (file == null) return;
       steps.begin("Adding ${file.name} to ${song.displayName}...");
+      final previous = read();
       try {
         assign(await _storeAsset(song, file));
         await SongLibrary.saveSong(song);
         report.appliedAssets.add((what: what, file: file.name));
         changed?.call();
-      } on ToxenException catch (error) {
+      } on Object catch (error) {
+        // Not saved, so the song keeps the file it had
+        assign(previous);
         report.failures.add(
-          "Couldn't use ${file.name} as the $what: ${error.message}",
+          "Couldn't use ${file.name} as the $what: ${_why(error)}",
         );
       }
     }
 
-    await apply(plan.image, "background", (name) {
-      song.paths.background = name;
-    }, null);
-    await apply(plan.subtitles, "subtitles", (name) {
-      song.paths.subtitles = name;
-    }, onSubtitlesChanged);
-    await apply(plan.storyboard, "storyboard", (name) {
-      song.paths.storyboard = name;
-    }, onStoryboardChanged);
+    await apply(
+      plan.image,
+      "background",
+      () => song.paths.background,
+      (name) => song.paths.background = name,
+      null,
+    );
+    await apply(
+      plan.subtitles,
+      "subtitles",
+      () => song.paths.subtitles,
+      (name) => song.paths.subtitles = name,
+      onSubtitlesChanged,
+    );
+    await apply(
+      plan.storyboard,
+      "storyboard",
+      () => song.paths.storyboard,
+      (name) => song.paths.storyboard = name,
+      onStoryboardChanged,
+    );
   }
 
   /// Copies [file] into [song]'s folder under a free name, so a dropped
@@ -349,8 +377,8 @@ final class DropImporter {
       await Themes.save(imported.theme, images: imported.images);
       Themes.setActive(imported.theme);
       report.themes.add(DroppedTheme(imported.theme.label, imported.report));
-    } on ToxenException catch (error) {
-      report.failures.add("Couldn't import ${file.name}: ${error.message}");
+    } on Object catch (error) {
+      report.failures.add("Couldn't import ${file.name}: ${_why(error)}");
     }
   }
 }

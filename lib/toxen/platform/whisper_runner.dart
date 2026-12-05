@@ -36,7 +36,8 @@ final class WhisperRunner {
   /// Reads a file's length, or `null`.
   final Future<Duration?> Function(String path) probeDuration;
 
-  /// How long Whisper may run, as in Toxen3.
+  /// How long Whisper may stay silent before it is stopped. Toxen3 allowed ten
+  /// minutes for the whole run; this restarts with every line it prints.
   static const timeout = Duration(minutes: 10);
 
   String? _path;
@@ -103,10 +104,12 @@ final class WhisperRunner {
         [mediaPath, "-f", "srt", "-o", output.path],
         onStdout: onLine,
         cancel: cancel,
-        timeout: timeout,
+        idleTimeout: timeout,
+        // Python buffers stdout when it isn't a terminal, which hides progress
+        environment: const {"PYTHONUNBUFFERED": "1"},
         timeoutMessage:
-            "Whisper timed out after ${timeout.inMinutes} minutes. Try a "
-            "shorter audio file.",
+            "Whisper printed nothing for ${timeout.inMinutes} minutes and was "
+            "stopped. Try a shorter audio file.",
         missingMessage: _missingMessage,
       );
       if (result.exitCode != 0) {

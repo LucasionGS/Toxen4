@@ -95,6 +95,23 @@ void main() {
   });
 
   group("readZip", () {
+    test("refuses an archive with too many entries", () {
+      final bytes = _zip({
+        for (var i = 0; i <= ThemePackage.maxEntries; i++) "f$i.txt": [1],
+      });
+
+      expect(
+        () => ThemePackage.readZip(bytes),
+        throwsA(
+          isA<ImportException>().having(
+            (error) => error.message,
+            "message",
+            contains("more than the ${ThemePackage.maxEntries} Toxen reads"),
+          ),
+        ),
+      );
+    });
+
     test("reads theme.json and the images it names", () {
       final theme = ThemeModel.withDefaults(name: "Zipped")
         ..backgroundImage = "background.jpg"

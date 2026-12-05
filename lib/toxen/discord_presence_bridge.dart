@@ -338,14 +338,32 @@ class DiscordPresenceBridge {
     }
     return PresenceActivity(
       kind: isVideo ? PresenceKind.watching : PresenceKind.listening,
-      details: details,
-      state: state,
+      details: _fit(details),
+      state: state == null ? null : _fit(state),
       startTimestamp: startTimestamp,
       largeImage: largeImage,
       largeText: largeText,
       buttonLabel: buttonLabel,
       buttonUrl: buttonUrl,
     );
+  }
+
+  /// Discord rejects `details` and `state` longer than this.
+  static const maxTextLength = 128;
+
+  /// [text] cut to [maxTextLength] UTF-16 code units, ending in an ellipsis.
+  /// Never cuts an emoji in two.
+  static String _fit(String text) {
+    if (text.length <= maxTextLength) return text;
+    final kept = StringBuffer();
+    var length = 0;
+    for (final rune in text.runes) {
+      final width = rune > 0xFFFF ? 2 : 1;
+      if (length + width > maxTextLength - 1) break;
+      kept.writeCharCode(rune);
+      length += width;
+    }
+    return "$kept…";
   }
 
   /// Whether [song]'s media file is a video. A streaming provider's song

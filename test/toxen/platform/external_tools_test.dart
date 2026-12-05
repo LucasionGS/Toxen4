@@ -13,10 +13,11 @@ import "package:toxen/toxen/toxen_exception.dart";
 
 /// One started program, as the fake runner saw it.
 class _Run {
-  _Run(this.executable, this.args);
+  _Run(this.executable, this.args, [this.environment]);
 
   final String executable;
   final List<String> args;
+  final Map<String, String>? environment;
 }
 
 /// Decides what a fake program does: prints [stdoutLines] and [stderrLines],
@@ -47,8 +48,12 @@ class _FakePrograms {
   final runs = <_Run>[];
   final started = StreamController<_Run>.broadcast();
 
-  Future<Process> start(String executable, List<String> args) async {
-    final run = _Run(executable, args);
+  Future<Process> start(
+    String executable,
+    List<String> args, {
+    Map<String, String>? environment,
+  }) async {
+    final run = _Run(executable, args, environment);
     runs.add(run);
     started.add(run);
     return _FakeProcess(handle(run), args);
@@ -218,8 +223,61 @@ void main() {
       );
       final videos = await media.fetchVideoInfo("https://example.test/list");
       expect(videos, hasLength(2));
-      expect(programs.runs.single.args.first, "https://example.test/list");
-      expect(programs.runs.single.args, contains("--dump-json"));
+      final args = programs.runs.single.args;
+      expect(args.sublist(args.length - 2), [
+        "--",
+        "https://example.test/list",
+      ]);
+      expect(args, contains("--dump-json"));
+    });
+
+    test("a link that isn't http(s) never reaches yt-dlp", () async {
+      await build((run) => _Script());
+      for (final url in [
+        "--exec=touch /tmp/owned",
+        "file:///etc/passwd",
+        "ftp://example.test/a",
+        "example.test/a",
+      ]) {
+        await expectLater(
+          media.fetchVideoInfo(url),
+          throwsA(isA<ToxenException>()),
+          reason: url,
+        );
+        await expectLater(
+          media.fetchPlaylist(url),
+          throwsA(isA<ToxenException>()),
+          reason: url,
+        );
+        await expectLater(
+          media.downloadAudio(OnlineVideo(title: "T", originalUrl: url)),
+          throwsA(isA<ToxenException>()),
+          reason: url,
+        );
+      }
+      expect(programs.runs, isEmpty);
+    });
+
+    test("downloads put the link after --", () async {
+      await build((run) {
+        final output = run.args[run.args.indexOf("--output") + 1];
+        return _Script(
+          effect: (_) =>
+              File(output.replaceFirst("%(ext)s", "en.vtt"))
+                  .writeAsString("WEBVTT\n"),
+        );
+      });
+      await media.downloadAudio(
+        const OnlineVideo(title: "T", originalUrl: "https://example.test/1"),
+        subtitleLanguage: "en",
+      );
+      expect(programs.runs, isNotEmpty);
+      for (final run in programs.runs) {
+        expect(run.args.sublist(run.args.length - 2), [
+          "--",
+          "https://example.test/1",
+        ]);
+      }
     });
 
     test("fetchVideoInfo reports a failing yt-dlp", () async {
@@ -538,6 +596,7 @@ void main() {
       expect(fractions, containsAllInOrder([0.25, 0.5, 1.0]));
       final whisperRun = programs.runs.last.args;
       expect(whisperRun, containsAllInOrder(["-f", "srt"]));
+      expect(programs.runs.last.environment, {"PYTHONUNBUFFERED": "1"});
       final folder = whisperRun[whisperRun.indexOf("-o") + 1];
       expect(await Directory(folder).exists(), isFalse);
     });

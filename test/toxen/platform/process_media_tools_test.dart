@@ -169,7 +169,11 @@ final class _FakeFfmpeg {
   /// Emits when a run starts.
   Stream<void> get started => _started.stream;
 
-  Future<Process> start(String executable, List<String> arguments) async {
+  Future<Process> start(
+    String executable,
+    List<String> arguments, {
+    Map<String, String>? environment,
+  }) async {
     runs.add(arguments);
     final process = _FakeProcess(arguments.last, codec, gate?.future);
     _started.add(null);

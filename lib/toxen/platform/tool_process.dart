@@ -7,11 +7,50 @@ import "package:path/path.dart" as p;
 import "../toxen_exception.dart";
 import "media_tools.dart";
 
-/// Starts a process, as [Process.start] does.
+/// Starts a process, as [Process.start] does. [environment] adds variables to
+/// the inherited ones.
 typedef ProcessStarter = Future<Process> Function(
   String executable,
-  List<String> arguments,
-);
+  List<String> arguments, {
+  Map<String, String>? environment,
+});
+
+/// Stops a process and the programs it started (yt-dlp's ffmpeg, for one).
+typedef ProcessTreeKiller = void Function(Process process);
+
+/// Starts a process in its own process group where the OS has `setsid`, so
+/// [killProcessTree] can stop the whole tree.
+Future<Process> startToolProcess(
+  String executable,
+  List<String> arguments, {
+  Map<String, String>? environment,
+}) async {
+  if (!Platform.isWindows && await _hasSetsid()) {
+    return Process.start("setsid", [
+      executable,
+      ...arguments,
+    ], environment: environment);
+  }
+  return Process.start(executable, arguments, environment: environment);
+}
+
+Future<bool>? _setsid;
+
+Future<bool> _hasSetsid() =>
+    _setsid ??= lookUpOnPath("setsid").then((path) => path != null);
+
+/// Kills [process] and its children. On Windows that is `taskkill /T /F`; on
+/// Linux and macOS it is the process group [startToolProcess] made. Without
+/// `setsid` there is no group and only [process] is killed.
+void killProcessTree(Process process) {
+  process.kill();
+  final pid = process.pid;
+  if (pid <= 0) return;
+  final Future<ProcessResult> tree = Platform.isWindows
+      ? Process.run("taskkill", ["/T", "/F", "/PID", "$pid"])
+      : Process.run("kill", ["-KILL", "--", "-$pid"]);
+  tree.then<void>((_) {}, onError: (_) {});
+}
 
 /// Finds the program called [name] on the `PATH`, as `which` does. Returns
 /// its path, or `null` when there is none.
@@ -118,10 +157,12 @@ final class ToolResult {
 /// their lines with `\r`, which counts as a line break).
 ///
 /// With [keepStdout] the standard output lines also come back in
-/// [ToolResult.stdout]. Cancelling [cancel] or passing [timeout] kills the
-/// process; a cancel throws [MediaToolsCancelled], a timeout throws
-/// [MediaToolsException] with [timeoutMessage]. [missingMessage] is the error
-/// when the program can't be started.
+/// [ToolResult.stdout]. Cancelling [cancel], or passing [timeout] (a limit on
+/// the whole run) or [idleTimeout] (a limit on the time between two output
+/// lines), kills the process and its children through [killTree]; a cancel
+/// throws [MediaToolsCancelled], a timeout throws [MediaToolsException] with
+/// [timeoutMessage]. [environment] adds variables for the process.
+/// [missingMessage] is the error when the program can't be started.
 Future<ToolResult> runTool(
   ProcessStarter start,
   String executable,
@@ -131,33 +172,46 @@ Future<ToolResult> runTool(
   bool keepStdout = false,
   ToolCancelToken? cancel,
   Duration? timeout,
+  Duration? idleTimeout,
   String? timeoutMessage,
+  Map<String, String>? environment,
+  ProcessTreeKiller killTree = killProcessTree,
   required String missingMessage,
 }) async {
   if (cancel?.isCancelled ?? false) throw const MediaToolsCancelled();
   final Process process;
   try {
-    process = await start(executable, arguments);
+    process = await start(executable, arguments, environment: environment);
   } on ProcessException catch (error) {
     throw MediaToolsException(missingMessage, cause: error);
   }
   var isTimedOut = false;
-  cancel?.attach(() => process.kill());
-  final timer = timeout == null
-      ? null
-      : Timer(timeout, () {
-          isTimedOut = true;
-          process.kill();
-        });
+  cancel?.attach(() => killTree(process));
+  void expire() {
+    isTimedOut = true;
+    killTree(process);
+  }
+
+  final timer = timeout == null ? null : Timer(timeout, expire);
+  Timer? idleTimer;
+  void touch() {
+    if (idleTimeout == null) return;
+    idleTimer?.cancel();
+    idleTimer = Timer(idleTimeout, expire);
+  }
+
+  touch();
   final tail = <String>[];
   final out = <String>[];
   try {
     await Future.wait([
       _lines(process.stdout).forEach((line) {
+        touch();
         if (keepStdout) out.add(line);
         onStdout?.call(line);
       }),
       _lines(process.stderr).forEach((line) {
+        touch();
         tail.add(line);
         if (tail.length > 8) tail.removeAt(0);
         onStderr?.call(line);
@@ -173,11 +227,39 @@ Future<ToolResult> runTool(
     return ToolResult(exitCode, tail, stdout: out);
   } finally {
     timer?.cancel();
+    idleTimer?.cancel();
     cancel?.detach();
   }
 }
 
-Stream<String> _lines(Stream<List<int>> bytes) => bytes
-    .transform(const Utf8Decoder(allowMalformed: true))
-    .expand((chunk) => chunk.split(RegExp(r"[\r\n]+")))
-    .where((line) => line.isNotEmpty);
+/// Splits [bytes] into lines on `\n` and `\r`. A partial line, and a UTF-8
+/// character cut in two by a chunk, wait for the next chunk to complete them.
+Stream<String> _lines(Stream<List<int>> bytes) async* {
+  final breaks = RegExp(r"[\r\n]+");
+  var pending = StringBuffer();
+  await for (final chunk in bytes.transform(
+    const Utf8Decoder(allowMalformed: true),
+  )) {
+    final last = _lastBreak(chunk);
+    if (last < 0) {
+      pending.write(chunk);
+      continue;
+    }
+    pending.write(chunk.substring(0, last));
+    final complete = pending.toString();
+    pending = StringBuffer(chunk.substring(last + 1));
+    for (final line in complete.split(breaks)) {
+      if (line.isNotEmpty) yield line;
+    }
+  }
+  final rest = pending.toString();
+  if (rest.isNotEmpty) yield rest;
+}
+
+int _lastBreak(String text) {
+  for (var i = text.length - 1; i >= 0; i--) {
+    final unit = text.codeUnitAt(i);
+    if (unit == 0x0A || unit == 0x0D) return i;
+  }
+  return -1;
+}

@@ -188,6 +188,24 @@ void main() {
       expect(File(p.join(folder, "cover (2).png")).readAsStringSync(), "new");
     });
 
+    test("a failed save is reported and the song keeps its paths", () async {
+      final song = await addSong();
+      song.paths.background = "old.png";
+      final info = p.join(library, song.paths.dirname, "info.json");
+      File(info).deleteSync();
+      Directory(info).createSync(); // Writing info.json now fails
+
+      final report = await importer(current: song)
+          .run(DropPlan.of([_file("cover.png"), _file("lyrics.srt")]));
+
+      expect(report.appliedAssets, isEmpty);
+      expect(report.failures, hasLength(2));
+      expect(report.failures.first, contains("cover.png"));
+      expect(song.paths.background, "old.png");
+      expect(song.paths.subtitles, isNull);
+      expect(subtitlesChanged, 0);
+    });
+
     test("asks for a song when assets are dropped with none playing", () async {
       final report = await importer().run(DropPlan.of([_file("cover.png")]));
 
