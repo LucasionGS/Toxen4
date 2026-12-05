@@ -135,6 +135,25 @@ The PWA is installable in Chromium (DevTools `Page.getInstallabilityErrors` repo
 worker: Chrome dropped the offline requirement for installing. Firefox has no installability check to run
 headless, so installing there wasn't tested.
 
+## Storage
+
+Songs and app data live in the origin private file system (OPFS): `appdata/` for settings, statistics, themes and
+thumbnails, `library/<song folder>/` for songs, in Toxen3's device-library layout.
+
+- **One tab at a time.** Each tab keeps whole copies of `settings.json`, `playlists.json` and the statistics, so
+  two tabs would overwrite each other. The first tab holds the Web Lock `toxen4-instance` for its lifetime; a
+  second tab shows "Toxen is already open in another tab" instead of starting. A reload waits up to 2 s for the
+  old page to let go. Browsers without Web Locks get no guard.
+- **Atomic writes.** `createWritable()` writes to a swap file the browser commits on `close()`. Browsers without
+  it (Safari) write through a worker with `createSyncAccessHandle` to `.toxen4-swap-<random>-<size>-<name>`, then
+  `move()` it over the target. If the move fails after the old file was removed, the swap is kept; the next read
+  of that file, or the next library listing, restores the newest complete swap and removes the rest. `move()`
+  is on `FileSystemFileHandle.prototype`, not `FileSystemHandle.prototype`.
+- **Imports stream.** A dropped or picked file is written from its `Blob` with `writable.write(blob)`, so even
+  large videos are never held in memory whole.
+- **No OPFS** (some private windows): everything is kept in memory for the session. Startup shows a warning that
+  nothing survives a reload, and the Import panel's Device storage section says the same.
+
 ## Safari and iOS
 
 Not tested yet (no Safari here). Known limitations, as in Toxen3:

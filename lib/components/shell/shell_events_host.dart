@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:material_ui/material_ui.dart";
 
+import "../../toxen/platform/picked_file.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/song_library.dart";
 import "../../toxen/toxen3_import_gate.dart";
@@ -119,6 +120,15 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
       }
       unawaited(_showWhatsNew());
     }
+    unawaited(_warnIfMemoryOnly());
+  }
+
+  /// Warns once that nothing survives a reload when the browser gave no
+  /// storage (a private window) and the web app fell back to memory.
+  Future<void> _warnIfMemoryOnly() async {
+    final info = await ToxenScope.of(context).platform.deviceStorageInfo();
+    if (!mounted || !(info?.isMemoryOnly ?? false)) return;
+    Notify.error(DeviceStorageInfo.memoryOnlyWarning, expiresIn: null);
   }
 
   /// Shows What's New when this version's notes haven't been shown
