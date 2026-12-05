@@ -8,15 +8,18 @@ import "../../toxen/server/friends.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/song.dart";
 import "../../toxen/song_library.dart";
+import "../../toxen/storage/storage_selector.dart";
 import "../../toxen/sync/sync_engine.dart";
 import "../../toxen/toxen3_import_gate.dart";
 import "../import_panel/toxen3_import_modal.dart";
+import "../music_controls/buffering_overlay.dart";
 import "../notifications/notify.dart";
 import "../sync/sync_notifications_host.dart";
 import "../sync/sync_review.dart";
 import "../sync_conflicts/sync_conflict_modal.dart";
 import "../whats_new/whats_new_modal.dart";
 import "file_drop_host.dart";
+import "shell_controller.dart";
 import "toxen_scope.dart";
 
 /// What the real app's startup hands the shell (`StartupResult`). The
@@ -65,6 +68,7 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
   final _subscriptions = <StreamSubscription<Object?>>[];
   final _serviceSubscriptions = <StreamSubscription<Object?>>[];
   ToxenServices? _services;
+  BufferingOverlay? _buffering;
   LibraryLoadReport? _shownReport;
   bool _isShowingLibraryProgress = false;
 
@@ -96,6 +100,21 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
       services.storyboard.errors.listen(Notify.error),
       services.player.events.started.listen(_sendNowPlaying),
     ]);
+    _buffering?.dispose();
+    _buffering = _bufferingOverlay(services.shell);
+  }
+
+  /// The buffering overlay over the cloud downloads, or `null` while the
+  /// cloud storage isn't configured (before `CloudSync.configure`).
+  static BufferingOverlay? _bufferingOverlay(ShellController shell) {
+    try {
+      return BufferingOverlay(
+        downloads: StorageSelector.cloud.downloadProgress,
+        shell: shell,
+      );
+    } on StateError {
+      return null;
+    }
   }
 
   void _cancelServiceSubscriptions() {
@@ -109,6 +128,7 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
   void dispose() {
     SongLibrary.loadProgress.removeListener(_onLoadProgress);
     _cancelServiceSubscriptions();
+    _buffering?.dispose();
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }

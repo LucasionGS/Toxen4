@@ -6,6 +6,8 @@ Platform columns: `Lin` Linux, `And` Android, `Win` Windows, `mac` macOS, `iOS`,
 
 Status of a row follows from its cells: **planned** (implemented), **dropped** (`— (dropped)`: dead or obsolete in Toxen3; `— (dropped for now)`: extensions, §2.7), **depends on a question** (any `?`, only the video question is left), **not in Toxen3** (no Toxen3 feature: `TODO-*` and rows Toxen3 documents but never built).
 
+Phase 7 audit: [phase7-parity.md](phase7-parity.md) counts the Phase 7 rows by status and lists the open ones.
+
 ## Playback
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
@@ -25,16 +27,16 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | PB-13 | Volume | `components/music_controls/VolumeSlider` + `AudioEngine.volume` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | No mute toggle in Toxen3 |
 | PB-14 | Crossfade | `toxen/audio/SoloudAudioEngine.crossfade` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Two soloud voices with `fadeVolume`; skipped for repeat |
 | PB-15 | On-the-fly transcode | `toxen/integrations/ProcessMediaTools.transcode` | ✓ | — | ✓ | ✓ | — | — | 3 | Phase 3 per §7; mobile and web show 'unsupported format' |
-| PB-16 | Video playback | `components/background/VideoLayer` + `VideoSurface` (`media_kit`), `toxen/video/VideoSync` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Videos play video: audio stays on soloud, the picture is muted (`aid=no`) and seeks when it drifts over 300 ms; follows pause, play, seek and rate, pauses while hidden. Done. Checked: Linux run under Xvfb (video song and `.webm` background, picture shown and in step); Android and web build only; Windows, macOS and iOS not built here (no toolchain) |
-| PB-17 | Streaming buffering overlay | `components/music_controls/BufferingOverlay` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; cloud streaming only |
+| PB-16 | Video playback | `components/background/VideoLayer` + `VideoSurface` (`media_kit`), `toxen/video/VideoSync` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done. Checked: Linux run under Xvfb (video song and `.webm` background, picture shown and in step); Android and web build only; Windows, macOS and iOS not built here (no toolchain) Videos play video: audio stays on soloud, the picture is muted (`aid=no`) and seeks when it drifts over 300 ms; follows pause, play, seek and rate, pauses while hidden. |
+| PB-17 | Streaming buffering overlay | `components/music_controls/BufferingOverlay` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/music_controls/buffering_overlay.dart` (`BufferingOverlay`, wired in `ShellEventsHost`) shows "Buffering..." while `CloudSongStorage.downloadProgress` reports an audio or video download (cloud songs play from the cache, no URL streaming); provider songs show `transcodeProgress`. Added in the Phase 7 audit; `buffering_overlay_test.dart`. §2.9; cloud streaming only |
 | PB-18 | OS media session | `toxen/platform/AudioServiceMediaSession`, `SmtcMediaSession` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 5 | MPRIS on Linux, SMTC on Windows; seek and position is P-07 (approved) |
 | PB-19 | Duration capture | `toxen/Song.saveDuration` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 |  |
 | PB-20 | Playback rate | `toxen/audio/AudioEngine.playbackRate` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | No general UI, used by the storyboard editor |
 | PB-21 | Startup playback | `bootstrap.dart` `startPlaybackOrLogin` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Web does not autoplay (PWA-09) |
 | PB-22 | Pause with click | `components/background/Background` (tap handler) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | `pauseWithClick` (SET-14) |
 | PB-23 | Editor lock | `toxen/ToxenInteractionMode` guard in `toxen/MusicPlayerController` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
-| PB-24 | Deferred media swap | `toxen/MusicPlayerController` deferred media swap | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; only matters when sync replaces media |
-| PB-25 | Provider audio | `toxen/integrations/providers/Provider.getAudioSource` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web needs the server proxy (PRV-05, §2.9) Done: `MusicPlayerController._loadProviderSong` resolves `ProviderManager.getAudioSource` on every play and loads `AudioSource.url`; `SoloudAudioEngine` downloads it with `fetchAudioBytes` (progress feeds the buffering bar, PB-17), then plays from memory (`loadMem`, the same on web, where the proxy URL carries CORS). Provider and download errors go out on `events.error`; media session and statistics run as for files. Whole stream is held in memory. Tests: `provider_playback_test.dart` |
+| PB-24 | Deferred media swap | `toxen/MusicPlayerController` deferred media swap | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Open: sync never swaps media mid-play and the next play reads the new media, but repeat (or a single playable song) restarts the old track (`MusicPlayerController._restart`); Toxen3 loads the new media on repeat (`bootstrap.ts` `pendingMediaChanges`). §2.9; only matters when sync replaces media |
+| PB-25 | Provider audio | `toxen/integrations/providers/Provider.getAudioSource` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `MusicPlayerController._loadProviderSong` resolves `ProviderManager.getAudioSource` on every play and loads `AudioSource.url`; `SoloudAudioEngine` downloads it with `fetchAudioBytes` (progress feeds the buffering bar, PB-17), then plays from memory (`loadMem`, the same on web, where the proxy URL carries CORS). Provider and download errors go out on `events.error`; media session and statistics run as for files. Whole stream is held in memory. Tests: `provider_playback_test.dart` Web needs the server proxy (PRV-05, §2.9) |
 | PB-26 | App title | `toxen_app/ToxenApp.setTitle` + `WindowController.setTitle` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Window title on desktop, tab title on web |
 
 ## Queue and history
@@ -62,23 +64,23 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | LIB-06 | Missing media recovery | `toxen/SongLibrary` missing-media recovery | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | §6.2: import flags missing media, never deletes |
 | LIB-07 | Song info from file name | `toxen/SongLibrary.buildSongInfo` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | P-08 (approved): read file tags first via `toxen_tags` |
 | LIB-08 | Import a media file | `toxen/SongLibrary.importLocal` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Mobile and web import through the picker (§6.2) |
-| LIB-09 | Drag and drop onto the window | `desktop_drop` + `components/background/Background` drop target + `toxen/import/DropImporter` | ✓ | — | ✓ | ✓ | — | ✓ | 7 | IMP-01..03; `.theme.zip` and folders desktop only |
+| LIB-09 | Drag and drop onto the window | `desktop_drop` + `components/background/Background` drop target + `toxen/import/DropImporter` | ✓ | — | ✓ | ✓ | — | ✓ | 7 | Done: `components/shell/file_drop_host.dart` over `desktop_drop` (`toxen_platform_io.dart`) into `DropImporter`; `file_drop_host_test.dart`, `drop_importer_test.dart`, `dropped_files_test.dart`. IMP-01..03; `.theme.zip` and folders desktop only |
 | LIB-10 | Sorting | `toxen/SongLibrary.sort` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | B-10: artist-less songs sort last; P-04 (approved) adds more sorts |
 | LIB-11 | Search | `components/song_panel/SearchField` + `toxen/SongLibrary.search` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
-| LIB-12 | Library filter | `components/song_panel/LibraryFilter` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | §2.9 |
+| LIB-12 | Library filter | `components/song_panel/LibraryFilter` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | Done: `components/sync/library_filter.dart` above the list in `song_panel.dart`, stored in `libraryFilter`; `sync_ui_logic_test.dart`. §2.9 |
 | LIB-13 | Song row | `components/song_panel/SongElement` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Sync badge part is SYNC-02 (§2.9) |
 | LIB-14 | Row actions | `components/song_panel/SongElement` gestures | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Mobile: tap and long press; P-06 (approved) desktop context menu |
 | LIB-15 | Multi-select | `components/song_panel/SongElement` selection | ✓ | — | ✓ | ✓ | — | ✓ | 4 | Ctrl+click and drag; no mobile equivalent in Toxen3 |
 | LIB-16 | Song context menu (single) | `components/song_panel/SongContextMenu` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Open in explorer desktop only; sync actions §2.9 |
 | LIB-17 | Song context menu (multi) | `components/song_panel/SongContextMenu` multi | ✓ | — | ✓ | ✓ | — | ✓ | 4 | Needs multi-select |
 | LIB-18 | Delete song | `components/song_panel/DeleteSongDialog` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Cloud and everywhere scopes need §2.9 |
-| LIB-19 | Trim song | `toxen/integrations/ProcessMediaTools.trim` + `TrimSongDialog` | ✓ | — | ✓ | ✓ | — | — | 7 | B-05: use the target song's duration Done in Phase 7 step 3 |
+| LIB-19 | Trim song | `toxen/integrations/ProcessMediaTools.trim` + `TrimSongDialog` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `MediaTools.trim` + `TrimSongDialog` from the song menu (`song_media_tools.dart`), Phase 7 step 3. B-05: use the target song's duration |
 | LIB-20 | Copy/paste song settings | `toxen/SongSettingsClipboard` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | System clipboard, marked JSON |
 | LIB-21 | Copy UID | `toxen/Song.copyUid` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Advanced UI flag |
 | LIB-22 | Music panel header | `components/song_panel/SongPanelHeader` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Sync button §2.9 |
 | LIB-23 | Show playing track | `toxen_app/ToxenApp.showCurrentSong` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Ctrl+Shift+F (KEY-02) |
-| LIB-24 | Convert all necessary | `toxen/SongLibrary.convertAllNecessary` via `ProcessMediaTools` | ✓ | — | ✓ | ✓ | — | — | 7 | Advanced UI flag |
-| LIB-25 | Export song package | `toxen/import/TxzPackage.export` | ✓ | — | ✓ | ✓ | — | — | 7 | Local songs only |
+| LIB-24 | Convert all necessary | `toxen/SongLibrary.convertAllNecessary` via `ProcessMediaTools` | ✓ | — | ✓ | ✓ | — | — | 7 | Open: no batch convert. Single songs convert with "Convert to MP3" (`MediaTools.convert`, song menu), but there is no Advanced-tab "Convert all necessary" (3 at a time, per-song and overall toasts). Advanced UI flag |
+| LIB-25 | Export song package | `toxen/import/TxzPackage.export` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `TxzPackage.export` (`toxen/import/txz_package.dart`) from the Export tab; `txz_package_test.dart`. Local songs only |
 | LIB-26 | Song data model | `toxen/Song` (ISong-compatible JSON) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | §2.8; B-11 persists generated uid; Toxen4-only fields in `.toxen4.json` (§6.3) |
 | LIB-27 | Total durations | `components/about/AboutSection` + `toxen/Song.calculateFullDuration` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 
@@ -91,11 +93,11 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | ED-03 | General tab | `components/edit_song/GeneralTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | ED-04 | Files & Media tab | `components/edit_song/FilesMediaTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Provider fields need Phase 7 |
 | ED-05 | Background picker | `components/edit_song/BackgroundFileSelector` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Cloud upload part §2.9 |
-| ED-06 | Whisper transcription | `toxen/integrations/ProcessMediaTools.whisper` | ✓ | — | ✓ | ✓ | — | — | 7 | Advanced UI flag; needs openai-whisper installed Done: `WhisperRunner`, `components/edit_song/whisper_button.dart` and the subtitle editor Generate button; needs `whisper` (openai-whisper) on the PATH, so not possible on mobile and web (no processes) |
+| ED-06 | Whisper transcription | `toxen/integrations/ProcessMediaTools.whisper` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `WhisperRunner`, `components/edit_song/whisper_button.dart` and the subtitle editor Generate button; needs `whisper` (openai-whisper) on the PATH, so not possible on mobile and web (no processes) Advanced UI flag; needs openai-whisper installed |
 | ED-07 | Visualizer tab | `components/edit_song/VisualizerTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | ED-08 | Effects tab | `components/edit_song/EffectsTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | ED-09 | Floating Title tab | `components/edit_song/FloatingTitleTab` + `ScreenPositionSelector` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Swapped help texts in Toxen3 not copied |
-| ED-10 | Export tab | `components/edit_song/ExportTab` | ✓ | — | ✓ | ✓ | — | — | 7 | Package is local desktop only |
+| ED-10 | Export tab | `components/edit_song/ExportTab` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `components/edit_song/tabs/export_tab.dart` (package via `TxzPackage`, single files via `SongFileExport`); `song_file_export_test.dart`, `txz_package_test.dart`. Package is local desktop only |
 | ED-11 | Playlist-specific song settings | `toxen/Song.getPlaylistSettings` + `components/edit_song/EditSongPanel` playlist mode | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | B-08: keyed by playlist id, migrated on import |
 | ED-12 | Override resolution | `toxen/SettingsResolver` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Ported key for key from toxen3-data.md §4 |
 | ED-13 | Song fields without UI | `components/edit_song/VisualizerTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | P-03 (approved) adds the UI |
@@ -152,23 +154,23 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | SET-30 | `shuffleDefaultBackgrounds` (bool) | `toxen/settings.dart` key `shuffleDefaultBackgrounds` + `components/settings_panel/BackgroundTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | SET-31 | `backgroundDim` (0–100) | `toxen/settings.dart` key `backgroundDim` + `components/settings_panel/BackgroundTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | SET-32 | `showAdvancedSettings` (bool) | `toxen/settings.dart` key `showAdvancedSettings` + `components/settings_panel/AdvancedTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
-| SET-33 | `remoteServer` (string) | `toxen/settings.dart` key `remoteServer` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; no UI |
+| SET-33 | `remoteServer` (string) | `toxen/settings.dart` key `remoteServer` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `SettingKeys.remoteServer`, read through `ServerConfig.resolve` by `CloudSync` and `ProviderManager`; no UI, as in Toxen3. §2.9; no UI |
 | SET-34 | `progressBarShowMs` (bool) | `toxen/settings.dart` key `progressBarShowMs` + `components/settings_panel/AdvancedTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
-| SET-35 | `discordPresence` (bool) | `toxen/settings.dart` key `discordPresence` + `components/settings_panel/AdvancedTab` | ✓ | — | ✓ | ✓ | — | — | 7 | Checkbox hidden on mobile and web |
-| SET-36 | `discordPresenceDetailed` (bool) | `toxen/settings.dart` key `discordPresenceDetailed` + `components/settings_panel/AdvancedTab` | ✓ | — | ✓ | ✓ | — | — | 7 |  |
-| SET-37 | `hueEnabled` (bool) | `toxen/settings.dart` key `hueEnabled` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | iOS untested (PLAN §3 note 6); Android is an extra |
-| SET-38 | `hueBridgeIp`, `hueBridgeId`, `hueUsername`, `hueClientkey`, `hueEntertainmentAreaId` (strings) | `toxen/settings.dart` key `hueBridgeIp`, `hueBridgeId`, `hueUsername`, `hueClientkey`, `hueEntertainmentAreaId` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Plain in `settings.json` as in Toxen3 (S-02 covers the login token only) |
-| SET-39 | `hueBrightness` (0–100) | `toxen/settings.dart` key `hueBrightness` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 |  |
-| SET-40 | `hueSyncMode` ("uniform"/"spectrum") | `toxen/settings.dart` key `hueSyncMode` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 |  |
-| SET-41 | `hueSyncIntensity` (0.1–2) | `toxen/settings.dart` key `hueSyncIntensity` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 |  |
-| SET-42 | `hueRainbowSpread` (bool) | `toxen/settings.dart` key `hueRainbowSpread` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 |  |
-| SET-43 | `hueUpdateRate` (10–60 Hz) | `toxen/settings.dart` key `hueUpdateRate` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 |  |
-| SET-44 | `hueDebug` (bool) | `toxen/settings.dart` key `hueDebug` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Verbose `toxen_hue` logging instead of `DEBUG=node-dtls-client*` |
-| SET-45 | `acceptedResponsibility` (bool) | `toxen/settings.dart` key `acceptedResponsibility` + `components/import_panel/MediaDownloaderTerms` | ✓ | — | ✓ | ✓ | — | — | 7 |  |
-| SET-46 | `settingsUpdatedAt` (map) | `toxen/settings.dart` key `settingsUpdatedAt` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; no UI |
-| SET-47 | `autoSync` (bool) | `toxen/settings.dart` key `autoSync` + `components/sync/SyncSettings` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| SET-48 | `libraryFilter` ("all"/"local"/"cloud") | `toxen/settings.dart` key `libraryFilter` + `components/song_panel/LibraryFilter` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | §2.9 |
-| SET-49 | `remoteSyncOnStartup`, `remoteSyncOnSongEdit` (deprecated) | `toxen/settings.dart` key `remoteSyncOnStartup`, `remoteSyncOnSongEdit` (deprecated) | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | §2.9; read on import, migrated to `autoSync` |
+| SET-35 | `discordPresence` (bool) | `toxen/settings.dart` key `discordPresence` + `components/settings_panel/AdvancedTab` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: "Discord Presence" in `advanced_tab.dart`, shown only where Discord presence exists; `DiscordPresenceBridge` connects and disconnects live. Checkbox hidden on mobile and web |
+| SET-36 | `discordPresenceDetailed` (bool) | `toxen/settings.dart` key `discordPresenceDetailed` + `components/settings_panel/AdvancedTab` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: detailed checkbox in `advanced_tab.dart`, read by `DiscordPresenceBridge`; `discord_presence_bridge_test.dart`. |
+| SET-37 | `hueEnabled` (bool) | `toxen/settings.dart` key `hueEnabled` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done: row in `components/settings_panel/tabs/hue_tab.dart`, read by `HueManager`; `hue_tab_test.dart`, `hue_manager_test.dart`. iOS untested (PLAN §3 note 6); Android is an extra |
+| SET-38 | `hueBridgeIp`, `hueBridgeId`, `hueUsername`, `hueClientkey`, `hueEntertainmentAreaId` (strings) | `toxen/settings.dart` key `hueBridgeIp`, `hueBridgeId`, `hueUsername`, `hueClientkey`, `hueEntertainmentAreaId` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done: row in `components/settings_panel/tabs/hue_tab.dart`, read by `HueManager`; `hue_tab_test.dart`, `hue_manager_test.dart`. Plain in `settings.json` as in Toxen3 (S-02 covers the login token only) |
+| SET-39 | `hueBrightness` (0–100) | `toxen/settings.dart` key `hueBrightness` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done: row in `components/settings_panel/tabs/hue_tab.dart`, read by `HueManager`; `hue_tab_test.dart`, `hue_manager_test.dart`. |
+| SET-40 | `hueSyncMode` ("uniform"/"spectrum") | `toxen/settings.dart` key `hueSyncMode` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done: row in `components/settings_panel/tabs/hue_tab.dart`, read by `HueManager`; `hue_tab_test.dart`, `hue_manager_test.dart`. |
+| SET-41 | `hueSyncIntensity` (0.1–2) | `toxen/settings.dart` key `hueSyncIntensity` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done: row in `components/settings_panel/tabs/hue_tab.dart`, read by `HueManager`; `hue_tab_test.dart`, `hue_manager_test.dart`. |
+| SET-42 | `hueRainbowSpread` (bool) | `toxen/settings.dart` key `hueRainbowSpread` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done: row in `components/settings_panel/tabs/hue_tab.dart`, read by `HueManager`; `hue_tab_test.dart`, `hue_manager_test.dart`. |
+| SET-43 | `hueUpdateRate` (10–60 Hz) | `toxen/settings.dart` key `hueUpdateRate` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done: row in `components/settings_panel/tabs/hue_tab.dart`, read by `HueManager`; `hue_tab_test.dart`, `hue_manager_test.dart`. |
+| SET-44 | `hueDebug` (bool) | `toxen/settings.dart` key `hueDebug` + `components/settings_panel/HueTab` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done: row in `components/settings_panel/tabs/hue_tab.dart`, read by `HueManager`; `hue_tab_test.dart`, `hue_manager_test.dart`. Verbose `toxen_hue` logging instead of `DEBUG=node-dtls-client*` |
+| SET-45 | `acceptedResponsibility` (bool) | `toxen/settings.dart` key `acceptedResponsibility` + `components/import_panel/MediaDownloaderTerms` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: stored by the terms gate in `components/import_panel/media_downloader_modal.dart`. |
+| SET-46 | `settingsUpdatedAt` (map) | `toxen/settings.dart` key `settingsUpdatedAt` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: stamped and merged by `SyncedItems` (`toxen/sync/synced_items.dart`); no UI, as in Toxen3; `synced_items_test.dart`. §2.9; no UI |
+| SET-47 | `autoSync` (bool) | `toxen/settings.dart` key `autoSync` + `components/sync/SyncSettings` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: switch in `components/sync/sync_settings_tab.dart`, read by `SyncEngine`; `sync_engine_test.dart`. §2.9 |
+| SET-48 | `libraryFilter` ("all"/"local"/"cloud") | `toxen/settings.dart` key `libraryFilter` + `components/song_panel/LibraryFilter` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | Done: `components/sync/library_filter.dart` + `song_panel.dart`; `sync_ui_logic_test.dart`. §2.9 |
+| SET-49 | `remoteSyncOnStartup`, `remoteSyncOnSongEdit` (deprecated) | `toxen/settings.dart` key `remoteSyncOnStartup`, `remoteSyncOnSongEdit` (deprecated) | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | Done: `settings_migrations.dart` drops them and sets `autoSync`; `settings_migrations_test.dart`. §2.9; read on import, migrated to `autoSync` |
 | SET-50 | `hideOffScreenSongElements` (bool) | `toxen/settings.dart` key `hideOffScreenSongElements` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Setting kept for import only; Flutter lists are always lazy |
 | SET-51 | `enableThumbnailCache` (bool) | `toxen/settings.dart` key `enableThumbnailCache` + `components/settings_panel/PerformanceTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | P-13 (approved) adds a disk cache |
 | SET-52 | `lowPerformanceMode` (bool) | `toxen/settings.dart` key `lowPerformanceMode` + `components/settings_panel/PerformanceTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | P-10 (approved) also stops decorative animations |
@@ -194,7 +196,7 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | SET-72 | `rawAudioMode` (bool) | `toxen/settings.dart` key `rawAudioMode` + `components/settings_panel/AdvancedTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Kept for import; Toxen4 only turns off effects (PLAN §2.5) |
 | SET-73 | `lastShownChangeNotesVersion` (string) | `toxen/settings.dart` key `lastShownChangeNotesVersion` + `components/whats_new/WhatsNewModal` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | SET-74 | `enabledExtensions` (map) | — (dropped for now) | — | — | — | — | — | — | — | Extensions dropped for now (§2.7); key preserved on import and save, no UI |
-| SET-75 | `providers` (map) | `toxen/settings.dart` key `providers` + `components/settings_panel/ProviderIntegrations` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web needs the server proxy (§2.9) |
+| SET-75 | `providers` (map) | `toxen/settings.dart` key `providers` + `components/settings_panel/ProviderIntegrations` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: per-provider options under `SettingKeys.providers` (`providers/provider.dart`), edited in `tabs/integrations_tab.dart`; `providers_test.dart`. Web needs the server proxy (§2.9) |
 | SET-76 | Settings tab memory | `components/settings_panel/SettingsPanel` tab memory | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Toxen3 id mismatch bug not copied |
 | SET-77 | Web limitation notice | `components/settings_panel/GeneralTab` web notice | — | — | — | — | — | ✓ | 6 |  |
 | SET-78 | Settings persistence | `toxen/Settings.load/save` + `toxen/storage/SongStorage` atomic write | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Web uses `localStorage` keys `toxen4.`; critical startup step kept |
@@ -246,7 +248,7 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | VIS-41 | Floating title | `components/background/FloatingTitle` (`CustomPainter`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Calibri Light when installed, else bundled Carlito (§4.1) |
 | VIS-42 | Floating title override | `components/background/FloatingTitle.shouldOverride` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | VIS-43 | Miniplayer title sizing | `components/background/FloatingTitle` miniplayer sizing | ✓ | — | ✓ | ✓ | — | — | 4 |  |
-| VIS-44 | Rendered colour export | `components/background/VisualizerPainter.renderedColor`, `audioLevels` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Consumer is Hue only |
+| VIS-44 | Rendered colour export | `components/background/VisualizerPainter.renderedColor`, `audioLevels` | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done: `HueManager` reads the resolved visualizer colour and rainbow, and band levels from `hueSpectrumReader(engine.readSpectrum)` (`bootstrap.dart`); `hue_manager_test.dart`. Consumer is Hue only |
 | VIS-45 | Visualizer start | `toxen/audio/SoloudAudioEngine.init` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 2 | Web needs a user gesture |
 
 ## Backgrounds and storyboards
@@ -260,7 +262,7 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | BG-05 | Background change | `components/background/BackgroundImage` preload + swap | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Cache-bust with `hash` |
 | BG-06 | Background blur | — (not in Toxen3) | — | — | — | — | — | — | — | Not present in Toxen3 either |
 | BG-07 | Video as background | `components/background/VideoLayer` (loops muted, covers and pulses like the image), `toxen/video/sceneVideo` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done. Checked: Linux run under Xvfb (video song and `.webm` background, picture shown and in step); Android and web build only; Windows, macOS and iOS not built here (no toolchain) |
-| BG-08 | `.webm` as image | `toxen/video/sceneVideo` + `components/background/VideoLayer`; `SceneImages` skips video files | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | B-03 fix: played through the video layer. Done. Checked: Linux run under Xvfb (video song and `.webm` background, picture shown and in step); Android and web build only; Windows, macOS and iOS not built here (no toolchain) |
+| BG-08 | `.webm` as image | `toxen/video/sceneVideo` + `components/background/VideoLayer`; `SceneImages` skips video files | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done. Checked: Linux run under Xvfb (video song and `.webm` background, picture shown and in step); Android and web build only; Windows, macOS and iOS not built here (no toolchain) B-03 fix: played through the video layer. |
 | BG-09 | Asset preloading | `toxen/storyboard/StoryboardParser.preloadAssets` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | SB-01 | Storyboard file | `toxen/storyboard/StoryboardParser` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Same `.tsb` YAML; pure Dart, `tool/` runnable |
 | SB-02 | Variables | `toxen/storyboard/StoryboardParser` variables | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | B-02: resolve `$vars` and keep them on save |
@@ -285,13 +287,13 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | SB-21 | Components: Philips Hue | `toxen/storyboard/components/hue_*` (four components) | ✓ | ✓ | ✓ | ✓ | ~ | — | 7 | Done: writes to `HueManager.instance`; no-op without it |
 | SB-22 | Documented but missing components | `toxen/storyboard/components/visualizer_shuffle`, `visualizer_normalize`, `visualizer_pulse_background`, `background` alias | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | B-14: add the four documented components; the settings they toggle exist |
 | SB-23 | Reload storyboard | `toxen_app/ToxenApp.reloadStoryboard` + `toxen/platform/ToxenPlatform` menu | ✓ | — | ✓ | ✓ | — | — | 4 | Ctrl+Shift+S (KEY-12) |
-| SB-24 | Storyboard editor mode | `components/storyboard_editor/StoryboardEditor` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Convert to .OGG offer needs `ProcessMediaTools` (desktop). Parity screenshots: [warning](parity-screens/phase7/x-storyboard-warning.png), [editor](parity-screens/phase7/j-storyboard-editor.png), [mobile](parity-screens/phase7/m-storyboard-editor.png) |
-| SB-25 | Editor toolbar | `components/storyboard_editor/EditorToolbar` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
-| SB-26 | Timeline canvas | `components/storyboard_editor/TimelineCanvas` (`CustomPainter`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Toxen3 pointer model: middle drag, wheel zoom. Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
-| SB-27 | Numpad corner pulses | `components/storyboard_editor/StoryboardEditor` numpad capture | ✓ | — | ✓ | ✓ | — | ✓ | 7 | Needs a numpad. Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
-| SB-28 | Event modal | `components/storyboard_editor/EventDialog` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Parity screenshots: [dialog](parity-screens/phase7/x-event-dialog.png) |
-| SB-29 | Undo/redo | `components/storyboard_editor/StoryboardHistory` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | 50 snapshots. Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
-| SB-30 | BPM finder | `components/storyboard_editor/BpmFinder` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
+| SB-24 | Storyboard editor mode | `components/storyboard_editor/StoryboardEditor` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/storyboard_editor/` (`storyboard_editor.dart`, `storyboard_editor_controller.dart`); `editor_logic_test.dart`, `timeline_geometry_test.dart`. Convert to .OGG offer needs `ProcessMediaTools` (desktop). Parity screenshots: [warning](parity-screens/phase7/x-storyboard-warning.png), [editor](parity-screens/phase7/j-storyboard-editor.png), [mobile](parity-screens/phase7/m-storyboard-editor.png) |
+| SB-25 | Editor toolbar | `components/storyboard_editor/EditorToolbar` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/storyboard_editor/` (`editor_toolbar.dart`); `editor_logic_test.dart`, `timeline_geometry_test.dart`. Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
+| SB-26 | Timeline canvas | `components/storyboard_editor/TimelineCanvas` (`CustomPainter`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/storyboard_editor/` (`timeline_canvas.dart`, `timeline_geometry.dart`); `editor_logic_test.dart`, `timeline_geometry_test.dart`. Toxen3 pointer model: middle drag, wheel zoom. Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
+| SB-27 | Numpad corner pulses | `components/storyboard_editor/StoryboardEditor` numpad capture | ✓ | — | ✓ | ✓ | — | ✓ | 7 | Done: `components/storyboard_editor/` (`numpad_pulses.dart`); `editor_logic_test.dart`, `timeline_geometry_test.dart`. Needs a numpad. Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
+| SB-28 | Event modal | `components/storyboard_editor/EventDialog` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/storyboard_editor/` (`event_dialog.dart`); `editor_logic_test.dart`, `timeline_geometry_test.dart`. Parity screenshots: [dialog](parity-screens/phase7/x-event-dialog.png) |
+| SB-29 | Undo/redo | `components/storyboard_editor/StoryboardHistory` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/storyboard_editor/` (`storyboard_history.dart`); `editor_logic_test.dart`, `timeline_geometry_test.dart`. 50 snapshots. Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
+| SB-30 | BPM finder | `components/storyboard_editor/BpmFinder` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/storyboard_editor/` (`bpm_finder.dart`, `bpm_tapper.dart`); `editor_logic_test.dart`, `timeline_geometry_test.dart`. Parity screenshots: [editor](parity-screens/phase7/j-storyboard-editor.png) |
 | SB-31 | Storyboard editor side panel | — (dropped) | — | — | — | — | — | — | — | Dead in Toxen3 (unverified): nothing opens the panel |
 
 ## Subtitles
@@ -307,14 +309,14 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | SUB-07 | Subtitles as floating title | `components/background/FloatingTitle` subtitle source | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | SUB-08 | Layout tweaks | `components/subtitles/SubtitlesOverlay` layout | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Miniplayer variant is desktop only |
 | SUB-09 | Subtitles panel | `components/subtitle_editor/SubtitlePanel` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
-| SUB-10 | Subtitle editor (fullscreen) | `components/subtitle_editor/SubtitleEditor` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 |  |
-| SUB-11 | Cue list | `components/subtitle_editor/SubtitleCueList` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 |  |
-| SUB-12 | Timeline | `components/subtitle_editor/SubtitleTimeline` (`CustomPainter`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 |  |
-| SUB-13 | Style events | `components/subtitle_editor/SubtitleStyleRow` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 |  |
-| SUB-14 | Formats and lossy warning | `components/subtitle_editor/SubtitleEditorController.save` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Lossy-format warning kept |
-| SUB-15 | Live preview | `components/subtitle_editor/SubtitleEditorController.applyPreview` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 |  |
-| SUB-16 | Editor undo/redo and clipboard | `components/subtitle_editor/SubtitleEditorController` history + clipboard | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 |  |
-| SUB-17 | Whisper generation | `toxen/integrations/ProcessMediaTools.whisper` | ✓ | — | ✓ | ✓ | — | — | 7 | See ED-06 Done: `WhisperRunner`, `components/edit_song/whisper_button.dart` and the subtitle editor Generate button; needs `whisper` (openai-whisper) on the PATH, so not possible on mobile and web (no processes) |
+| SUB-10 | Subtitle editor (fullscreen) | `components/subtitle_editor/SubtitleEditor` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/subtitle_editor/subtitle_editor.dart`; `subtitle_editor_controller_test.dart`. |
+| SUB-11 | Cue list | `components/subtitle_editor/SubtitleCueList` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/subtitle_editor/subtitle_cue_list.dart`; `subtitle_editor_controller_test.dart`. |
+| SUB-12 | Timeline | `components/subtitle_editor/SubtitleTimeline` (`CustomPainter`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/subtitle_editor/subtitle_timeline.dart`; `subtitle_editor_controller_test.dart`. |
+| SUB-13 | Style events | `components/subtitle_editor/SubtitleStyleRow` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/subtitle_editor/subtitle_style_row.dart`; `subtitle_editor_controller_test.dart`. |
+| SUB-14 | Formats and lossy warning | `components/subtitle_editor/SubtitleEditorController.save` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `SubtitleEditorController.saveWarnings` (`SubtitleDraft.warningsFor`) is asked before saving in `subtitle_editor.dart`; TST, SRT, VTT and LRC writers; `subtitle_draft_test.dart`, `subtitle_writers_test.dart`. Lossy-format warning kept |
+| SUB-15 | Live preview | `components/subtitle_editor/SubtitleEditorController.applyPreview` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/subtitle_editor/subtitle_editor_controller.dart`; `subtitle_editor_controller_test.dart` (`applyPreview`). |
+| SUB-16 | Editor undo/redo and clipboard | `components/subtitle_editor/SubtitleEditorController` history + clipboard | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/subtitle_editor/subtitle_editor_controller.dart`; `subtitle_editor_controller_test.dart` (history and cue clipboard). |
+| SUB-17 | Whisper generation | `toxen/integrations/ProcessMediaTools.whisper` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `WhisperRunner`, `components/edit_song/whisper_button.dart` and the subtitle editor Generate button; needs `whisper` (openai-whisper) on the PATH, so not possible on mobile and web (no processes) See ED-06 |
 
 ## Audio effects
 
@@ -338,7 +340,7 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | THM-02 | Theme model | `toxen/theme` `ThemeModel` + `ToxenColors` | ~ | ~ | ~ | ~ | ~ | ~ | 4 | No `customCSS`; theme `formatVersion: 2` (§2.8, §4.2) |
 | THM-03 | Theme colour groups | `ToxenColors extends ThemeExtension` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Alpha variants as getters (B-13 derives `accentColorRgb`) |
 | THM-04 | Theme editor | `components/theme_editor/ThemeEditorPanel` | ~ | ~ | ~ | ~ | ~ | ~ | 4 | Custom CSS field gone; CSS variables mapped to fields on import (§4.2) |
-| THM-05 | Theme import/export | `toxen/theme` import/export + `components/settings_panel/ThemeAppearanceTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | `.theme.zip` desktop only (IMP-09) |
+| THM-05 | Theme import/export | `toxen/theme` import/export + `components/settings_panel/ThemeAppearanceTab` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `ThemePackage` import and export (`toxen/import/theme_package.dart`) from `theme_appearance_tab.dart` via `theme_files.dart`; `theme_package_test.dart`, `theme_css_mapping_test.dart`. `.theme.zip` desktop only (IMP-09) |
 | THM-06 | Autogenerated theme | `toxen/theme.autogenerate` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Ported from `Theme.ts` |
 | THM-07 | Default visualizer colour from theme | `toxen/SettingsResolver.getDefaultColor` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | THM-08 | Theme background images | `components/background/BackgroundController` + `components/sidepanel/Sidepanel` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
@@ -418,9 +420,9 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | KEY-15 | Ctrl+F11 | `Shortcuts`/`Actions` miniplayer | ✓ | — | ✓ | ✓ | — | — | 4 |  |
 | KEY-16 | F12 | — (dropped) | — | — | — | — | — | — | — | Electron DevTools; Dart DevTools only in debug builds |
 | KEY-17 | Media keys | `hotkey_manager` + `MediaSession` handlers | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 5 | Android/iOS use notification and lock screen; no global shortcuts in Toxen3 |
-| KEY-18 | Storyboard editor keys | `components/storyboard_editor/StoryboardEditor` key map | ✓ | ~ | ✓ | ✓ | ~ | ✓ | 7 | And/iOS: hardware keyboard only |
-| KEY-19 | BPM finder | `components/storyboard_editor/BpmFinder` T key | ✓ | ~ | ✓ | ✓ | ~ | ✓ | 7 |  |
-| KEY-20 | Subtitle editor keys | `components/subtitle_editor/SubtitleEditor` key map | ✓ | ~ | ✓ | ✓ | ~ | ✓ | 7 |  |
+| KEY-18 | Storyboard editor keys | `components/storyboard_editor/StoryboardEditor` key map | ✓ | ~ | ✓ | ✓ | ~ | ✓ | 7 | Done: key map in `storyboard_editor.dart`; `editor_logic_test.dart`. And/iOS: hardware keyboard only |
+| KEY-19 | BPM finder | `components/storyboard_editor/BpmFinder` T key | ✓ | ~ | ✓ | ✓ | ~ | ✓ | 7 | Done: T key in `storyboard_editor.dart` taps `bpm_tapper.dart`. |
+| KEY-20 | Subtitle editor keys | `components/subtitle_editor/SubtitleEditor` key map | ✓ | ~ | ✓ | ✓ | ~ | ✓ | 7 | Done: shortcut map in `subtitle_editor.dart` (Ctrl+S, Ctrl+Z, Ctrl+Shift+Z and the cue keys). |
 | KEY-21 | Storyboard side panel Space | — (dropped) | — | — | — | — | — | — | — | Dead in Toxen3: the storyboard side panel is dead (SB-31) |
 | KEY-22 | Field keys | field-level `Shortcuts` in each form | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 
@@ -430,13 +432,13 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 |---|---|---|---|---|---|---|---|---|---|---|
 | FMT-01 | Web-native audio | `toxen/media_formats` + soloud decoders | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Linux uses system FFmpeg libs (§2.5); webm/mka may need `toxen_decode` |
 | FMT-02 | Transcoded audio | `toxen/integrations/ProcessMediaTools.transcode` | ✓ | — | ✓ | ✓ | — | — | 3 | Mobile and web show "unsupported format" |
-| FMT-03 | Web-native video | `media_kit` (`components/background/VideoSurface`) + `toxen/media_formats` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web plays OPFS files through a `blob:` URL of the `File`, revoked on release. Done. Checked: Linux run under Xvfb (video song and `.webm` background, picture shown and in step); Android and web build only; Windows, macOS and iOS not built here (no toolchain) |
-| FMT-04 | Transcoded video | `media_kit` for the picture; audio via ffmpeg transcode (desktop) or `toxen_decode` | ✓ | ~ | ✓ | ✓ | ~ | — | 7 | B-04 fix. Mobile: picture plays, audio needs `toxen_decode` for Matroska/AVI tracks. Picture part done; Linux checked with `.mp4`, other containers not run |
+| FMT-03 | Web-native video | `media_kit` (`components/background/VideoSurface`) + `toxen/media_formats` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done. Checked: Linux run under Xvfb (video song and `.webm` background, picture shown and in step); Android and web build only; Windows, macOS and iOS not built here (no toolchain) Web plays OPFS files through a `blob:` URL of the `File`, revoked on release. |
+| FMT-04 | Transcoded video | `media_kit` for the picture; audio via ffmpeg transcode (desktop) or `toxen_decode` | ✓ | ~ | ✓ | ✓ | ~ | — | 7 | Open: mobile audio for Matroska/AVI tracks needs `toxen_decode`, which isn't built (no crate in `rust/crates`). Desktop transcodes the audio with ffmpeg and `media_kit` shows the picture. B-04 fix. Mobile: picture plays, audio needs `toxen_decode` for Matroska/AVI tracks. Picture part done; Linux checked with `.mp4`, other containers not run |
 | FMT-05 | Images (backgrounds) | `toxen/media_formats` image list | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | `.webm` handled via BG-08 |
 | FMT-06 | Subtitles | `toxen/media_formats` + `toxen/subtitles/` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | B-09 |
 | FMT-07 | Storyboards | `toxen/media_formats` + `toxen/storyboard/` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
-| FMT-08 | Song package | `toxen/import/TxzPackage` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Export desktop only; web upload part §2.9 |
-| FMT-09 | Themes | `toxen/theme` zip + json | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | `.theme.zip` desktop only |
+| FMT-08 | Song package | `toxen/import/TxzPackage` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `TxzPackage` import and export; `txz_package_test.dart`. Export desktop only; web upload part §2.9 |
+| FMT-09 | Themes | `toxen/theme` zip + json | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `ThemePackage` zip and json; `theme_package_test.dart`. `.theme.zip` desktop only |
 | FMT-10 | Song metadata | `toxen/Song`, `toxen/Playlist`, `toxen/Settings`, `toxen/Statistics` JSON | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | §2.8; `toxen4.formatVersion` added |
 
 ## Performance options
@@ -458,7 +460,7 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 |---|---|---|---|---|---|---|---|---|---|---|
 | MISC-01 | Statistics | `toxen/Statistics` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Saved every 30 s with backup recovery |
 | MISC-02 | Open Data Folder | `ToxenPlatform.openDataFolder` | ✓ | — | ✓ | ✓ | — | — | 4 |  |
-| MISC-03 | `tx://` / `txs://` URLs | `toxen_app/Toxen.fetch` tx:// rewrite | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
+| MISC-03 | `tx://` / `txs://` URLs | `toxen_app/Toxen.fetch` tx:// rewrite | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `ServerConfig.resolve` turns `tx://` and `txs://` into `http://` and `https://` (`toxen/server/server_config.dart`). §2.9 |
 | MISC-04 | Telemetry | — (dropped) | — | — | — | — | — | — | — | Dead in Toxen3 (no callers) |
 | MISC-05 | Sound asset | — (dropped) | — | — | — | — | — | — | — | Dead in Toxen3 (unreferenced) |
 | MISC-06 | Screen recorder | — (dropped) | — | — | — | — | — | — | — | Dead in Toxen3 (no callers) |
@@ -490,10 +492,10 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | DSK-17 | Atomic file writes | `toxen/storage/SongStorage.writeAtomic` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Temp file + rename, serialised per path |
 | DSK-18 | Native dialogs and shell | `file_picker`, `url_launcher`, `ToxenPlatform` clipboard | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | DSK-19 | Startup sequence | `bootstrap.dart` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Same step order, settings load critical |
-| DSK-20 | Whisper transcription | `toxen/integrations/ProcessMediaTools.whisper` | ✓ | — | ✓ | ✓ | — | — | 7 | User installs openai-whisper |
+| DSK-20 | Whisper transcription | `toxen/integrations/ProcessMediaTools.whisper` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `WhisperRunner` (`toxen/platform/whisper_runner.dart`) runs the user's `whisper`; see ED-06. User installs openai-whisper |
 | DSK-21 | Screen recorder | — (dropped) | — | — | — | — | — | — | — | Dead in Toxen3 |
 | DSK-22 | Telemetry | — (dropped) | — | — | — | — | — | — | — | Dead in Toxen3 |
-| DSK-23 | Tray, global shortcuts, jump lists, dock menu | `toxen/platform/DesktopTray` (`tray_manager`): play/pause, next, previous, show/hide, quit | ✓ | — | ✓ | ✓ | — | — | 7 | P-12 (approved). Global shortcuts, jump lists and dock menu stay out of scope |
+| DSK-23 | Tray, global shortcuts, jump lists, dock menu | `toxen/platform/DesktopTray` (`tray_manager`): play/pause, next, previous, show/hide, quit | ✓ | — | ✓ | ✓ | — | — | 7 | Open: no tray yet (`tray_manager` isn't in `pubspec.yaml`, no `DesktopTray`); P-12 approved the tray menu. P-12 (approved). Global shortcuts, jump lists and dock menu stay out of scope |
 
 ## Auto-update and distribution
 
@@ -501,7 +503,7 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 |---|---|---|---|---|---|---|---|---|---|---|
 | DIST-01 | Auto-update | `toxen/Updater` | ✓ | — | ✓ | ✓ | — | — | 8 | Self-update default on Win/mac; Linux opt-in (tarball only), else 'Update available' toast; key `autoUpdate` |
 | DIST-02 | What's New modal | `components/whats_new/WhatsNewModal` + `components/changes/ChangesPanel` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | NTF-04 |
-| DIST-03 | yt-dlp self-update | `toxen/integrations/ProcessMediaTools.checkUpdate` | ✓ | — | ✓ | ✓ | — | — | 7 | yt-dlp self-update |
+| DIST-03 | yt-dlp self-update | `toxen/integrations/ProcessMediaTools.checkUpdate` | ✓ | — | ✓ | ✓ | — | — | 7 | Open: `YtdlpRunner.install` fetches the latest release on first use but nothing checks for a newer one; Toxen3 compares `--version` with the latest GitHub release at startup and re-downloads. yt-dlp self-update |
 | DIST-04 | Electron Forge packaging | — (dropped) | — | — | — | — | — | — | — | Electron Forge packaging; replaced by Flutter bundles (Phase 1, 8) |
 | DIST-05 | Makers | Release artifacts: Windows Inno Setup installer, macOS `.app` zip, Linux tarball, `.deb`, `.rpm` | ✓ | — | ✓ | ✓ | — | — | 8 | MSIX later if signing is bought; packages depend on `ffmpeg` |
 | DIST-06 | Electron fuses | — (dropped) | — | — | — | — | — | — | — | Electron fuses have no Flutter equivalent |
@@ -517,12 +519,12 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| DIS-01 | Connect | `toxen_discord` via `toxen/integrations/RustDiscordPresence` | ✓ | — | ✓ | ✓ | — | — | 7 | Same app id; 50-line crate on `discord-rich-presence` |
-| DIS-02 | Activity fields | `toxen_discord` activity fields | ✓ | — | ✓ | ✓ | — | — | 7 | 'Watching' type for video songs (video is kept) |
-| DIS-03 | Detailed mode | `toxen_discord` detailed mode | ✓ | — | ✓ | ✓ | — | — | 7 |  |
-| DIS-04 | Update triggers | `toxen/integrations/DiscordPresence` update triggers | ✓ | — | ✓ | ✓ | — | — | 7 |  |
-| DIS-05 | Failure guard | `toxen/integrations/DiscordPresence` failure guard | ✓ | — | ✓ | ✓ | — | — | 7 |  |
-| DIS-06 | Settings | `components/settings_panel/AdvancedTab` Discord checkboxes | ✓ | — | ✓ | ✓ | — | — | 7 | Hidden where `NoDiscordPresence` |
+| DIS-01 | Connect | `toxen_discord` via `toxen/integrations/RustDiscordPresence` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `rust/crates/toxen_discord` through `RustDiscordPresence` (`toxen/platform/rust_discord_presence.dart`), `NoDiscordPresence` elsewhere; bridge logic in `discord_presence_bridge_test.dart` (no live Discord client run here). Same app id; 50-line crate on `discord-rich-presence` |
+| DIS-02 | Activity fields | `toxen_discord` activity fields | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `DiscordPresenceBridge` activity, Listening or Watching for video songs; `discord_presence_bridge_test.dart`. 'Watching' type for video songs (video is kept) |
+| DIS-03 | Detailed mode | `toxen_discord` detailed mode | ✓ | — | ✓ | ✓ | — | — | 7 | Done: detailed mode in `DiscordPresenceBridge` (`discordPresenceDetailed`); `discord_presence_bridge_test.dart`. |
+| DIS-04 | Update triggers | `toxen/integrations/DiscordPresence` update triggers | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `DiscordPresenceBridge` updates on play, pause, seek, song and setting changes; `discord_presence_bridge_test.dart`. |
+| DIS-05 | Failure guard | `toxen/integrations/DiscordPresence` failure guard | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `DiscordPresenceBridge.maxFailedRounds` (5) and `hasGivenUp`; `discord_presence_bridge_test.dart`. |
+| DIS-06 | Settings | `components/settings_panel/AdvancedTab` Discord checkboxes | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `advanced_tab.dart` hides both checkboxes without Discord presence. Hidden where `NoDiscordPresence` |
 
 ## Philips Hue
 
@@ -545,27 +547,27 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| YTD-01 | yt-dlp install | `toxen/integrations/ProcessMediaTools.installYtdlp` | ✓ | — | ✓ | ✓ | — | — | 7 | Downloads to the data folder Done: `YtdlpRunner.install` downloads the release binary into the tools folder, or use `pacman`/`apt` (hints in the error) |
-| YTD-02 | "Media Downloader" terms gate | `components/import_panel/MediaDownloaderTerms` | ✓ | — | ✓ | ✓ | — | — | 7 |  Done: `media_downloader_modal.dart` (`acceptedResponsibility`) |
-| YTD-03 | Import from URL | `components/import_panel/ImportOnlineMedia` + `VideoCard` | ✓ | — | ✓ | ✓ | — | — | 7 |  Done: `media_downloader_modal.dart`, progress and cancel per card |
-| YTD-04 | Audio download | `toxen/integrations/ProcessMediaTools.importAudio` | ✓ | — | ✓ | ✓ | — | — | 7 |  Done: `YtdlpRunner.downloadAudio` + `OnlineMediaImporter`; file names keep Unicode letters (Toxen3 turned them into `_`) |
-| YTD-05 | Subtitle download | `toxen/integrations/ProcessMediaTools.downloadSubtitles` | ✓ | — | ✓ | ✓ | — | — | 7 |  Done: `YtdlpRunner` (SRT or VTT only; Toxen3 also took TTML and ASS, which Toxen cannot read) |
-| YTD-06 | YouTube playlist import | `components/import_panel/PlaylistImportView` | ✓ | — | ✓ | ✓ | — | — | 7 |  Done: playlist view in `media_downloader_modal.dart` |
+| YTD-01 | yt-dlp install | `toxen/integrations/ProcessMediaTools.installYtdlp` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `YtdlpRunner.install` downloads the release binary into the tools folder, or use `pacman`/`apt` (hints in the error) Downloads to the data folder |
+| YTD-02 | "Media Downloader" terms gate | `components/import_panel/MediaDownloaderTerms` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `media_downloader_modal.dart` (`acceptedResponsibility`) |
+| YTD-03 | Import from URL | `components/import_panel/ImportOnlineMedia` + `VideoCard` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `media_downloader_modal.dart`, progress and cancel per card |
+| YTD-04 | Audio download | `toxen/integrations/ProcessMediaTools.importAudio` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `YtdlpRunner.downloadAudio` + `OnlineMediaImporter`; file names keep Unicode letters (Toxen3 turned them into `_`) |
+| YTD-05 | Subtitle download | `toxen/integrations/ProcessMediaTools.downloadSubtitles` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `YtdlpRunner` (SRT or VTT only; Toxen3 also took TTML and ASS, which Toxen cannot read) |
+| YTD-06 | YouTube playlist import | `components/import_panel/PlaylistImportView` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: playlist view in `media_downloader_modal.dart` |
 | YTD-07 | ffmpeg binary | `toxen/integrations/ProcessMediaTools.ffmpegPath` (system or installed) | ✓ | — | ✓ | ✓ | — | — | 3 | Needed by PB-15 in Phase 3; no `ffmpeg-static` bundle Done (Phase 3) |
 | YTD-08 | Live transcoding | `toxen/integrations/ProcessMediaTools.transcode` | ✓ | — | ✓ | ✓ | — | — | 3 | Streams to a temp file, not memory Done (Phase 3) |
-| YTD-09 | Trim | `toxen/integrations/ProcessMediaTools.trim` | ✓ | — | ✓ | ✓ | — | — | 7 | LIB-19, B-05 Done: `MediaTools.trim`, `song_media_tools.dart` |
-| YTD-10 | Convert | `toxen/integrations/ProcessMediaTools.convert` | ✓ | — | ✓ | ✓ | — | — | 7 |  Done: `MediaTools.convert`; song menu "Convert to MP3", storyboard "Convert to .OGG" |
+| YTD-09 | Trim | `toxen/integrations/ProcessMediaTools.trim` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `MediaTools.trim`, `song_media_tools.dart`. LIB-19, B-05 |
+| YTD-10 | Convert | `toxen/integrations/ProcessMediaTools.convert` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `MediaTools.convert`; song menu "Convert to MP3", storyboard "Convert to .OGG" |
 
 ## Providers
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| PRV-01 | Provider framework | `toxen/integrations/providers/Provider`, `ProviderManager` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Experimental in Toxen3 Done: `provider.dart`, `provider_manager.dart` (`ProviderManager.instance`); settings in `settings.providers`, tests in `test/toxen/integrations/providers_test.dart` |
-| PRV-02 | Provider songs | `toxen/integrations/providers/ProviderManager.addSongFromSearchResult` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Remote library needs login (§2.9) Done: `ProviderManager.addSongFromSearchResult` (folder "Artist - Title", artwork as `provider-artwork.<ext>`, `provider` reference); registers by reloading the library until `SongLibrary` has an add hook |
-| PRV-03 | SoundCloud | `toxen/integrations/providers/SoundcloudProvider` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web uses the server proxy (§2.9) Done: `SoundcloudProvider` (search 20, track by id or resolve, progressive mp3 stream, `stream_url` fallback, artwork `-t500x500`); marked Experimental in the tab |
-| PRV-04 | SoundCloud client ID | `toxen/integrations/providers/SoundcloudProvider.clientId` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web via proxy (§2.9) Done: `SoundcloudProvider.getClientId` (option, then script scrape, saved; retries after a failure, unlike Toxen3) |
-| PRV-05 | Web proxy | `toxen/integrations/providers/SoundcloudProvider` proxy mode | — | — | — | — | — | ✓ | 7 | §2.9; server endpoints exist already Done: `ProviderProxy` (`/providers/soundcloud/...`, Bearer header, `?token=` on stream and artwork URLs); `useProxy` defaults to `kIsWeb`, tested with a fake client |
-| PRV-06 | Integrations tab | `components/settings_panel/ProviderIntegrations` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web via proxy (§2.9) Done: `components/settings_panel/tabs/integrations_tab.dart`, tab `integrations` before Advanced |
+| PRV-01 | Provider framework | `toxen/integrations/providers/Provider`, `ProviderManager` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `provider.dart`, `provider_manager.dart` (`ProviderManager.instance`); settings in `settings.providers`, tests in `test/toxen/integrations/providers_test.dart` Experimental in Toxen3 |
+| PRV-02 | Provider songs | `toxen/integrations/providers/ProviderManager.addSongFromSearchResult` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `ProviderManager.addSongFromSearchResult` (folder "Artist - Title", artwork as `provider-artwork.<ext>`, `provider` reference); registers by reloading the library until `SongLibrary` has an add hook Remote library needs login (§2.9) |
+| PRV-03 | SoundCloud | `toxen/integrations/providers/SoundcloudProvider` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `SoundcloudProvider` (search 20, track by id or resolve, progressive mp3 stream, `stream_url` fallback, artwork `-t500x500`); marked Experimental in the tab Web uses the server proxy (§2.9) |
+| PRV-04 | SoundCloud client ID | `toxen/integrations/providers/SoundcloudProvider.clientId` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `SoundcloudProvider.getClientId` (option, then script scrape, saved; retries after a failure, unlike Toxen3) Web via proxy (§2.9) |
+| PRV-05 | Web proxy | `toxen/integrations/providers/SoundcloudProvider` proxy mode | — | — | — | — | — | ✓ | 7 | Done: `ProviderProxy` (`/providers/soundcloud/...`, Bearer header, `?token=` on stream and artwork URLs); `useProxy` defaults to `kIsWeb`, tested with a fake client §2.9; server endpoints exist already |
+| PRV-06 | Integrations tab | `components/settings_panel/ProviderIntegrations` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/settings_panel/tabs/integrations_tab.dart`, tab `integrations` before Advanced Web via proxy (§2.9) |
 
 ## Media session / OS controls
 
@@ -597,54 +599,54 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| ACC-01 | Server URL | `toxen/sync/ServerConfig` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| ACC-02 | Register and log in | `components/account/LoginForm` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; UI in `components/account/login_form.dart`, shown by the app bar's user button and Settings > Account (screens `n-login-modal`, `n-account-tab`) |
-| ACC-03 | Session | `toxen/sync/User` session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; S-02 (approved): token in the OS keychain (`flutter_secure_storage`) |
-| ACC-04 | Session refresh | `toxen/sync/User.refresh` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| ACC-05 | Log out | `toxen/sync/User.logout` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; Log out in Settings > Account and the account dialog |
-| ACC-06 | Account display | `components/account/AccountSection` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; `account_section.dart`, `account_dialog.dart`, `premium_section.dart` |
-| ACC-07 | Storage tiers | `toxen/sync/StorageTiers` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; `account/storage_bar.dart` in Settings > Sync (screen `n-sync-tab`) |
-| ACC-08 | Upgrade checkout | `toxen/sync/Billing.openUpgradeCheckout` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; return path DL-05; Upgrade menu in the storage bar from 80% use; `startUpgradeCheckout` opens the browser, then polls `Account.refresh` for up to 10 min (the return link is `DL-05`) |
-| ACC-09 | Roles | `toxen/sync/User.hasRole` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
+| ACC-01 | Server URL | `toxen/sync/ServerConfig` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `ServerConfig` (`toxen/server/server_config.dart`, `remoteServer`). §2.9 |
+| ACC-02 | Register and log in | `components/account/LoginForm` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/account/login_form.dart` + `Account`; `login_form_test.dart`, `account_test.dart`. §2.9; UI in `components/account/login_form.dart`, shown by the app bar's user button and Settings > Account (screens `n-login-modal`, `n-account-tab`) |
+| ACC-03 | Session | `toxen/sync/User` session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `Account` session with the token in `SecretStore` (`toxen/server/account.dart`); `account_test.dart`. §2.9; S-02 (approved): token in the OS keychain (`flutter_secure_storage`) |
+| ACC-04 | Session refresh | `toxen/sync/User.refresh` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `Account.refresh`; `account_test.dart`. §2.9 |
+| ACC-05 | Log out | `toxen/sync/User.logout` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `Account.logout`; `account_test.dart`. §2.9; Log out in Settings > Account and the account dialog |
+| ACC-06 | Account display | `components/account/AccountSection` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/account/` dialog and section. §2.9; `account_section.dart`, `account_dialog.dart`, `premium_section.dart` |
+| ACC-07 | Storage tiers | `toxen/sync/StorageTiers` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `toxen/server/storage_tier.dart` + `components/account/storage_bar.dart`. §2.9; `account/storage_bar.dart` in Settings > Sync (screen `n-sync-tab`) |
+| ACC-08 | Upgrade checkout | `toxen/sync/Billing.openUpgradeCheckout` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `toxen/server/billing.dart` + `premium_section.dart` and the storage bar menu. §2.9; return path DL-05; Upgrade menu in the storage bar from 80% use; `startUpgradeCheckout` opens the browser, then polls `Account.refresh` for up to 10 min (the return link is `DL-05`) |
+| ACC-09 | Roles | `toxen/sync/User.hasRole` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `User.hasRole` (`toxen/server/user.dart`). §2.9 |
 
 ## Cloud sync
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| SYNC-01 | Unified library | `toxen/storage/StorageSelector` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| SYNC-02 | Status badges | `components/song_panel/SyncBadge` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; `components/sync/sync_badge.dart` on the song row; falls back to the song's location while the engine isn't running, as Toxen3 (screen `n-music-sync-badges`) |
-| SYNC-03 | Library filter | `components/song_panel/LibraryFilter` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | §2.9; `components/sync/library_filter.dart`, shown above the list while signed in |
-| SYNC-04 | Auto-sync | `toxen/sync/SyncEngine` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; R-10; New imports are marked for upload while signed in with auto-sync on (`SongLibrary.events.imported`), as Toxen3 |
-| SYNC-05 | Sync now | `toxen/sync/SyncEngine.syncNow` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; Sync now in Settings > Sync |
-| SYNC-06 | Make available offline / Remove download / Upload to cloud | `components/sync/songSyncActions` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; Song menu rows (single and selection) via `components/sync/song_sync_actions.dart`; Remove download asks first when there are unsynced changes |
-| SYNC-07 | Auto-download new cloud songs | `toxen/sync/SyncEngine` auto-download | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | §2.9; Switch in Settings > Sync (desktop) |
-| SYNC-08 | Delete scopes | `components/song_panel/DeleteSongDialog` scopes | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; `song_panel/delete_song_dialog.dart` offers From this device / From cloud / Everywhere |
-| SYNC-09 | Three-way merge | `toxen/sync/Merge` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; ported with Toxen3's 726-line merge table as a `flutter test` |
-| SYNC-10 | Conflict review | `components/sync_conflicts/SyncConflictModal` (`showSyncConflicts`), `components/helpers/LineDiff` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; text diff, info field and file choices, image side by side; media shows file facts, no audio preview |
-| SYNC-11 | Settings, themes and extensions sync | `toxen/sync/SyncedItems` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; extension list not synced (§2.7) |
-| SYNC-12 | Playlist sync | `toxen/sync/ItemMerge` playlists | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| SYNC-13 | Live updates | `toxen/sync/SyncEngine` socket events | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; The playing song's subtitles and storyboard reload on `events.applied` (`shell_events_host.dart`); the background follows the song's hash |
-| SYNC-14 | Mass-delete guard | `toxen/sync/SyncEngine.confirmMissingDeletes` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | §2.9 |
-| SYNC-15 | Quota handling | `toxen/sync/SyncEngine` quota handling | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| SYNC-16 | Sync notifications | `components/sync/SyncNotifications` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; `components/sync/sync_notifications_host.dart`; "Review" calls `SyncReview.open` (set by the conflict modal) |
-| SYNC-17 | Settings > Sync tab | `components/sync/SyncSettings` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; `components/sync/sync_settings_tab.dart` (screen `n-sync-tab`) |
-| SYNC-18 | Bookkeeping | `toxen/sync/SyncState` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; `.toxen/sync.json` read as is, `machine.json` not copied (§6.1 step 7) |
-| SYNC-19 | Streamed transfers | `toxen/sync/Transfer` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| SYNC-20 | Signed media URLs | `toxen/storage/CloudSongStorage` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| SYNC-21 | Legacy settings migration | `toxen/import/Toxen3Importer` sync key migration | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | §2.9; same as SET-49 |
-| SYNC-22 | Server-outdated fallback | `toxen/sync/SyncEngine` server-outdated fallback | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
+| SYNC-01 | Unified library | `toxen/storage/StorageSelector` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `StorageSelector` + `CloudSongStorage`; `unified_library_test.dart`, `cloud_song_storage_test.dart`. §2.9 |
+| SYNC-02 | Status badges | `components/song_panel/SyncBadge` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/sync/sync_badge.dart`; `sync_badge_test.dart`. §2.9; `components/sync/sync_badge.dart` on the song row; falls back to the song's location while the engine isn't running, as Toxen3 (screen `n-music-sync-badges`) |
+| SYNC-03 | Library filter | `components/song_panel/LibraryFilter` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | Done: `components/sync/library_filter.dart`; `sync_ui_logic_test.dart`. §2.9; `components/sync/library_filter.dart`, shown above the list while signed in |
+| SYNC-04 | Auto-sync | `toxen/sync/SyncEngine` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `SyncEngine` auto-sync + `ShellEventsHost._onImported`; `sync_engine_test.dart`. §2.9; R-10; New imports are marked for upload while signed in with auto-sync on (`SongLibrary.events.imported`), as Toxen3 |
+| SYNC-05 | Sync now | `toxen/sync/SyncEngine.syncNow` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `SyncEngine.syncNow` from Settings > Sync; `sync_engine_test.dart`. §2.9; Sync now in Settings > Sync |
+| SYNC-06 | Make available offline / Remove download / Upload to cloud | `components/sync/songSyncActions` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/sync/song_sync_actions.dart`; `sync_ui_logic_test.dart`. §2.9; Song menu rows (single and selection) via `components/sync/song_sync_actions.dart`; Remove download asks first when there are unsynced changes |
+| SYNC-07 | Auto-download new cloud songs | `toxen/sync/SyncEngine` auto-download | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | Done: `SyncEngine` auto-download with the switch in `sync_settings_tab.dart`; `sync_engine_test.dart`. §2.9; Switch in Settings > Sync (desktop) |
+| SYNC-08 | Delete scopes | `components/song_panel/DeleteSongDialog` scopes | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `song_panel/delete_song_dialog.dart` scopes. §2.9; `song_panel/delete_song_dialog.dart` offers From this device / From cloud / Everywhere |
+| SYNC-09 | Three-way merge | `toxen/sync/Merge` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `toxen/sync/merge.dart`; `merge_test.dart` (Toxen3 merge table). §2.9; ported with Toxen3's 726-line merge table as a `flutter test` |
+| SYNC-10 | Conflict review | `components/sync_conflicts/SyncConflictModal` (`showSyncConflicts`), `components/helpers/LineDiff` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/sync_conflicts/`; `sync_conflict_modal_test.dart`, `line_diff_test.dart`. §2.9; text diff, info field and file choices, image side by side; media shows file facts, no audio preview |
+| SYNC-11 | Settings, themes and extensions sync | `toxen/sync/SyncedItems` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `toxen/sync/synced_items.dart`; `synced_items_test.dart`. §2.9; extension list not synced (§2.7) |
+| SYNC-12 | Playlist sync | `toxen/sync/ItemMerge` playlists | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `toxen/sync/item_merge.dart`; `item_merge_test.dart`. §2.9 |
+| SYNC-13 | Live updates | `toxen/sync/SyncEngine` socket events | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: socket events in `SyncEngine`, reloads in `shell_events_host.dart`; `sync_engine_test.dart`. §2.9; The playing song's subtitles and storyboard reload on `events.applied` (`shell_events_host.dart`); the background follows the song's hash |
+| SYNC-14 | Mass-delete guard | `toxen/sync/SyncEngine.confirmMissingDeletes` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | Done: `SyncEngine.confirmMissingDeletes`, asked in `sync_notifications_host.dart`; `sync_engine_test.dart`. §2.9 |
+| SYNC-15 | Quota handling | `toxen/sync/SyncEngine` quota handling | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `SyncEngine` quota pause and its notice; `sync_engine_test.dart`. §2.9 |
+| SYNC-16 | Sync notifications | `components/sync/SyncNotifications` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/sync/sync_notifications_host.dart`. §2.9; `components/sync/sync_notifications_host.dart`; "Review" calls `SyncReview.open` (set by the conflict modal) |
+| SYNC-17 | Settings > Sync tab | `components/sync/SyncSettings` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/sync/sync_settings_tab.dart`. §2.9; `components/sync/sync_settings_tab.dart` (screen `n-sync-tab`) |
+| SYNC-18 | Bookkeeping | `toxen/sync/SyncState` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `toxen/sync/sync_state.dart`; `sync_state_test.dart`. §2.9; `.toxen/sync.json` read as is, `machine.json` not copied (§6.1 step 7) |
+| SYNC-19 | Streamed transfers | `toxen/sync/Transfer` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `toxen/sync/transfer.dart`; `http_sync_api_test.dart`, `sync_engine_test.dart`. §2.9 |
+| SYNC-20 | Signed media URLs | `toxen/storage/CloudSongStorage` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `CloudSongStorage` (Bearer downloads into the cache); `cloud_song_storage_test.dart`. §2.9 |
+| SYNC-21 | Legacy settings migration | `toxen/import/Toxen3Importer` sync key migration | ✓ | ✓ | ✓ | ✓ | ✓ | — | 7 | Done: `settings_migrations.dart`; `settings_migrations_test.dart`. §2.9; same as SET-49 |
+| SYNC-22 | Server-outdated fallback | `toxen/sync/SyncEngine` server-outdated fallback | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `SyncEngine` server-outdated state and its notice in `sync_notifications_host.dart`; `sync_engine_test.dart`. §2.9 |
 
 ## Friends
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| FRN-01 | Friends panel | `components/friends/FriendsPanel` + `FriendsController` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; section shown only while signed in (`SidepanelSection.visibleWhen`) |
-| FRN-02 | Add friend | `components/friends/FriendsController.add` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; by e-mail, as in Toxen3 |
-| FRN-03 | Requests | `components/friends/FriendsController` accept, decline, live `friend_request` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| FRN-04 | Remove friend | `components/friends/FriendsController.remove` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
-| FRN-05 | Presence | `components/friends/FriendsController` presences + `FriendsIconBadge` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; online first, now playing line, online count on the strip icon |
-| FRN-06 | Now-playing broadcast | `toxen/sync/FriendSocket.nowPlaying` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; no privacy toggle in Toxen3 |
-| FRN-07 | Shared socket | `toxen/sync/FriendSocket` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9 |
+| FRN-01 | Friends panel | `components/friends/FriendsPanel` + `FriendsController` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/friends/` (`friends_panel.dart`, `friends_controller.dart`) over `toxen/server/friends.dart`, `friends_api.dart`; `friends_controller_test.dart`. §2.9; section shown only while signed in (`SidepanelSection.visibleWhen`) |
+| FRN-02 | Add friend | `components/friends/FriendsController.add` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/friends/` (`FriendsController.add`) over `toxen/server/friends.dart`, `friends_api.dart`; `friends_controller_test.dart`. §2.9; by e-mail, as in Toxen3 |
+| FRN-03 | Requests | `components/friends/FriendsController` accept, decline, live `friend_request` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/friends/` (`FriendsController.accept`, `decline`) over `toxen/server/friends.dart`, `friends_api.dart`; `friends_controller_test.dart`. §2.9 |
+| FRN-04 | Remove friend | `components/friends/FriendsController.remove` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/friends/` (`FriendsController.remove`) over `toxen/server/friends.dart`, `friends_api.dart`; `friends_controller_test.dart`. §2.9 |
+| FRN-05 | Presence | `components/friends/FriendsController` presences + `FriendsIconBadge` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `components/friends/` (`friend_row.dart`, `friends_icon_badge.dart`) over `toxen/server/friends.dart`, `friends_api.dart`; `friends_controller_test.dart`. §2.9; online first, now playing line, online count on the strip icon |
+| FRN-06 | Now-playing broadcast | `toxen/sync/FriendSocket.nowPlaying` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `ShellEventsHost._sendNowPlaying` on `player.events.started`. §2.9; no privacy toggle in Toxen3 |
+| FRN-07 | Shared socket | `toxen/sync/FriendSocket` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `ServerSocket` / `SocketIoServerSocket` (`toxen/server/`), shared by sync and friends. §2.9 |
 
 ## Device library and web storage
 
@@ -652,11 +654,11 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 |---|---|---|---|---|---|---|---|---|---|---|
 | WEB-01 | Songs on this device | `toxen/storage/OpfsSongStorage` | — | — | — | — | — | ✓ | 6 | Same `library/<uid>/` layout; no service-worker file server needed |
 | WEB-02 | Add files / Add a folder | `components/import_panel/DeviceImport` (picker + `showDirectoryPicker`) | — | — | — | — | — | ✓ | 6 | Folder picker where supported |
-| WEB-03 | Mirrored songs | `toxen/storage/MirroredSongStorage` | — | — | — | — | — | ✓ | 7 | §2.9 |
-| WEB-04 | Upload / save offline / refresh | `toxen/storage/DeviceLibrary` upload and offline copies | — | — | — | — | — | ✓ | 7 | §2.9 |
+| WEB-03 | Mirrored songs | `toxen/storage/MirroredSongStorage` | — | — | — | — | — | ✓ | 7 | Done: browser songs are `OpfsSongStorage` (a `SyncableSongStorage`) synced by the same `SyncEngine`, so no separate mirror store; `opfs_song_storage_test.dart`, `unified_library_test.dart`. §2.9 |
+| WEB-04 | Upload / save offline / refresh | `toxen/storage/DeviceLibrary` upload and offline copies | — | — | — | — | — | ✓ | 7 | Done: Upload to cloud, Make available offline and Remove download in `song_sync_actions.dart` (web too), refresh in `device_storage_section.dart`; `device_storage_section_test.dart`. §2.9 |
 | WEB-05 | Device storage overview | `components/sync/DeviceStorage` | — | — | — | — | — | ✓ | 6 | `navigator.storage.persist()`; iOS needs add to home screen |
 | WEB-06 | Safari writer | `toxen/storage/OpfsSongStorage` sync access handle writer | — | — | — | — | — | ✓ | 6 | Safari path |
-| WEB-07 | Library rule when signed out | `toxen/storage/StorageSelector.forLibrary` | — | — | — | — | — | ✓ | 7 | §2.9 |
+| WEB-07 | Library rule when signed out | `toxen/storage/StorageSelector.forLibrary` | — | — | — | — | — | ✓ | 7 | Done: `StorageSelector.forLibrary` gives the device library while signed out; `unified_library_test.dart`. §2.9 |
 
 ## PWA and web behaviour
 
@@ -676,19 +678,19 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| IMP-01 | Drag-and-drop import | `toxen/import/DropImporter` + `desktop_drop` | ✓ | — | ✓ | ✓ | — | ✓ | 7 | Progress overlay |
+| IMP-01 | Drag-and-drop import | `toxen/import/DropImporter` + `desktop_drop` | ✓ | — | ✓ | ✓ | — | ✓ | 7 | Done: `file_drop_host.dart` + `DropImporter` with loading-screen progress; `drop_importer_test.dart`, `file_drop_host_test.dart`. Progress overlay |
 | IMP-02 | Media files → songs | `toxen/SongLibrary.importMedia` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Dropped folders desktop only |
-| IMP-03 | Asset files → current song | `toxen/import/DropImporter` asset branch | ✓ | — | ✓ | ✓ | — | ✓ | 7 | Cloud upload part §2.9 |
-| IMP-04 | Import panel file picker | `components/import_panel/ImportPanel` file picker | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web cloud upload §2.9 |
-| IMP-05 | Song package `.txz` import | `toxen/import/TxzPackage.import` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Zip-slip safe; web cloud upload §2.9 |
-| IMP-06 | Song package `.txz` export | `toxen/import/TxzPackage.export` | ✓ | — | ✓ | ✓ | — | — | 7 |  |
-| IMP-07 | Per-file export | `components/edit_song/ExportTab` | ✓ | — | ✓ | ✓ | — | — | 7 |  |
+| IMP-03 | Asset files → current song | `toxen/import/DropImporter` asset branch | ✓ | — | ✓ | ✓ | — | ✓ | 7 | Done: `DropImporter` asset branch; `drop_importer_test.dart`. Cloud upload part §2.9 |
+| IMP-04 | Import panel file picker | `components/import_panel/ImportPanel` file picker | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: file picker in `components/import_panel/import_section.dart` / `import_files.dart`. Web cloud upload §2.9 |
+| IMP-05 | Song package `.txz` import | `toxen/import/TxzPackage.import` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `TxzPackage.import`; `txz_package_test.dart`. Zip-slip safe; web cloud upload §2.9 |
+| IMP-06 | Song package `.txz` export | `toxen/import/TxzPackage.export` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `TxzPackage.export`; `txz_package_test.dart`. |
+| IMP-07 | Per-file export | `components/edit_song/ExportTab` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `SongFileExport` from `export_tab.dart`; `song_file_export_test.dart`. |
 | IMP-08 | Multi-song zip export | — (dropped) | — | — | — | — | — | — | — | Dead in Toxen3 (no caller, probably broken) |
-| IMP-09 | Theme import | `toxen/theme` zip + json import | ~ | ~ | ~ | ~ | ~ | ~ | 7 | CSS variables mapped to fields, rest dropped, report lists lost rules (§4.2); zip desktop only |
-| IMP-10 | Theme export | `toxen/theme` export | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Zip if the theme has images; web downloads json |
+| IMP-09 | Theme import | `toxen/theme` zip + json import | ~ | ~ | ~ | ~ | ~ | ~ | 7 | Done: `ThemePackage` import with `ThemeImportReport`; `theme_package_test.dart`, `theme_css_mapping_test.dart`. CSS variables mapped to fields, rest dropped, report lists lost rules (§4.2); zip desktop only |
+| IMP-10 | Theme export | `toxen/theme` export | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done: `ThemePackage.export`; `theme_package_test.dart`. Zip if the theme has images; web downloads json |
 | IMP-11 | Copy/paste song settings | `toxen/SongSettingsClipboard` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | LIB-20 |
 | IMP-12 | Copy UID | `toxen/Song.copyUid` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | LIB-21 |
-| IMP-13 | Import from URL / playlist | `components/import_panel/ImportOnlineMedia` | ✓ | — | ✓ | ✓ | — | — | 7 | See YTD-03..06 Done in Phase 7 step 3 |
+| IMP-13 | Import from URL / playlist | `components/import_panel/ImportOnlineMedia` | ✓ | — | ✓ | ✓ | — | — | 7 | Done: `media_downloader_modal.dart` (Phase 7 step 3). See YTD-03..06 |
 | IMP-14 | Toxen2 migration | — (dropped) | — | — | — | — | — | — | — | Dead in Toxen3 (panel unregistered) |
 | IMP-15 | Playlist import/export, settings backup | — (not in Toxen3) | — | — | — | — | — | — | — | No playlist files in Toxen3; out of scope |
 
