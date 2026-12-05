@@ -3,7 +3,9 @@ import "dart:io";
 
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
+import "package:toxen/components/images/thumbnail_cache.dart";
 import "package:toxen/toxen/platform/io_folder_access.dart";
+import "package:toxen/toxen/platform/memory_folder_access.dart";
 import "package:toxen/toxen/server/server_client.dart";
 import "package:toxen/toxen/server/server_config.dart";
 import "package:toxen/toxen/song.dart";
@@ -127,6 +129,22 @@ void main() {
     expect(StorageSelector.isOnDevice(cloudOnly), isFalse);
     expect(StorageSelector.isLocal(cloudOnly), isFalse);
     expect(cloud.kind, SongStorageKind.cloud);
+  });
+
+  test("a cloud-only song's row thumbnail reads from the cloud", () async {
+    writeSong("Both", "bothuid000000001", "Both");
+    setCloud("clouduid00000001", "Only Cloud");
+    await SongLibrary.load(local, cloud: cloud);
+    final both = SongLibrary.getSong("bothuid000000001")!
+      ..paths.background = "bg.jpg";
+    final cloudOnly = SongLibrary.getSong("clouduid00000001")!
+      ..paths.background = "bg.jpg";
+    final thumbnails = ThumbnailCache.of(MemoryFolderAccess());
+
+    final cloudImage = thumbnails.thumbnail(cloudOnly)! as ThumbnailImage;
+    final localImage = thumbnails.thumbnail(both)! as ThumbnailImage;
+    expect(cloudImage.storage, same(cloud));
+    expect(localImage.storage, same(local));
   });
 
   test("a web device storage is on the device but not local", () {

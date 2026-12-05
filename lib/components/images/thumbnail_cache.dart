@@ -49,11 +49,12 @@ final class ThumbnailCache {
   final _stamps = <String, Future<String?>>{};
 
   /// The thumbnail image of [song]'s background, or `null` when the song has
-  /// no background or no library is loaded. [storage] defaults to the loaded
-  /// library's.
+  /// no background or no library is loaded. [storage] defaults to the storage
+  /// that loaded the song, so a cloud-only song's row reads its background
+  /// from the cloud, as the full-screen background does.
   ImageProvider? thumbnail(Song song, {SongStorage? storage}) {
     final relPath = song.paths.background;
-    final source = storage ?? SongLibrary.storage;
+    final source = storage ?? song.storage ?? SongLibrary.storage;
     if (relPath == null || relPath.isEmpty || source == null) return null;
     return ThumbnailImage._(
       this,
