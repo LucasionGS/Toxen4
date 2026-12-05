@@ -12,6 +12,7 @@ import "../shell/shell_controller.dart";
 import "../shell/toxen_scope.dart";
 import "../sidepanel/sidepanel_content.dart";
 import "../sidepanel/sidepanel_sections.dart";
+import "../storyboard_editor/storyboard_editor.dart";
 import "../subtitle_editor/subtitle_editor.dart";
 import "hero_player.dart";
 import "mini_player.dart";
@@ -113,6 +114,13 @@ class _MobileShellState extends State<MobileShell> {
             scene: services.background,
             bottomInset: ToxenMetrics.mobileMiniPlayerHeight,
           ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: navHeight,
+          child: const StoryboardEditor(),
         ),
         if (shell.isPanelOpen && !shell.isPanelHidden)
           Positioned(

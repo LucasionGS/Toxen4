@@ -384,6 +384,21 @@ final class ProcessMediaTools implements MediaTools {
   }
 
   @override
+  Future<void> convertToOgg(
+    String inputPath,
+    String outputPath, {
+    void Function(double fraction)? onProgress,
+  }) async {
+    final ffmpeg = _ffmpeg;
+    if (ffmpeg == null) throw MediaToolsException(_missingMessage(inputPath));
+    // ffmpeg's default codec for Ogg, as Toxen3's fluent-ffmpeg call
+    await _runFfmpeg(ffmpeg, inputPath, outputPath, const [
+      "-f",
+      "ogg",
+    ], onProgress ?? (_) {});
+  }
+
+  @override
   Future<void> release(TranscodedMedia media) async {
     if (!p.isWithin(tempFolder, media.path)) return;
     final base = p.withoutExtension(media.path);

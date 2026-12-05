@@ -13,6 +13,7 @@ import "../loading_screen/loading_screen.dart";
 import "../mobile/mobile_shell.dart";
 import "../music_controls/music_controls.dart";
 import "../sidepanel/sidepanel.dart";
+import "../storyboard_editor/storyboard_editor.dart";
 import "../subtitle_editor/subtitle_editor.dart";
 import "toxen_scope.dart";
 
@@ -90,6 +91,7 @@ class _DesktopShell extends StatelessWidget {
         return Stack(
           children: [
             Positioned.fill(child: BackgroundStack(scene: services.background)),
+            const Positioned.fill(child: StoryboardEditor()),
             // The mini-player docks the controls full width at the bottom
             Positioned.fill(
               child: ListenableBuilder(

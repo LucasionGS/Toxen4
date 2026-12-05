@@ -24,5 +24,16 @@ final class NoMediaTools implements MediaTools {
   }
 
   @override
+  Future<void> convertToOgg(
+    String inputPath,
+    String outputPath, {
+    void Function(double fraction)? onProgress,
+  }) async {
+    throw const UnsupportedPlatformException(
+      "Converting needs ffmpeg, which is only available in the desktop app.",
+    );
+  }
+
+  @override
   Future<void> release(TranscodedMedia media) async {}
 }

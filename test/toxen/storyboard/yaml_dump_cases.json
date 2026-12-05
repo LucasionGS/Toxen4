@@ -1,0 +1,683 @@
+{
+  "generator": "js-yaml 5.3.0",
+  "documents": [
+    {
+      "name": "toxen3 editor save",
+      "value": {
+        "bpm": 128,
+        "bpmOffset": 1234.5,
+        "version": 1,
+        "author": "Invented Author",
+        "storyboard": [
+          {
+            "start": 0,
+            "end": 0.5,
+            "component": "cornerPulseSingle",
+            "data": {
+              "color": [
+                255,
+                255,
+                255,
+                255
+              ],
+              "intensity": 1,
+              "pos_topLeft": true
+            },
+            "once": false
+          },
+          {
+            "start": 3,
+            "end": 4,
+            "component": "visualizerColor",
+            "data": {},
+            "once": true
+          },
+          {
+            "start": 12.345,
+            "end": 20,
+            "component": "visualizerColor",
+            "data": {
+              "color": [
+                255,
+                0,
+                128,
+                255
+              ]
+            },
+            "once": false
+          },
+          {
+            "start": 46.298667,
+            "end": 60.928,
+            "component": "pulse",
+            "data": {
+              "color": [
+                255,
+                255,
+                255,
+                255
+              ],
+              "intensity": 0.5,
+              "beatScale": "1/1"
+            },
+            "once": false
+          }
+        ]
+      },
+      "yaml": "bpm: 128\nbpmOffset: 1234.5\nversion: 1\nauthor: Invented Author\nstoryboard:\n  - start: 0\n    end: 0.5\n    component: cornerPulseSingle\n    data:\n      color:\n        - 255\n        - 255\n        - 255\n        - 255\n      intensity: 1\n      pos_topLeft: true\n    once: false\n  - start: 3\n    end: 4\n    component: visualizerColor\n    data: {}\n    once: true\n  - start: 12.345\n    end: 20\n    component: visualizerColor\n    data:\n      color:\n        - 255\n        - 0\n        - 128\n        - 255\n    once: false\n  - start: 46.298667\n    end: 60.928\n    component: pulse\n    data:\n      color:\n        - 255\n        - 255\n        - 255\n        - 255\n      intensity: 0.5\n      beatScale: 1/1\n    once: false\n"
+    },
+    {
+      "name": "new storyboard",
+      "value": {
+        "bpm": 120,
+        "bpmOffset": 0,
+        "storyboard": []
+      },
+      "yaml": "bpm: 120\nbpmOffset: 0\nstoryboard: []\n"
+    },
+    {
+      "name": "no bpm",
+      "value": {
+        "storyboard": [
+          {
+            "start": 0,
+            "end": 73,
+            "component": "visualizerIntensity",
+            "data": {
+              "intensity": 1.2
+            },
+            "once": false
+          }
+        ]
+      },
+      "yaml": "storyboard:\n  - start: 0\n    end: 73\n    component: visualizerIntensity\n    data:\n      intensity: 1.2\n    once: false\n"
+    },
+    {
+      "name": "variables",
+      "value": {
+        "variables": {
+          "accent": "#00ff7f",
+          "fast": 2
+        },
+        "storyboard": [
+          {
+            "start": 0,
+            "end": 5,
+            "component": "visualizerColor",
+            "data": {
+              "color": "$accent"
+            }
+          }
+        ]
+      },
+      "yaml": "variables:\n  accent: '#00ff7f'\n  fast: 2\nstoryboard:\n  - start: 0\n    end: 5\n    component: visualizerColor\n    data:\n      color: $accent\n"
+    },
+    {
+      "name": "nested lists",
+      "value": {
+        "a": [
+          [
+            1,
+            2
+          ],
+          [
+            3
+          ],
+          []
+        ],
+        "b": [
+          {
+            "x": 1,
+            "y": [
+              1,
+              2
+            ]
+          },
+          {}
+        ],
+        "c": {}
+      },
+      "yaml": "a:\n  - - 1\n    - 2\n  - - 3\n  - []\nb:\n  - x: 1\n    'y':\n      - 1\n      - 2\n  - {}\nc: {}\n"
+    },
+    {
+      "name": "text event",
+      "value": {
+        "storyboard": [
+          {
+            "start": 0,
+            "end": 1,
+            "component": "text",
+            "data": {
+              "text": "Hello, world: it's \"quoted\" #1",
+              "font": "Arial",
+              "fontSize": 48,
+              "x": 960,
+              "y": 540
+            }
+          }
+        ]
+      },
+      "yaml": "storyboard:\n  - start: 0\n    end: 1\n    component: text\n    data:\n      text: 'Hello, world: it''s \"quoted\" #1'\n      font: Arial\n      fontSize: 48\n      x: 960\n      'y': 540\n"
+    }
+  ],
+  "strings": [
+    {
+      "value": "",
+      "yaml": "v: ''\n"
+    },
+    {
+      "value": " ",
+      "yaml": "v: ' '\n"
+    },
+    {
+      "value": "a",
+      "yaml": "v: a\n"
+    },
+    {
+      "value": "yes",
+      "yaml": "v: 'yes'\n"
+    },
+    {
+      "value": "No",
+      "yaml": "v: 'No'\n"
+    },
+    {
+      "value": "on",
+      "yaml": "v: 'on'\n"
+    },
+    {
+      "value": "OFF",
+      "yaml": "v: 'OFF'\n"
+    },
+    {
+      "value": "y",
+      "yaml": "v: 'y'\n"
+    },
+    {
+      "value": "n",
+      "yaml": "v: 'n'\n"
+    },
+    {
+      "value": "true",
+      "yaml": "v: 'true'\n"
+    },
+    {
+      "value": "False",
+      "yaml": "v: 'False'\n"
+    },
+    {
+      "value": "null",
+      "yaml": "v: 'null'\n"
+    },
+    {
+      "value": "~",
+      "yaml": "v: '~'\n"
+    },
+    {
+      "value": "NULL",
+      "yaml": "v: 'NULL'\n"
+    },
+    {
+      "value": "<<",
+      "yaml": "v: '<<'\n"
+    },
+    {
+      "value": "1",
+      "yaml": "v: '1'\n"
+    },
+    {
+      "value": "-1",
+      "yaml": "v: '-1'\n"
+    },
+    {
+      "value": "+1",
+      "yaml": "v: '+1'\n"
+    },
+    {
+      "value": "01",
+      "yaml": "v: '01'\n"
+    },
+    {
+      "value": "0o17",
+      "yaml": "v: '0o17'\n"
+    },
+    {
+      "value": "0x1F",
+      "yaml": "v: '0x1F'\n"
+    },
+    {
+      "value": "0b101",
+      "yaml": "v: '0b101'\n"
+    },
+    {
+      "value": "1_000",
+      "yaml": "v: '1_000'\n"
+    },
+    {
+      "value": "1:30",
+      "yaml": "v: '1:30'\n"
+    },
+    {
+      "value": "0:30",
+      "yaml": "v: '0:30'\n"
+    },
+    {
+      "value": "1:02:03.5",
+      "yaml": "v: '1:02:03.5'\n"
+    },
+    {
+      "value": "12.5",
+      "yaml": "v: '12.5'\n"
+    },
+    {
+      "value": ".5",
+      "yaml": "v: '.5'\n"
+    },
+    {
+      "value": "1.",
+      "yaml": "v: '1.'\n"
+    },
+    {
+      "value": ".",
+      "yaml": "v: .\n"
+    },
+    {
+      "value": "1e3",
+      "yaml": "v: '1e3'\n"
+    },
+    {
+      "value": "1e999",
+      "yaml": "v: 1e999\n"
+    },
+    {
+      "value": "1.5e+3",
+      "yaml": "v: '1.5e+3'\n"
+    },
+    {
+      "value": ".inf",
+      "yaml": "v: '.inf'\n"
+    },
+    {
+      "value": "-.Inf",
+      "yaml": "v: '-.Inf'\n"
+    },
+    {
+      "value": ".NaN",
+      "yaml": "v: '.NaN'\n"
+    },
+    {
+      "value": "nan",
+      "yaml": "v: nan\n"
+    },
+    {
+      "value": "inf",
+      "yaml": "v: inf\n"
+    },
+    {
+      "value": "2024-01-01",
+      "yaml": "v: '2024-01-01'\n"
+    },
+    {
+      "value": "2024-13-01",
+      "yaml": "v: 2024-13-01\n"
+    },
+    {
+      "value": "2024-1-1 10:00:00",
+      "yaml": "v: '2024-1-1 10:00:00'\n"
+    },
+    {
+      "value": "2024-01-01T10:00:00Z",
+      "yaml": "v: '2024-01-01T10:00:00Z'\n"
+    },
+    {
+      "value": "2024-02-30",
+      "yaml": "v: 2024-02-30\n"
+    },
+    {
+      "value": "1/1",
+      "yaml": "v: 1/1\n"
+    },
+    {
+      "value": "1/8",
+      "yaml": "v: 1/8\n"
+    },
+    {
+      "value": "#ff0000",
+      "yaml": "v: '#ff0000'\n"
+    },
+    {
+      "value": "a #b",
+      "yaml": "v: 'a #b'\n"
+    },
+    {
+      "value": "a#b",
+      "yaml": "v: a#b\n"
+    },
+    {
+      "value": "a: b",
+      "yaml": "v: 'a: b'\n"
+    },
+    {
+      "value": "a:b",
+      "yaml": "v: a:b\n"
+    },
+    {
+      "value": "a:",
+      "yaml": "v: 'a:'\n"
+    },
+    {
+      "value": ":a",
+      "yaml": "v: :a\n"
+    },
+    {
+      "value": "-a",
+      "yaml": "v: -a\n"
+    },
+    {
+      "value": "- a",
+      "yaml": "v: '- a'\n"
+    },
+    {
+      "value": "?a",
+      "yaml": "v: ?a\n"
+    },
+    {
+      "value": "? a",
+      "yaml": "v: '? a'\n"
+    },
+    {
+      "value": "-",
+      "yaml": "v: '-'\n"
+    },
+    {
+      "value": "--",
+      "yaml": "v: --\n"
+    },
+    {
+      "value": "---",
+      "yaml": "v: '---'\n"
+    },
+    {
+      "value": "--- a",
+      "yaml": "v: '--- a'\n"
+    },
+    {
+      "value": "...",
+      "yaml": "v: '...'\n"
+    },
+    {
+      "value": "@at",
+      "yaml": "v: '@at'\n"
+    },
+    {
+      "value": "`tick",
+      "yaml": "v: '`tick'\n"
+    },
+    {
+      "value": "'single'",
+      "yaml": "v: '''single'''\n"
+    },
+    {
+      "value": "\"double\"",
+      "yaml": "v: '\"double\"'\n"
+    },
+    {
+      "value": "it's",
+      "yaml": "v: it's\n"
+    },
+    {
+      "value": "%p",
+      "yaml": "v: '%p'\n"
+    },
+    {
+      "value": "!bang",
+      "yaml": "v: '!bang'\n"
+    },
+    {
+      "value": "&amp",
+      "yaml": "v: '&amp'\n"
+    },
+    {
+      "value": "*star",
+      "yaml": "v: '*star'\n"
+    },
+    {
+      "value": "|pipe",
+      "yaml": "v: '|pipe'\n"
+    },
+    {
+      "value": ">gt",
+      "yaml": "v: '>gt'\n"
+    },
+    {
+      "value": "=eq",
+      "yaml": "v: '=eq'\n"
+    },
+    {
+      "value": "{brace}",
+      "yaml": "v: '{brace}'\n"
+    },
+    {
+      "value": "[bracket]",
+      "yaml": "v: '[bracket]'\n"
+    },
+    {
+      "value": "a,b",
+      "yaml": "v: a,b\n"
+    },
+    {
+      "value": "a[b]",
+      "yaml": "v: a[b]\n"
+    },
+    {
+      "value": "a{b}",
+      "yaml": "v: a{b}\n"
+    },
+    {
+      "value": "trailing ",
+      "yaml": "v: 'trailing '\n"
+    },
+    {
+      "value": " leading",
+      "yaml": "v: ' leading'\n"
+    },
+    {
+      "value": "tab\there",
+      "yaml": "v: \"tab\\there\"\n"
+    },
+    {
+      "value": "multi\nline",
+      "yaml": "v: |-\n  multi\n  line\n"
+    },
+    {
+      "value": "multi\nline\n",
+      "yaml": "v: |\n  multi\n  line\n"
+    },
+    {
+      "value": "ends\n\n",
+      "yaml": "v: |+\n  ends\n\n"
+    },
+    {
+      "value": "\n",
+      "yaml": "v: |+\n\n"
+    },
+    {
+      "value": "\nstarts",
+      "yaml": "v: |-\n\n  starts\n"
+    },
+    {
+      "value": " indented\nline",
+      "yaml": "v: |2-\n   indented\n  line\n"
+    },
+    {
+      "value": "line\r\nwindows",
+      "yaml": "v: \"line\\r\\nwindows\"\n"
+    },
+    {
+      "value": "bell\u0007",
+      "yaml": "v: \"bell\\a\"\n"
+    },
+    {
+      "value": "nbsp x",
+      "yaml": "v: \"nbsp\\_x\"\n"
+    },
+    {
+      "value": "café",
+      "yaml": "v: café\n"
+    },
+    {
+      "value": "emoji 🎵",
+      "yaml": "v: emoji 🎵\n"
+    },
+    {
+      "value": "bom﻿",
+      "yaml": "v: \"bom\\uFEFF\"\n"
+    },
+    {
+      "value": "ls x",
+      "yaml": "v: \"ls\\Lx\"\n"
+    },
+    {
+      "value": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word",
+      "yaml": "v: >-\n  word word word word word word word word word word word word word word word\n  word word word word word word word word word word word word word word word\n"
+    },
+    {
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "yaml": "v: >-\n  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n"
+    },
+    {
+      "value": "a fairly long line of storyboard text that goes past the eighty column limit for sure\nand a second line",
+      "yaml": "v: >-\n  a fairly long line of storyboard text that goes past the eighty column limit\n  for sure\n\n  and a second line\n"
+    },
+    {
+      "value": "short\nlong long long long long long long long long long long long long long long long long long long long long long long long long end",
+      "yaml": "v: >-\n  short\n\n  long long long long long long long long long long long long long long long\n  long long long long long long long long long long end\n"
+    },
+    {
+      "value": "  more indented\nfollowed by text that is long enough to need folding when the width runs out at eighty",
+      "yaml": "v: >2-\n    more indented\n  followed by text that is long enough to need folding when the width runs out\n  at eighty\n"
+    },
+    {
+      "value": "$accent",
+      "yaml": "v: $accent\n"
+    },
+    {
+      "value": "$$literal",
+      "yaml": "v: $$literal\n"
+    },
+    {
+      "value": "storyboard.tsb",
+      "yaml": "v: storyboard.tsb\n"
+    },
+    {
+      "value": "My Song - Artist (Remix) [2024]",
+      "yaml": "v: My Song - Artist (Remix) [2024]\n"
+    }
+  ],
+  "numbers": [
+    {
+      "source": "0",
+      "yaml": "v: 0\n"
+    },
+    {
+      "source": "-0",
+      "yaml": "v: -0.0\n"
+    },
+    {
+      "source": "1",
+      "yaml": "v: 1\n"
+    },
+    {
+      "source": "-1",
+      "yaml": "v: -1\n"
+    },
+    {
+      "source": "30",
+      "yaml": "v: 30\n"
+    },
+    {
+      "source": "12.5",
+      "yaml": "v: 12.5\n"
+    },
+    {
+      "source": "0.1",
+      "yaml": "v: 0.1\n"
+    },
+    {
+      "source": "0.30000000000000004",
+      "yaml": "v: 0.30000000000000004\n"
+    },
+    {
+      "source": "1e-7",
+      "yaml": "v: 1.e-7\n"
+    },
+    {
+      "source": "1.5e-7",
+      "yaml": "v: 1.5e-7\n"
+    },
+    {
+      "source": "0.000001",
+      "yaml": "v: 0.000001\n"
+    },
+    {
+      "source": "1e21",
+      "yaml": "v: 1.e+21\n"
+    },
+    {
+      "source": "1.5e21",
+      "yaml": "v: 1.5e+21\n"
+    },
+    {
+      "source": "123456789012345680000",
+      "yaml": "v: 123456789012345680000\n"
+    },
+    {
+      "source": "1e20",
+      "yaml": "v: 100000000000000000000\n"
+    },
+    {
+      "source": "12.345",
+      "yaml": "v: 12.345\n"
+    },
+    {
+      "source": "46.298667",
+      "yaml": "v: 46.298667\n"
+    },
+    {
+      "source": "409.643914",
+      "yaml": "v: 409.643914\n"
+    },
+    {
+      "source": "1234.5",
+      "yaml": "v: 1234.5\n"
+    },
+    {
+      "source": "60000",
+      "yaml": "v: 60000\n"
+    },
+    {
+      "source": "0.25",
+      "yaml": "v: 0.25\n"
+    },
+    {
+      "source": "2.5e-10",
+      "yaml": "v: 2.5e-10\n"
+    },
+    {
+      "source": "9007199254740993",
+      "yaml": "v: 9007199254740992\n"
+    },
+    {
+      "source": "-12.75",
+      "yaml": "v: -12.75\n"
+    },
+    {
+      "source": "1e300",
+      "yaml": "v: 1.e+300\n"
+    },
+    {
+      "source": "5e-324",
+      "yaml": "v: 5.e-324\n"
+    }
+  ]
+}

@@ -3,8 +3,8 @@ import "package:material_ui/material_ui.dart";
 import "../../../theme/kit/toxen_button.dart";
 import "../../../theme/kit/toxen_text_input.dart";
 import "../../../toxen/media_formats.dart";
-import "../../notifications/notify.dart";
 import "../../shell/toxen_scope.dart";
+import "../../storyboard_editor/storyboard_editor_controller.dart";
 import "../background_file_selector.dart";
 import "../background_file_source.dart";
 import "../edit_song_session.dart";
@@ -127,8 +127,7 @@ class EditSongFilesMediaTab extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: ToxenButton(
               label: "Edit storyboard",
-              onPressed: () =>
-                  Notify.log("The storyboard editor isn't available yet."),
+              onPressed: () => StoryboardEditorController.open(services, song),
             ),
           ),
         ],

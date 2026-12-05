@@ -29,6 +29,19 @@ abstract interface class MediaTools {
     void Function(double fraction)? onProgress,
   });
 
+  /// Converts [inputPath] into an Ogg file at [outputPath] to keep, the
+  /// storyboard editor's "Convert to .OGG" (`YTD-10`). Runs only where
+  /// [canTranscode] is true. Writes through a temp file next to
+  /// [outputPath], replacing an existing file once done.
+  ///
+  /// [onProgress] gets the fraction done when ffmpeg reports the input's
+  /// length. Throws a [MediaToolsException] when ffmpeg is missing or fails.
+  Future<void> convertToOgg(
+    String inputPath,
+    String outputPath, {
+    void Function(double fraction)? onProgress,
+  });
+
   /// Gives up a handle from [transcodeForPlayback]. The file is deleted once
   /// every handle to it is released. Releasing a handle twice does nothing,
   /// and a missing file is fine.

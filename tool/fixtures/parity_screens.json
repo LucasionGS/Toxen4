@@ -43,5 +43,9 @@
   { "id": "x-background-dim", "title": "Background, dim and dynamic lighting", "design": "BG-01-BG-04, VIS-12", "size": [1280, 768], "owner": "P12", "settings": { "backgroundDim": 75, "visualizerPulseBackground": true }, "play": { "uid": "pAuroraDrift0001", "position": 81 } },
   { "id": "k-subtitle-editor", "title": "Subtitle editor", "design": "§1.3 K, §4.31", "size": [1280, 768], "owner": "P7", "play": { "uid": "pNeonTidepool003", "position": 81 } },
   { "id": "k-subtitle-editor-empty", "title": "Subtitle editor, song without subtitles", "design": "§1.3 K, §4.31", "size": [1280, 768], "owner": "P7", "play": { "uid": "pAuroraDrift0001", "position": 30 } },
-  { "id": "m-subtitle-editor", "title": "Mobile subtitle editor", "design": "§4.31 Mobile", "size": [412, 915], "mobile": true, "owner": "P7", "play": { "uid": "pNeonTidepool003", "position": 81 } }
+  { "id": "m-subtitle-editor", "title": "Mobile subtitle editor", "design": "§4.31 Mobile", "size": [412, 915], "mobile": true, "owner": "P7", "play": { "uid": "pNeonTidepool003", "position": 81 } },
+  { "id": "j-storyboard-editor", "title": "Storyboard editor", "design": "§1.3 J, SB-24-SB-27, SB-29, SB-30", "size": [1280, 768], "owner": "P7.1a", "play": { "uid": "pGlassOrchard004", "position": 81 } },
+  { "id": "x-storyboard-warning", "title": "Storyboard editor .ogg warning", "design": "SB-24", "size": [1280, 768], "owner": "P7.1a", "play": { "uid": "pGlassOrchard004", "position": 81 } },
+  { "id": "x-event-dialog", "title": "Storyboard Edit Event dialog", "design": "SB-28", "size": [1280, 768], "owner": "P7.1a", "play": { "uid": "pGlassOrchard004", "position": 81 } },
+  { "id": "m-storyboard-editor", "title": "Mobile storyboard editor", "design": "§1.3 J, SB-24", "size": [412, 915], "mobile": true, "owner": "P7.1a", "play": { "uid": "pGlassOrchard004", "position": 81 } }
 ]

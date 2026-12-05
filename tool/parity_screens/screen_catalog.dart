@@ -10,6 +10,7 @@ import "screens/sections_screens.dart";
 import "screens/settings_screens.dart";
 import "screens/shell_screens.dart";
 import "screens/song_panel_screens.dart";
+import "screens/storyboard_editor_screens.dart";
 import "screens/subtitle_editor_screens.dart";
 import "screens/subtitles_screens.dart";
 import "screens/window_screens.dart";
@@ -46,6 +47,7 @@ abstract final class ScreenCatalog {
     editSongScreens,
     mobileScreens,
     sectionsScreens,
+    storyboardEditorScreens,
   ];
 
   /// Reads the JSON at [path] and returns the screens in its order, limited

@@ -7,8 +7,8 @@ import "storyboard_values.dart";
 
 /// A parsed `.tsb` storyboard (Toxen3 `StoryboardParser.ts`, `SB-01`).
 ///
-/// Pure data from `parseStoryboard`. Variables are kept so saving (Phase 7
-/// editor) writes them back (B-02).
+/// Pure data from `parseStoryboard`. Variables are kept so saving (the
+/// storyboard editor, `serializeStoryboard`) writes them back (B-02).
 final class Storyboard {
   /// Creates a storyboard. [events] must be sorted by start.
   const Storyboard({
@@ -18,6 +18,7 @@ final class Storyboard {
     this.version = 1,
     this.author,
     this.variables = const {},
+    this.source,
   });
 
   /// Tempo, the default of `pulse` events and the editor's beat grid.
@@ -37,6 +38,49 @@ final class Storyboard {
 
   /// Events sorted by [StoryboardEvent.start].
   final List<StoryboardEvent> events;
+
+  /// The header as written in its file, or null for a storyboard that has
+  /// no file yet. Saving writes unchanged fields as they were written.
+  final StoryboardSource? source;
+
+  /// A copy with the given fields replaced. [events] must be sorted by
+  /// start.
+  Storyboard copyWith({
+    List<StoryboardEvent>? events,
+    double? bpm,
+    Duration? bpmOffset,
+  }) {
+    return Storyboard(
+      events: events ?? this.events,
+      bpm: bpm ?? this.bpm,
+      bpmOffset: bpmOffset ?? this.bpmOffset,
+      version: version,
+      author: author,
+      variables: variables,
+      source: source,
+    );
+  }
+}
+
+/// How a storyboard's header was written in its `.tsb` file, so saving keeps
+/// what wasn't edited byte for byte (`serializeStoryboard`).
+final class StoryboardSource {
+  /// Creates a source from the file's top-level [fields] and the values the
+  /// parser made of them.
+  const StoryboardSource({
+    required this.fields,
+    required this.bpm,
+    required this.bpmOffset,
+  });
+
+  /// The top-level mapping as plain values, without `storyboard`.
+  final Map<String, Object?> fields;
+
+  /// [Storyboard.bpm] as parsed.
+  final double bpm;
+
+  /// [Storyboard.bpmOffset] as parsed.
+  final Duration bpmOffset;
 }
 
 /// One storyboard event.
@@ -48,6 +92,7 @@ final class StoryboardEvent {
     required this.component,
     this.data = const {},
     this.once = false,
+    this.source,
   });
 
   final Duration start;
@@ -62,6 +107,42 @@ final class StoryboardEvent {
 
   /// Run on the first frame only.
   final bool once;
+
+  /// How the event was written in its file, or null for an event made in the
+  /// editor. Saving writes the fields still equal to the parsed event as they
+  /// were written (`$variables`, `m:ss` times, `#hex` colours).
+  final StoryboardEventSource? source;
+
+  /// A copy with the given fields replaced, keeping [source].
+  StoryboardEvent copyWith({
+    Duration? start,
+    Duration? end,
+    String? component,
+    Map<String, Object?>? data,
+    bool? once,
+  }) {
+    return StoryboardEvent(
+      start: start ?? this.start,
+      end: end ?? this.end,
+      component: component ?? this.component,
+      data: data ?? this.data,
+      once: once ?? this.once,
+      source: source,
+    );
+  }
+}
+
+/// How a storyboard event was written in its `.tsb` file.
+final class StoryboardEventSource {
+  /// Creates a source from the event's [fields] as written and the [parsed]
+  /// event made of them.
+  const StoryboardEventSource({required this.fields, required this.parsed});
+
+  /// The event mapping as plain values, variables not resolved.
+  final Map<String, Object?> fields;
+
+  /// The event the parser made of [fields], without a source.
+  final StoryboardEvent parsed;
 }
 
 /// A `.tsb` file couldn't be parsed. [message] names the problem and the
@@ -141,14 +222,25 @@ Storyboard parseStoryboard(String yaml, {bool validateFields = true}) {
   final bpm = root["bpm"];
   final bpmOffset = root["bpmOffset"];
   final author = root["author"];
+  final parsedBpm = bpm is num && bpm > 0 ? bpm.toDouble() : 120.0;
+  final parsedOffset = bpmOffset is num && bpmOffset.isFinite
+      ? Duration(microseconds: (bpmOffset * 1000).round())
+      : Duration.zero;
   return Storyboard(
     events: [for (final i in order) parsed[i]],
-    bpm: bpm is num && bpm > 0 ? bpm.toDouble() : 120,
-    bpmOffset: bpmOffset is num && bpmOffset.isFinite
-        ? Duration(microseconds: (bpmOffset * 1000).round())
-        : Duration.zero,
+    bpm: parsedBpm,
+    bpmOffset: parsedOffset,
     author: author == null ? null : "$author",
     variables: variables,
+    source: StoryboardSource(
+      fields: {
+        for (final entry in root.entries)
+          if ("${entry.key}" != "storyboard")
+            "${entry.key}": _plain(entry.value),
+      },
+      bpm: parsedBpm,
+      bpmOffset: parsedOffset,
+    ),
   );
 }
 
@@ -244,12 +336,23 @@ StoryboardEvent _parseEvent(
     }
   }
 
-  return StoryboardEvent(
+  final parsed = StoryboardEvent(
     start: start,
     end: end,
     component: componentId is String ? componentId : "",
     data: data,
     once: field("once") == true,
+  );
+  return StoryboardEvent(
+    start: start,
+    end: end,
+    component: parsed.component,
+    data: data,
+    once: parsed.once,
+    source: StoryboardEventSource(
+      fields: _plain(node) as Map<String, Object?>,
+      parsed: parsed,
+    ),
   );
 }
 
