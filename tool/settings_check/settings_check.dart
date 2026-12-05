@@ -26,7 +26,9 @@ import "package:toxen/toxen/platform/folder_access.dart";
 import "package:toxen/toxen/platform/memory_folder_access.dart";
 import "package:toxen/toxen/platform/no_discord_presence.dart";
 import "package:toxen/toxen/platform/no_media_tools.dart";
+import "package:toxen/toxen/platform/no_update_platform.dart";
 import "package:toxen/toxen/platform/toxen_platform.dart";
+import "package:toxen/toxen/platform/update_platform.dart";
 import "package:toxen/toxen/platform/window_controller.dart";
 import "package:toxen/toxen/settings.dart";
 import "package:toxen/visualizers/visualizer_registry.dart";
@@ -62,6 +64,9 @@ class _CheckPlatform implements ToxenPlatform {
 
   @override
   DiscordPresence get discordPresence => const NoDiscordPresence();
+
+  @override
+  UpdatePlatform get updates => const NoUpdatePlatform();
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
