@@ -51,6 +51,9 @@ cp -a "$BUNDLE_DIR/." "$TAR_DIR/"
 install -m644 "$PACKAGING_DIR/dev.ionnet.toxen.desktop" "$TAR_DIR/dev.ionnet.toxen.desktop"
 install -m644 "$ICON_DIR/app_icon_512.png" "$TAR_DIR/toxen4.png"
 install -m644 "$ROOT_DIR/LICENSE" "$TAR_DIR/LICENSE"
+# Tells the app this folder is its own and may be replaced by a self-update;
+# the deb and rpm never carry it
+: > "$TAR_DIR/.toxen-tarball"
 tar --owner=0 --group=0 --numeric-owner -C "$WORK_DIR" -czf "$OUT_DIR/$NAME.tar.gz" "$NAME"
 #endregion
 

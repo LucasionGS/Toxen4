@@ -77,12 +77,8 @@ void main() {
       final handler = DeepLinkHandler(instance);
       await handler.start();
 
-      instance.forwarded.add([
-        "/music/song.mp3",
-        "toxen://premium",
-        "--flag",
-        "/music/other.ogg",
-      ]);
+      instance.forwarded.add(["/music/song.mp3", "--flag", "/music/other.ogg"]);
+      instance.forwarded.add(["toxen://premium"]);
       await pumpEventQueue();
 
       final files = <List<String>>[];
@@ -103,6 +99,23 @@ void main() {
       instance.forwarded.add(["toxen://premium"]);
       await pumpEventQueue();
       expect(premiums, 1);
+    });
+
+    test("ignores file arguments in a launch that carries a link", () async {
+      final handler = DeepLinkHandler(_FakeInstance());
+      final files = <List<String>>[];
+      handler.onFiles = files.add;
+      var premiums = 0;
+      handler.onPremium = () => premiums++;
+
+      handler.handleArguments(["toxen://premium", "/etc/passwd"]);
+      expect(premiums, 1);
+      expect(files, isEmpty);
+
+      handler.handleArguments(["/music/a.mp3"]);
+      expect(files, [
+        ["/music/a.mp3"],
+      ]);
     });
 
     test("a failing premium callback doesn't stop later links", () async {

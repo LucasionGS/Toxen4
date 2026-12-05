@@ -33,19 +33,30 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+// Returns `value` as valid UTF-8 (D-Bus strings and Dart need it), taking
+// ownership of it, or nullptr when it can't be converted.
+static gchar* take_utf8(gchar* value) {
+  if (g_utf8_validate(value, -1, nullptr)) return value;
+  gchar* converted = g_filename_to_utf8(value, -1, nullptr, nullptr, nullptr);
+  g_free(value);
+  return converted;
+}
+
 // Makes file arguments absolute, since the instance that handles them may run
-// in another folder. Links and options stay as they are.
+// in another folder. Links and options stay as they are. An argument that
+// isn't valid UTF-8 and can't be converted is dropped.
 static GPtrArray* resolve_arguments(char** arguments) {
   GPtrArray* resolved = g_ptr_array_new_with_free_func(g_free);
   for (char** argument = arguments;
        argument != nullptr && *argument != nullptr; argument++) {
     const char* value = *argument;
     if (value[0] == '\0') continue;
-    if (value[0] == '-' || strstr(value, "://") != nullptr) {
-      g_ptr_array_add(resolved, g_strdup(value));
-    } else {
-      g_ptr_array_add(resolved, g_canonicalize_filename(value, nullptr));
-    }
+    gchar* argument_value =
+        (value[0] == '-' || strstr(value, "://") != nullptr)
+            ? g_strdup(value)
+            : g_canonicalize_filename(value, nullptr);
+    argument_value = take_utf8(argument_value);
+    if (argument_value != nullptr) g_ptr_array_add(resolved, argument_value);
   }
   return resolved;
 }

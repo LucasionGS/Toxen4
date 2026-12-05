@@ -66,5 +66,4 @@ Root: HKCU; Subkey: "Software\Classes\toxen\shell\open\command"; ValueType: stri
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,Toxen}"; Flags: nowait postinstall skipifsilent
-; A silent update (the in-app updater) has no finish page, so start Toxen again here
-Filename: "{app}\{#AppExe}"; Flags: nowait; Check: WizardSilent
+; The in-app updater's helper script starts Toxen again after a silent install

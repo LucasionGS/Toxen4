@@ -62,7 +62,12 @@ File _file(String path) {
 
 String _read(File file) => file.readAsStringSync().replaceAll("\r\n", "\n");
 
-int main(List<String> args) {
+void main(List<String> args) {
+  // Dart ignores what main returns, so the status goes through exitCode
+  exitCode = _run(args);
+}
+
+int _run(List<String> args) {
   if (args.length != 1) {
     stderr.writeln("Usage: dart run tool/set_version.dart <version> | --check");
     return 2;

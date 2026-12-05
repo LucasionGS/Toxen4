@@ -81,4 +81,45 @@ void main() {
     await handler.dispose();
     links.dispose();
   });
+
+  test(
+    "queues a file that launched the app until the shell is ready",
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      const channel = MethodChannel("test/apple_launch_file");
+      final links = AppleLinks(channel: channel);
+      // The native side flushes while ready is invoked, before anyone listens
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == "ready") {
+              await deliver(channel, {
+                "files": ["/tmp/launch.mp3"],
+                "links": ["toxen://premium"],
+              });
+            }
+            return null;
+          });
+      await links.start();
+      await Future<void>.delayed(Duration.zero);
+
+      final handler = DeepLinkHandler(AppleAppInstance(links));
+      await handler.start();
+      await Future<void>.delayed(Duration.zero);
+
+      final files = <List<String>>[];
+      handler.onFiles = files.add;
+      expect(files, [
+        ["/tmp/launch.mp3"],
+      ]);
+
+      await deliver(channel, {
+        "files": ["/tmp/later.mp3"],
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(files.last, ["/tmp/later.mp3"]);
+
+      await handler.dispose();
+      links.dispose();
+    },
+  );
 }

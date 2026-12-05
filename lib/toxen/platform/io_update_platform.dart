@@ -33,16 +33,21 @@ final class IoUpdatePlatform implements UpdatePlatform {
     "/CLOSEAPPLICATIONS",
   ];
 
-  /// Waits for the old process, swaps `$1` for `$2` and removes the staging
-  /// folder `$4`. A failed swap puts the old files back. The caller adds the
-  /// relaunch.
+  /// Waits for the old process `$3`, swaps `$1` for `$2` and removes the
+  /// staging folder `$4`; after a successful swap it also removes the download
+  /// folder `$5` (empty = keep). A failed swap puts the old files back. The
+  /// old files wait in a name only this run uses (`$1.old-<pid>`), so nothing
+  /// that was already next to the install is ever deleted. The caller adds
+  /// the relaunch.
   static const _swapScript = r'''
+old="$1.old-$3"
 while kill -0 "$3" 2>/dev/null; do sleep 0.3; done
-rm -rf "$1.old"
-if mv "$1" "$1.old"; then
-  if mv "$2" "$1"; then rm -rf "$1.old"; else mv "$1.old" "$1"; fi
+swapped=
+if [ ! -e "$old" ] && mv "$1" "$old"; then
+  if mv "$2" "$1"; then rm -rf "$old"; swapped=1; else mv "$old" "$1"; fi
 fi
 rm -rf "$4"
+if [ -n "$swapped" ] && [ -n "$5" ]; then rm -rf "$5"; fi
 ''';
 
   final String _executable;
@@ -165,13 +170,34 @@ rm -rf "$4"
     }
   }
 
-  /// Runs the installer and starts Toxen again when it finishes.
+  /// Waits for Toxen to exit, runs the installer and starts Toxen again once
+  /// (the installer doesn't relaunch it). The helper's download folder is
+  /// removed after a successful install; a failed install keeps it and starts
+  /// the old Toxen again.
   Future<void> _installWindows(DownloadedUpdate update) async {
     String quote(String path) => '"${path.replaceAll("%", "%%")}"';
-    final script = File(p.join(p.dirname(update.path), "toxen-update.bat"));
+    final folder = p.dirname(update.path);
+    final script = File(p.join(folder, "toxen-update.bat"));
+    // Toxen's exit handler can take seconds, and the installer can't replace
+    // files of a running Toxen; the CSV listing has the PID quoted, so a PID
+    // that is part of another number doesn't match. ping is the sleep because
+    // timeout refuses to run without a console.
+    final removeFolder = _isUpdateFolder(folder)
+        ? "(goto) 2>NUL & rmdir /s /q ${quote(folder)}\r\n"
+        : "exit /b\r\n";
     await script.writeAsString(
       "@echo off\r\n"
+      ":wait\r\n"
+      'tasklist /FI "PID eq $pid" /NH /FO CSV 2>NUL | find """$pid""" >NUL\r\n'
+      "if not errorlevel 1 (\r\n"
+      "  ping -n 2 127.0.0.1 >NUL\r\n"
+      "  goto wait\r\n"
+      ")\r\n"
       'start "" /wait ${quote(update.path)} ${_installerArguments.join(" ")}\r\n'
+      "if errorlevel 1 goto launch\r\n"
+      'start "" ${quote(_executable)}\r\n'
+      "$removeFolder"
+      ":launch\r\n"
       'start "" ${quote(_executable)}\r\n',
     );
     await _startDetached("cmd.exe", ["/c", script.path]);
@@ -203,6 +229,7 @@ rm -rf "$4"
         app.path,
         "$pid",
         stage.path,
+        _updateFolderOf(update),
       ]);
     } on Object {
       await stage.delete(recursive: true).catchError((_) => stage);
@@ -233,12 +260,13 @@ rm -rf "$4"
       }
       await _startDetached("/bin/sh", [
         "-c",
-        '$_swapScript\n"\$5" >/dev/null 2>&1 &\n',
+        '$_swapScript\n"\$6" >/dev/null 2>&1 &\n',
         "sh",
         folder,
         unpacked.path,
         "$pid",
         stage.path,
+        _updateFolderOf(update),
         _executable,
       ]);
     } on Object {
@@ -280,10 +308,21 @@ rm -rf "$4"
     }
   }
 
+  /// Whether [folder] is one [download] made, the only kind that is deleted.
+  static bool _isUpdateFolder(String folder) =>
+      p.basename(folder).startsWith("toxen-update-");
+
+  /// The download folder of [update] for the helper scripts to remove, or an
+  /// empty string when it isn't one [download] made.
+  static String _updateFolderOf(DownloadedUpdate update) {
+    final folder = p.dirname(update.path);
+    return _isUpdateFolder(folder) ? folder : "";
+  }
+
   @override
   Future<void> discard(DownloadedUpdate update) async {
     final folder = Directory(p.dirname(update.path));
-    if (!p.basename(folder.path).startsWith("toxen-update-")) return;
+    if (!_isUpdateFolder(folder.path)) return;
     try {
       await folder.delete(recursive: true);
     } on FileSystemException {

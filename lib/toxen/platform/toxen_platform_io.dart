@@ -74,7 +74,7 @@ final class ToxenPlatformIo implements ToxenPlatform {
   Future<void> init() async {
     final support = await getApplicationSupportDirectory();
     _appData = IoFolderAccess(support.path);
-    if (AppleLinks.isSupported) _attachAppleOpens();
+    if (AppleLinks.isSupported) _startAppleLinks();
     if (isDesktop) {
       _attachDrops();
       final temp = await getTemporaryDirectory();
@@ -318,17 +318,21 @@ final class ToxenPlatformIo implements ToxenPlatform {
   void openFiles(List<String> paths) {
     if (paths.isEmpty) return;
     unawaited(
-      expandDroppedPaths(paths).then((files) {
-        if (files.isNotEmpty && !_drops.isClosed) _drops.add(files);
-      }),
+      expandDroppedPaths(paths)
+          .then((files) {
+            if (files.isNotEmpty && !_drops.isClosed) _drops.add(files);
+          })
+          .catchError((Object error) {
+            debugPrint("Couldn't read the opened files: $error");
+          }),
     );
   }
 
-  /// Routes files that macOS and iOS opened with Toxen (Finder "Open With",
-  /// Files, another app's share sheet) into [fileDrops], so they take the
-  /// same import path as a drop.
-  void _attachAppleOpens() {
-    AppleLinks.instance.openedFiles.listen(openFiles);
+  /// Connects to the macOS and iOS delegate. Files opened with Toxen (Finder
+  /// "Open With", Files, a share sheet) and `toxen://` links reach the deep
+  /// link handler through [AppleAppInstance]; the streams hold them until it
+  /// listens, so starting here early loses nothing.
+  void _startAppleLinks() {
     unawaited(
       AppleLinks.instance.start().catchError((Object error) {
         debugPrint("Apple links unavailable: $error");

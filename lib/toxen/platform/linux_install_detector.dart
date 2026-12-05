@@ -1,14 +1,16 @@
 /// How a Linux install of Toxen got there.
 enum LinuxInstall {
-  /// Unpacked from the release tarball into a folder the user owns: Toxen
-  /// can replace the folder.
+  /// Unpacked from the release tarball (it holds [linuxTarballMarker]) into a
+  /// folder the user owns: Toxen can replace the folder.
   tarball,
 
   /// Owned by a package manager (`.deb`, `.rpm`, AUR, Flatpak, Nix, Snap) or
   /// an AppImage: only the package manager may change it.
   package,
 
-  /// Not a package, but the folder or its parent isn't writable.
+  /// Not a package, but Toxen mustn't replace the folder: it isn't writable,
+  /// or it has no [linuxTarballMarker] and may be shared with other files
+  /// (`~/.local/bin`, a build folder).
   readOnly,
 }
 
@@ -18,6 +20,11 @@ const _packageRoots = ["/opt/", "/usr/", "/snap/", "/app/", "/nix/"];
 /// A file packages may put next to the executable to say the package
 /// manager owns the folder.
 const linuxPackageMarker = "package-managed";
+
+/// A file only the release tarball ships next to the executable. A self-update
+/// replaces the whole folder, so it only does that where this file proves the
+/// folder is Toxen's own.
+const linuxTarballMarker = ".toxen-tarball";
 
 /// Tells how the Linux install at [executable] (the resolved path of the
 /// running binary) can be updated.
@@ -45,7 +52,9 @@ LinuxInstall detectLinuxInstall({
     return LinuxInstall.package;
   }
   // The folder is replaced by renaming, which needs its parent too
-  if (!isWritableFolder(folder) || !isWritableFolder(parent)) {
+  if (!fileExists("$folder/$linuxTarballMarker") ||
+      !isWritableFolder(folder) ||
+      !isWritableFolder(parent)) {
     return LinuxInstall.readOnly;
   }
   return LinuxInstall.tarball;

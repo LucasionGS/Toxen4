@@ -4,14 +4,18 @@ import "package:toxen/toxen/platform/linux_install_detector.dart";
 LinuxInstall _detect(
   String executable, {
   Set<String> writable = const {},
-  Set<String> files = const {},
+  Set<String>? files,
   Map<String, String> environment = const {},
 }) => detectLinuxInstall(
   executable: executable,
   isWritableFolder: writable.contains,
-  fileExists: files.contains,
+  // Defaults to a folder that carries the tarball marker
+  fileExists:
+      (files ?? {"${_folderOf(executable)}/$linuxTarballMarker"}).contains,
   environment: environment,
 );
+
+String _folderOf(String path) => path.substring(0, path.lastIndexOf("/"));
 
 void main() {
   group("detectLinuxInstall", () {
@@ -62,6 +66,17 @@ void main() {
           files: {"/home/me/toxen4/$linuxPackageMarker"},
         ),
         LinuxInstall.package,
+      );
+    });
+
+    test("a folder without the tarball marker is never replaced", () {
+      expect(
+        _detect(
+          "/home/me/.local/bin/toxen",
+          writable: {"/home/me/.local/bin", "/home/me/.local"},
+          files: {},
+        ),
+        LinuxInstall.readOnly,
       );
     });
 

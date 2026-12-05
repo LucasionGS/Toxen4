@@ -16,6 +16,7 @@ final class UpdateRelease {
     required this.version,
     required this.page,
     required this.assets,
+    this.isPrerelease = false,
   });
 
   /// Reads one entry of the GitHub releases API. Returns `null` for a draft
@@ -25,14 +26,8 @@ final class UpdateRelease {
     final tag = json["tag_name"];
     final page = json["html_url"];
     if (tag is! String || page is! String) return null;
-    var version = SemVer.tryParse(tag);
+    final version = SemVer.tryParse(tag);
     if (version == null) return null;
-    // A release marked as one is a prerelease even without a `-` in the tag
-    if (json["prerelease"] == true && !version.isPreRelease) {
-      version = SemVer(version.major, version.minor, version.patch, const [
-        "prerelease",
-      ]);
-    }
     final assets = <String, Uri>{};
     final list = json["assets"];
     if (list is List) {
@@ -49,11 +44,18 @@ final class UpdateRelease {
       version: version,
       page: Uri.parse(page),
       assets: assets,
+      // A release marked as one is a prerelease even without a `-` in the
+      // tag; the version stays the tag's own, since the asset names use it
+      isPrerelease: json["prerelease"] == true || version.isPreRelease,
     );
   }
 
   /// The release's version, taken from its tag.
   final SemVer version;
+
+  /// Whether the release is a prerelease: its version has a prerelease part,
+  /// or GitHub flags it as one.
+  final bool isPrerelease;
 
   /// The release's page on GitHub.
   final Uri page;
@@ -230,7 +232,7 @@ class Updater {
       if (entry is! Map<String, Object?>) continue;
       final release = UpdateRelease.tryParse(entry);
       if (release == null) continue;
-      if (release.version.isPreRelease && !current.isPreRelease) continue;
+      if (release.isPrerelease && !current.isPreRelease) continue;
       if (!(release.version > current)) continue;
       if (best == null || release.version > best.version) best = release;
     }

@@ -16,10 +16,11 @@ import "app_instance.dart";
 /// [openedFiles] as a path (on iOS already copied into the app's temporary
 /// folder, so no security scope is needed), any other URL goes to [links].
 ///
-/// Plugging in: the deep link handler listens to [links] and calls [start]
-/// (safe to call twice); the platform listens to [openedFiles] and feeds the
-/// import path. Each stream has one listener and holds events until it is
-/// listened to.
+/// Plugging in: the platform calls [start] during init (safe to call twice)
+/// and the deep link handler listens to [links] and [openedFiles] through
+/// [AppleAppInstance], so a file or link that launched the app waits in the
+/// streams until the handler, and then the shell, is ready. Each stream has
+/// one listener and holds events until it is listened to.
 ///
 /// Does nothing on other platforms: [isSupported] is `false`, [start]
 /// returns at once and the streams stay silent.
@@ -122,8 +123,10 @@ final class AppleLinks {
 
 /// The [AppInstance] for macOS and iOS: `toxen://` links come from
 /// [AppleLinks.links] instead of launch arguments, since the system hands
-/// them to the app delegate. Files go through [AppleLinks.openedFiles] to
-/// the platform's drops, so they aren't forwarded here.
+/// them to the app delegate. Opened files are forwarded as plain arguments
+/// too, so the deep link handler queues them until the shell can import them
+/// (a file that launched the app would otherwise be lost before anything
+/// listens).
 final class AppleAppInstance implements AppInstance {
   /// Creates the instance over [links].
   AppleAppInstance(this.links);
@@ -136,7 +139,37 @@ final class AppleAppInstance implements AppInstance {
   @override
   Future<List<String>> launchArguments() async => const [];
 
+  /// Links and opened files, merged in the order they arrive. Listen once.
   @override
-  Stream<List<String>> get forwardedArguments =>
-      links.links.map((uri) => [uri.toString()]);
+  Stream<List<String>> get forwardedArguments => _forwarded ??= _merge();
+
+  Stream<List<String>>? _forwarded;
+
+  Stream<List<String>> _merge() {
+    late final StreamController<List<String>> controller;
+    final subscriptions = <StreamSubscription<List<String>>>[];
+    controller = StreamController<List<String>>(
+      onListen: () {
+        subscriptions
+          ..add(
+            links.links
+                .map((uri) => [uri.toString()])
+                .listen(controller.add, onError: controller.addError),
+          )
+          ..add(
+            links.openedFiles.listen(
+              controller.add,
+              onError: controller.addError,
+            ),
+          );
+      },
+      onCancel: () async {
+        for (final subscription in subscriptions) {
+          await subscription.cancel();
+        }
+        subscriptions.clear();
+      },
+    );
+    return controller.stream;
+  }
 }

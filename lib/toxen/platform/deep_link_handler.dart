@@ -86,17 +86,22 @@ final class DeepLinkHandler {
   }
 
   /// Handles one launch's [arguments]: each `toxen://` link is routed, and
-  /// the rest are file paths for [onFiles].
+  /// the rest are file paths for [onFiles]. A launch that carries a link has
+  /// its file paths ignored: protocol launches never pass files, and a
+  /// crafted link could otherwise smuggle extra arguments through the
+  /// `"exe" "%1"` registration.
   void handleArguments(List<String> arguments) {
     final files = <String>[];
+    var hasLink = false;
     for (final argument in arguments) {
       if (isDeepLink(argument)) {
+        hasLink = true;
         handle(argument);
       } else if (!argument.startsWith("-")) {
         files.add(argument);
       }
     }
-    if (files.isEmpty) return;
+    if (hasLink || files.isEmpty) return;
     debugPrint("[deep link] ${files.length} file(s) to open");
     final callback = _onFiles;
     if (callback == null) {

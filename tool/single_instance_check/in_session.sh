@@ -69,11 +69,11 @@ else
   exit
 fi
 
-# The second launch runs in another folder with a relative file path, which
-# the runner makes absolute before forwarding it
+# The second launch carries only the link: the handler ignores file arguments
+# that share a launch with a link, so the file goes in a launch of its own
 mkdir -p "$ROOT/elsewhere"
 start=$(date +%s%N)
-( cd "$ROOT/elsewhere" && run_app "toxen://premium?from=check" "song.mp3" ) \
+( cd "$ROOT/elsewhere" && run_app "toxen://premium?from=check" ) \
   > "$SECOND_LOG" 2>&1 &
 SECOND=$!
 if timeout 20 tail --pid="$SECOND" -f /dev/null; then
@@ -98,8 +98,13 @@ else
   report "forwarded link" 1 "no '[deep link] premium' in the first instance's log"
 fi
 
-if wait_log "\[deep link\] 1 file(s) to open" 10 && grep -q "passed 2 argument" "$FIRST_LOG"; then
-  report "forwarded file" 0 "the runner passed 2 arguments and Dart got 1 file"
+# The third launch runs in another folder with a relative file path, which
+# the runner makes absolute before forwarding it
+( cd "$ROOT/elsewhere" && run_app "song.mp3" ) >> "$SECOND_LOG" 2>&1 &
+THIRD=$!
+timeout 20 tail --pid="$THIRD" -f /dev/null || kill "$THIRD" 2> /dev/null
+if wait_log "\[deep link\] 1 file(s) to open" 10 && [[ $(grep -c "passed 1 argument" "$FIRST_LOG") -ge 2 ]]; then
+  report "forwarded file" 0 "the runner passed the file in its own launch and Dart got 1 file"
 else
   report "forwarded file" 1 "the file argument didn't arrive"
 fi

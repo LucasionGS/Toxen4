@@ -184,6 +184,12 @@ void main() {
       expect(_toasts, isEmpty);
     });
 
+    test("a flagged release with a plain tag is still a prerelease", () async {
+      final github = _FakeGithub([_release("4.2.0", prerelease: true)]);
+      await _updater(github: github, isAuto: false).checkNow();
+      expect(_toasts, isEmpty);
+    });
+
     test("prereleases count from a prerelease version", () async {
       final github = _FakeGithub([
         _release("4.0.0-alpha.1", prerelease: true),
@@ -287,6 +293,21 @@ void main() {
       expect(platform.installs.single.path, endsWith(asset));
       expect(platform.discarded, isEmpty);
       expect(exits, ["exit"]);
+    });
+
+    test("keeps the tag's version for a flagged plain-tag release", () async {
+      final github = _FakeGithub(
+        [_release("4.1.0", prerelease: true)],
+        sumsFor: [asset],
+      );
+      final platform = _FakePlatform();
+      await _updater(
+        github: github,
+        platform: platform,
+        version: "4.0.0-alpha.0",
+      ).checkNow();
+
+      expect(platform.downloads.single.toString(), "$_base/v4.1.0/$asset");
     });
 
     test("refuses a download whose checksum doesn't match", () async {

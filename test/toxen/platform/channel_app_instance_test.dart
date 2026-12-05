@@ -52,7 +52,8 @@ void main() {
     handler.onPremium = () => premiums++;
     handler.onFiles = files.add;
 
-    await forward(["toxen://premium", "/music/b.ogg"]);
+    await forward(["toxen://premium"]);
+    await forward(["/music/b.ogg"]);
     await forward("not a list");
     await forward([42]);
     await pumpEventQueue();

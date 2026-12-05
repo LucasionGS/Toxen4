@@ -26,7 +26,17 @@ final class AppleLinks {
   private var isReady = false
   private var pending: [URL] = []
 
+  /// Copies of opened files older than this are removed at startup.
+  private static let copyLifetime: TimeInterval = 24 * 60 * 60
+
+  private let copyQueue = DispatchQueue(label: "dev.ionnet.toxen.opened-files", qos: .userInitiated)
+
+  private var openedFolder: URL {
+    FileManager.default.temporaryDirectory.appendingPathComponent("toxen-opened", isDirectory: true)
+  }
+
   func attach(messenger: FlutterBinaryMessenger) {
+    removeOldCopies()
     let channel = FlutterMethodChannel(
       name: "dev.ionnet.toxen/apple_links", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
@@ -55,12 +65,35 @@ final class AppleLinks {
     guard let channel = channel, !pending.isEmpty else { return }
     let urls = pending
     pending = []
-    channel.invokeMethod(
-      "open",
-      arguments: [
-        "links": urls.filter { !$0.isFileURL }.map { $0.absoluteString },
-        "files": urls.filter { $0.isFileURL }.compactMap { copyToTemporary($0) },
-      ])
+    let links = urls.filter { !$0.isFileURL }.map { $0.absoluteString }
+    let fileURLs = urls.filter { $0.isFileURL }
+    // Copying a big file blocks, so it runs off the main thread and the result is sent from it
+    copyQueue.async { [weak self] in
+      guard let self = self else { return }
+      let files = fileURLs.compactMap { self.copyToTemporary($0) }
+      DispatchQueue.main.async {
+        channel.invokeMethod("open", arguments: ["links": links, "files": files])
+      }
+    }
+  }
+
+  /// Removes the copies of earlier launches (Dart has imported them long ago) so they don't pile up.
+  private func removeOldCopies() {
+    let root = openedFolder
+    copyQueue.async {
+      let fileManager = FileManager.default
+      guard
+        let entries = try? fileManager.contentsOfDirectory(
+          at: root, includingPropertiesForKeys: [.creationDateKey])
+      else { return }
+      let limit = Date().addingTimeInterval(-AppleLinks.copyLifetime)
+      for entry in entries {
+        let created = (try? entry.resourceValues(forKeys: [.creationDateKey]))?.creationDate
+        if let created = created, created < limit {
+          try? fileManager.removeItem(at: entry)
+        }
+      }
+    }
   }
 
   /// Files opened in place belong to another app. Copies one into the temporary folder while the
@@ -68,9 +101,7 @@ final class AppleLinks {
   private func copyToTemporary(_ url: URL) -> String? {
     let scoped = url.startAccessingSecurityScopedResource()
     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-    let folder = FileManager.default.temporaryDirectory
-      .appendingPathComponent("toxen-opened", isDirectory: true)
-      .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let folder = openedFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
     do {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       let target = folder.appendingPathComponent(url.lastPathComponent)
