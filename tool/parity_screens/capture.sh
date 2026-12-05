@@ -2,8 +2,8 @@
 # Captures Toxen4's side of the parity screenshots: regenerates the fixture
 # library, builds tool/parity_screens as the Linux app and runs it under Xvfb
 # with the scratch home from STRUCTURE.md and the silent ALSA device. Writes
-# docs/parity-screens/phase4/<id>-toxen4.png. Overwrites the app bundle in
-# build/linux.
+# docs/parity-screens/phase4/<id>-toxen4.png, or into $PARITY_OUT when set.
+# Overwrites the app bundle in build/linux.
 #
 # Usage: tool/parity_screens/capture.sh [--no-build] [id,id,...]
 set -euo pipefail

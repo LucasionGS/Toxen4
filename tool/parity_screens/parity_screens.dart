@@ -75,7 +75,7 @@ final class _Options {
 
 _Options _parseArgs(List<String> args) {
   Set<String>? only;
-  var out = _defaultOut;
+  var out = Platform.environment["PARITY_OUT"] ?? _defaultOut;
   for (var i = 0; i < args.length; i++) {
     final arg = args[i];
     String value() {
