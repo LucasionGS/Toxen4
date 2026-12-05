@@ -64,7 +64,7 @@ class NowPlayingBackdrop extends StatelessWidget {
     );
   }
 
-  // The 160x90 thumbnail stretched over a phone is soft already; the blur
+  // The 384x384 cover stretched over a phone is soft already; the blur
   // hides the stretching. Scaled up so the blurred edges stay off-screen.
   Widget _blurred(Widget cover, bool isLow) {
     if (isLow) return cover;

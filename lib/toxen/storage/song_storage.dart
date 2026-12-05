@@ -155,7 +155,12 @@ enum PreviewSize {
   /// centre-cropped to 384x384: a grid tile of about 170 logical pixels is
   /// 340 to 510 device pixels on 2x to 3x screens, so 384 is sharp on most
   /// of them at 576 KB decoded, where 512 would cost 1 MB a tile.
-  cover(384, 384);
+  cover(384, 384),
+
+  /// The big cover of the Now playing screen: about 380 logical pixels on
+  /// a phone, 1140 device pixels at 3x, and more on a tablet. Only the
+  /// playing song's is made, whose background is downloaded anyway.
+  heroCover(1024, 1024);
 
   const PreviewSize(this.width, this.height);
 

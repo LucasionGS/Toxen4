@@ -451,6 +451,33 @@ void main() {
         },
       );
 
+      test(
+        "the hero cover is a 1024 square kept apart from the cover",
+        () async {
+          storage.files["song0001/bg.png"] = await _framed(1920, 1080);
+          final cache = newCache();
+          final row = song("song0001");
+          final hero = await resolve(
+            cache.thumbnail(
+              row,
+              storage: storage,
+              size: PreviewSize.heroCover,
+            )!,
+          );
+          expect((hero.image.width, hero.image.height), (1024, 1024));
+          hero.dispose();
+          await cache.flush();
+          final kept =
+              appData.files["${ThumbnailCache.folder}/song0001-${"a" * 64}"
+                  ".hero.jpg"]!;
+          expect(kept.sublist(0, 3), [0xFF, 0xD8, 0xFF], reason: "a JPEG");
+          expect(
+            appData.files.containsKey(coverFile("song0001", "a" * 64)),
+            false,
+          );
+        },
+      );
+
       test("a cloud cover is kept as a small JPEG and a new cache shows it "
           "offline", () async {
         final cache = newCache();

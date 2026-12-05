@@ -6,6 +6,7 @@ import "../../theme/toxen_text_styles.dart";
 import "../../toxen/music_player_controller.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/song.dart";
+import "../../toxen/storage/song_storage.dart";
 import "../images/song_cover.dart";
 import "swipe_to_skip.dart";
 
@@ -62,6 +63,7 @@ class NowPlayingCover extends StatelessWidget {
                               song: song,
                               borderRadius: _radius,
                               animate: animate,
+                              size: PreviewSize.heroCover,
                             ),
                     ),
                   ),

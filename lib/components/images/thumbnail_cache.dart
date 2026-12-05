@@ -24,7 +24,9 @@ import "../../toxen/toxen_exception.dart";
 ///   `cache/thumbnails/<uid>-<key>.png`;
 /// - [PreviewSize.cover]: centre-cropped to a 384x384 square, kept as
 ///   `cache/thumbnails/<uid>-<key>.cover.jpg` ([JpegEncoder], about 40 to
-///   50 KB for a detailed picture where a PNG is about 300 KB).
+///   50 KB for a detailed picture where a PNG is about 300 KB);
+/// - [PreviewSize.heroCover]: the same at 1024x1024, kept as
+///   `cache/thumbnails/<uid>-<key>.hero.jpg`.
 ///
 /// Decoded thumbnails live in Flutter's image cache. Their files are kept in
 /// the app data folder (P-13):
@@ -255,11 +257,13 @@ final class ThumbnailCache {
   }
 
   /// Keeps [image] on disk in the background: a row thumbnail as the PNG
-  /// the engine encodes, a cover as a JPEG encoded in another isolate. A
-  /// thumbnail that can't be kept is still shown.
+  /// the engine encodes, a cover as a JPEG encoded in another isolate. On
+  /// web, where `compute` runs on the UI thread, covers are PNGs too: the
+  /// pure-Dart encoder would stall scrolling a fresh grid. A thumbnail that
+  /// can't be kept is still shown.
   Future<void> _store(ui.Image image, String fileName, PreviewSize size) async {
     try {
-      if (!_isCover(size)) {
+      if (!_isJpeg(size)) {
         final png = await image.toByteData(format: ui.ImageByteFormat.png);
         if (png != null) _track(_writeDisk(fileName, _bytesOf(png)));
         return;
@@ -320,11 +324,14 @@ final class ThumbnailCache {
     }
   }
 
-  /// Whether [size] is a square cover: centre-cropped and kept as a JPEG.
+  /// Whether [size] is kept as a JPEG: a cover, except on web.
+  static bool _isJpeg(PreviewSize size) => _isCover(size) && !kIsWeb;
+
+  /// Whether [size] is a square cover, centre-cropped.
   /// Otherwise the whole background is kept, as a PNG.
   static bool _isCover(PreviewSize size) => switch (size) {
     PreviewSize.rowThumbnail => false,
-    PreviewSize.cover => true,
+    PreviewSize.cover || PreviewSize.heroCover => true,
   };
 
   /// The smallest decoded size that still covers [size], never larger than
@@ -394,7 +401,8 @@ final class ThumbnailCache {
   /// thumbnails keep the `.png` they had before covers existed.
   static String _suffix(PreviewSize size) => switch (size) {
     PreviewSize.rowThumbnail => ".png",
-    PreviewSize.cover => ".cover.jpg",
+    PreviewSize.cover => kIsWeb ? ".cover.png" : ".cover.jpg",
+    PreviewSize.heroCover => kIsWeb ? ".hero.png" : ".hero.jpg",
   };
 
   Future<String?> _diskName(ThumbnailImage key) async {
