@@ -154,6 +154,19 @@ static void my_application_activate(GApplication* application) {
 
   gtk_window_set_title(window, "Toxen");
 
+  // Desktops find the icon through the installed .desktop file, which a
+  // tarball or a dev build doesn't have, so the window carries the logo too:
+  // the Flutter asset in the bundle next to the executable. A missing file
+  // only leaves the window without an icon.
+  g_autofree gchar* executable = g_file_read_link("/proc/self/exe", nullptr);
+  if (executable != nullptr) {
+    g_autofree gchar* bundle = g_path_get_dirname(executable);
+    g_autofree gchar* icon = g_build_filename(
+        bundle, "data", "flutter_assets", "assets", "images", "tox128.png",
+        nullptr);
+    gtk_window_set_icon_from_file(window, icon, nullptr);
+  }
+
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
       project, self->dart_entrypoint_arguments);
