@@ -135,6 +135,10 @@ final class OpfsSongStorage
   @override
   String? fileLocation(Song song, [String? relPath]) => null;
 
+  /// Always `null`: OPFS files have no path other programs can read.
+  @override
+  Future<String?> readableFile(Song song, String relPath) async => null;
+
   @override
   Future<AudioSource?> audioSource(Song song, String relPath) async {
     final path = _filePath(song, relPath);

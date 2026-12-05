@@ -147,6 +147,10 @@ final class LocalSongStorage
   /// The location of [relPath] of [song], or `null` when the song has no
   /// folder or the path would leave it.
   @override
+  Future<String?> readableFile(Song song, String relPath) async =>
+      fileLocation(song, relPath);
+
+  @override
   String? fileLocation(Song song, [String? relPath]) {
     final dirname = song.paths.dirname;
     if (dirname == null || dirname.isEmpty) return null;

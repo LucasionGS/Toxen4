@@ -59,6 +59,13 @@ abstract interface class SongStorage {
   /// The bytes of [relPath], or `null` when it doesn't exist.
   Future<Uint8List?> readBytes(Song song, String relPath);
 
+  /// A path on disk that other programs can read [relPath] from, such as the
+  /// OS media controls showing the background as artwork: [fileLocation] for
+  /// local songs, the download cache for cloud songs (downloading the file
+  /// first when it isn't cached). `null` when the file doesn't exist or this
+  /// storage has no files on disk (web).
+  Future<String?> readableFile(Song song, String relPath);
+
   /// A key for the current content of [relPath] that is known without
   /// reading the file (the cloud manifest's sha256), or `null` when the
   /// storage has none. Storages whose reads cost a download return one, so

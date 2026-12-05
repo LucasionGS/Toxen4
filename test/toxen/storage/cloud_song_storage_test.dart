@@ -595,6 +595,20 @@ void main() {
       expect(fileRequests(), before + 1, reason: "no download for the preview");
     });
 
+    test("readableFile downloads into the cache once and returns that file "
+        "(the media controls' artwork)", () async {
+      final song = await track("cloudsong0000019");
+      await storage.readBytes(song, "bg.png");
+      final before = fileRequests();
+
+      final path = await storage.readableFile(song, "bg.png");
+      expect(path, isNotNull);
+      expect(File(path!).readAsBytesSync(), background);
+      expect(await storage.readableFile(song, "bg.png"), path);
+      expect(fileRequests(), before);
+      expect(await storage.readableFile(song, "missing.png"), isNull);
+    });
+
     test("a preview download isn't kept and shows no progress", () async {
       final song = await track("cloudsong0000012");
       var progress = 0;

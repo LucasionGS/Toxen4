@@ -409,6 +409,20 @@ final class CloudSongStorage implements SongStorage {
     return bytes;
   }
 
+  /// Downloads [relPath] into the cache unless it is there and returns the
+  /// cached file. `null` on the web, whose cache has no paths.
+  @override
+  Future<String?> readableFile(Song song, String relPath) async {
+    if (_isWeb) return null;
+    final entry = manifestOf(song.uid)?.files[relPath];
+    if (entry == null) return null;
+    try {
+      return "${_cache.path}/${await _download(song.uid, relPath, entry)}";
+    } on _FileGone {
+      return null;
+    }
+  }
+
   @override
   String? previewKey(Song song, String relPath) =>
       manifestOf(song.uid)?.files[relPath]?.sha256;

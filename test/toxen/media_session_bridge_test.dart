@@ -209,6 +209,73 @@ void main() {
       expect(second.artist, "Unknown Artist");
     });
 
+    test(
+      "sends fetched artwork once it arrives, fetching once per song",
+      () async {
+        player = _FakePlayer();
+        session = _FakeSession(
+          positionRefreshInterval: null,
+          grantsFocus: true,
+        );
+        now = DateTime(2026, 12, 5, 12);
+        final pending = <String, Completer<Uri?>>{};
+        final fetched = <String>[];
+        bridge = MediaSessionBridge(
+          player: player,
+          session: session,
+          artwork: (song) => null,
+          fetchArtwork: (song) {
+            fetched.add(song.uid);
+            return (pending[song.uid] = Completer<Uri?>()).future;
+          },
+          clock: () => now,
+        );
+        await bridge.start();
+
+        player.playing(_song("a"));
+        player.notifyListeners();
+        await settle();
+        expect(session.nowPlaying.single!.artwork, isNull);
+
+        pending["a"]!.complete(Uri.file("/cache/a.jpg"));
+        await settle();
+        expect(session.nowPlaying, hasLength(2));
+        expect(session.nowPlaying.last!.artwork, Uri.file("/cache/a.jpg"));
+
+        // Later changes keep the artwork and don't fetch again
+        player.notifyListeners();
+        await settle();
+        expect(session.nowPlaying, hasLength(2));
+        expect(fetched, ["a"]);
+      },
+    );
+
+    test("drops fetched artwork of a song that no longer plays", () async {
+      player = _FakePlayer();
+      session = _FakeSession(positionRefreshInterval: null, grantsFocus: true);
+      now = DateTime(2026, 12, 5, 12);
+      final pending = <String, Completer<Uri?>>{};
+      bridge = MediaSessionBridge(
+        player: player,
+        session: session,
+        artwork: (song) => null,
+        fetchArtwork: (song) => (pending[song.uid] = Completer<Uri?>()).future,
+        clock: () => now,
+      );
+      await bridge.start();
+
+      player.playing(_song("a"));
+      await settle();
+      player.playing(_song("b"));
+      await settle();
+      pending["a"]!.complete(Uri.file("/cache/a.jpg"));
+      pending["b"]!.completeError(StateError("offline"));
+      await settle();
+
+      expect(session.nowPlaying.map((item) => item!.id), ["a", "b"]);
+      expect(session.nowPlaying.every((item) => item!.artwork == null), isTrue);
+    });
+
     test("sends the state on play, pause, shuffle and repeat only", () async {
       await startBridge();
       player.playing(_song("a"));

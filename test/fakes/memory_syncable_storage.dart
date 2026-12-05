@@ -101,6 +101,9 @@ final class MemorySyncableStorage
       : "memory:${_path(song, relPath)}";
 
   @override
+  Future<String?> readableFile(Song song, String relPath) async => null;
+
+  @override
   Future<AudioSource?> audioSource(Song song, String relPath) async => null;
 
   @override

@@ -67,12 +67,21 @@ class MediaSessionBridge {
   /// Creates a bridge between [player] and [session]. [artwork] finds the
   /// image shown for a song (default: its own background image), and [clock]
   /// replaces `DateTime.now` in tests. Call [start] to connect.
+  ///
+  /// When [artwork] has none, [fetchArtwork] may still make one, such as a
+  /// cloud song's background downloaded into the cache. The metadata is sent
+  /// without artwork first and again once it arrives. It defaults to
+  /// [songDownloadedBackgroundArtwork] unless [artwork] is given.
   MediaSessionBridge({
     required this.player,
     required this.session,
     Uri? Function(Song song)? artwork,
+    Future<Uri?> Function(Song song)? fetchArtwork,
     DateTime Function()? clock,
   }) : _artwork = artwork ?? songBackgroundArtwork,
+       _fetchArtwork =
+           fetchArtwork ??
+           (artwork == null ? songDownloadedBackgroundArtwork : null),
        _clock = clock ?? DateTime.now;
 
   /// A position this far off the extrapolated one counts as a jump and is
@@ -86,7 +95,15 @@ class MediaSessionBridge {
   final MediaSession session;
 
   final Uri? Function(Song song) _artwork;
+  final Future<Uri?> Function(Song song)? _fetchArtwork;
   final DateTime Function() _clock;
+
+  /// The fetched artwork of the last song [_fetchArtwork] ran for, by uid.
+  /// A `null` uri is kept too, so a song without one isn't fetched again.
+  (String, Uri?)? _fetched;
+
+  /// The uid of the song whose artwork is being fetched.
+  String? _fetching;
 
   NowPlaying? _nowPlaying;
   MediaPlaybackState? _sent;
@@ -145,6 +162,7 @@ class MediaSessionBridge {
       _nowPlaying = nowPlaying;
       _send(() => session.setNowPlaying(nowPlaying));
     }
+    if (song != null && nowPlaying?.artwork == null) _startFetch(song);
 
     final isPlaying = player.isPlaying;
     final isStarting = isPlaying && !_wasPlaying;
@@ -208,14 +226,41 @@ class MediaSessionBridge {
 
   NowPlaying _nowPlayingOf(Song song) {
     final duration = player.duration;
+    final fetched = _fetched;
     return NowPlaying(
       id: song.uid,
       title: song.title ?? "Unknown Title",
       artist: song.displayArtist,
       album: song.album,
       duration: duration > Duration.zero ? duration : song.duration,
-      artwork: _artwork(song),
+      artwork: _artwork(song) ?? (fetched?.$1 == song.uid ? fetched?.$2 : null),
     );
+  }
+
+  /// Fetches [song]'s artwork once, unless it was fetched already or is
+  /// being fetched, and sends the metadata again when it arrives while
+  /// [song] still plays. A failure leaves the song without artwork.
+  void _startFetch(Song song) {
+    final fetch = _fetchArtwork;
+    if (fetch == null || _fetched?.$1 == song.uid || _fetching == song.uid) {
+      return;
+    }
+    _fetching = song.uid;
+    unawaited(() async {
+      Uri? artwork;
+      try {
+        artwork = await fetch(song);
+      } on Object {
+        // Artwork is decoration: playback and the rest of the metadata work
+        // without it
+      }
+      if (_fetching != song.uid) return;
+      _fetching = null;
+      _fetched = (song.uid, artwork);
+      if (_isStarted && artwork != null && player.current?.uid == song.uid) {
+        _onPlayerChanged();
+      }
+    }());
   }
 
   /// Asks for focus when playback starts. When granted, any earlier duck no
@@ -340,12 +385,8 @@ class MediaSessionBridge {
 /// [SongFileUri] when its storage has no files on disk (web). `null` when it
 /// has none, it's a video, or the song isn't in a library.
 Uri? songBackgroundArtwork(Song song) {
-  final background = song.paths.background;
+  final background = _imageBackground(song);
   if (background == null) return null;
-  final extension = extensionOf(background);
-  if (!imageExtensions.contains(extension) || extension == ".webm") {
-    return null;
-  }
   final storage = song.storage;
   if (storage == null) return null;
   // Only browser storage has no disk paths; elsewhere a missing path means
@@ -355,6 +396,30 @@ Uri? songBackgroundArtwork(Song song) {
   }
   final path = storage.fileLocation(song, background);
   return path == null ? null : Uri.file(path);
+}
+
+/// The song's background image as a file other programs can read, fetched
+/// through [SongStorage.readableFile]: for a cloud song, its download in the
+/// cache (which the full-screen background has usually made already).
+/// `null` when it has no image background or the storage has no files on
+/// disk.
+Future<Uri?> songDownloadedBackgroundArtwork(Song song) async {
+  final background = _imageBackground(song);
+  final storage = song.storage;
+  if (background == null || storage == null) return null;
+  final path = await storage.readableFile(song, background);
+  return path == null ? null : Uri.file(path);
+}
+
+/// [song]'s background when it is an image, not a video.
+String? _imageBackground(Song song) {
+  final background = song.paths.background;
+  if (background == null) return null;
+  final extension = extensionOf(background);
+  if (!imageExtensions.contains(extension) || extension == ".webm") {
+    return null;
+  }
+  return background;
 }
 
 /// Names a file in a song's folder by the song's uid, for storage that has
