@@ -1,0 +1,156 @@
+/// Another account as the friends API shows it.
+final class FriendUser {
+  /// Creates a friend user.
+  const FriendUser({required this.id, required this.name, required this.email});
+
+  /// Parses `{id, name, email}`.
+  factory FriendUser.fromJson(Map<String, Object?> json) {
+    // TODO(builder): parse.
+    throw UnimplementedError();
+  }
+
+  /// Account id.
+  final int id;
+
+  /// Display name.
+  final String name;
+
+  /// Email.
+  final String email;
+}
+
+/// State of a [Friendship].
+enum FriendshipStatus {
+  /// Sent, not answered yet.
+  pending("pending"),
+
+  /// Both are friends.
+  accepted("accepted"),
+
+  /// Refused.
+  declined("declined");
+
+  const FriendshipStatus(this.json);
+
+  /// The value on the wire.
+  final String json;
+}
+
+/// A friend request or friendship (`FRN-02`, `FRN-03`).
+final class Friendship {
+  /// Creates a friendship.
+  const Friendship({
+    required this.id,
+    required this.status,
+    required this.requester,
+    required this.addressee,
+    required this.createdAt,
+  });
+
+  /// Parses the server's friendship object (`createdAt` ISO).
+  factory Friendship.fromJson(Map<String, Object?> json) {
+    // TODO(builder): parse.
+    throw UnimplementedError();
+  }
+
+  /// Friendship id, used to accept or decline.
+  final int id;
+
+  /// Where it stands.
+  final FriendshipStatus status;
+
+  /// Who sent the request.
+  final FriendUser requester;
+
+  /// Who received it.
+  final FriendUser addressee;
+
+  /// When it was sent.
+  final DateTime createdAt;
+
+  /// The other person, seen from the account with [myId].
+  FriendUser other(int myId) => requester.id == myId ? addressee : requester;
+}
+
+/// `GET /friends`: accepted friendships and open requests.
+final class FriendsList {
+  /// Creates a list.
+  const FriendsList({required this.friends, required this.pending});
+
+  /// Parses `{friends, pending}`.
+  factory FriendsList.fromJson(Map<String, Object?> json) {
+    // TODO(builder): parse both lists.
+    throw UnimplementedError();
+  }
+
+  /// Accepted friendships.
+  final List<Friendship> friends;
+
+  /// Requests waiting for an answer, sent and received.
+  final List<Friendship> pending;
+}
+
+/// What a friend is listening to (`FRN-05`, `FRN-06`). Also what this
+/// device sends as `now_playing`. Every field is optional on the wire.
+final class NowPlaying {
+  /// Creates a now-playing entry.
+  const NowPlaying({
+    this.title,
+    this.artist,
+    this.album,
+    this.uid,
+    this.duration,
+  });
+
+  /// Parses `{title, artist, album, uid, duration}`.
+  factory NowPlaying.fromJson(Map<String, Object?> json) {
+    // TODO(builder): parse; duration is seconds as Toxen3 sends it.
+    throw UnimplementedError();
+  }
+
+  /// Song title.
+  final String? title;
+
+  /// Artist.
+  final String? artist;
+
+  /// Album.
+  final String? album;
+
+  /// Song uid.
+  final String? uid;
+
+  /// Length, as Toxen3 sends it (`MusicPlayerController.tsx:582`).
+  final num? duration;
+
+  /// The `now_playing` payload, nulls left out.
+  Map<String, Object?> toJson() {
+    // TODO(builder): putNonNull.
+    throw UnimplementedError();
+  }
+}
+
+/// A friend's online state (`friends_presence`, `friend_presence`).
+final class FriendPresence {
+  /// Creates a presence.
+  const FriendPresence({
+    required this.userId,
+    required this.online,
+    this.nowPlaying,
+  });
+
+  /// Parses `{userId, status: "online"|"offline", nowPlaying?}`.
+  factory FriendPresence.fromJson(Map<String, Object?> json) {
+    // TODO(builder): parse.
+    throw UnimplementedError();
+  }
+
+  /// The friend's account id.
+  final int userId;
+
+  /// Whether the friend is online.
+  final bool online;
+
+  /// What they play, or `null`.
+  final NowPlaying? nowPlaying;
+}

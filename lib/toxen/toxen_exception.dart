@@ -52,3 +52,54 @@ class UnsupportedPlatformException extends ToxenException {
   /// Creates an exception for a feature the platform lacks.
   const UnsupportedPlatformException(super.message);
 }
+
+/// A request to the Toxen server failed in a way the caller didn't expect:
+/// offline, a 5xx, a 401, or an answer that isn't JSON.
+///
+/// Expected refusals (stale base, quota, missing blobs) are not thrown; the
+/// sync API returns them as a `SyncRefused` result.
+class ServerException extends ToxenException {
+  /// Creates a server exception.
+  const ServerException(
+    super.message, {
+    this.status = 0,
+    this.code,
+    this.retryAfter,
+    super.cause,
+  });
+
+  /// HTTP status, or `0` when no response arrived (offline, DNS, TLS, or a
+  /// CORS refusal on the web, which the browser doesn't tell apart).
+  final int status;
+
+  /// The server's error `code` (`SyncErrorCode.json` on v2 routes), or
+  /// `null`.
+  final String? code;
+
+  /// How long the server asked to wait (`Retry-After` / `RateLimit-Reset`),
+  /// or `null`.
+  final Duration? retryAfter;
+
+  /// Whether retrying later can help: offline, 429 or a 5xx.
+  bool get isTransient => status == 0 || status == 429 || status >= 500;
+
+  /// Whether the session is no longer valid.
+  bool get isUnauthorized => status == 401;
+}
+
+/// Cloud sync couldn't do what was asked.
+class SyncException extends ToxenException {
+  /// Creates a sync exception.
+  const SyncException(super.message, {super.cause});
+}
+
+/// Thrown by `SyncEngine.removeDownload` when the local copy has changes the
+/// cloud doesn't have yet.
+class UnsyncedChangesException extends SyncException {
+  /// Creates the exception for the song called [songName].
+  UnsyncedChangesException(String songName)
+    : super(
+        "\"$songName\" has changes on this device that aren't in the cloud "
+        "yet. Sync it first, or remove the download anyway to lose them.",
+      );
+}
