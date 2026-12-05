@@ -109,6 +109,23 @@ void main() {
     });
   });
 
+  group("cachedDownload", () {
+    test("hashes a file an earlier run left behind", () async {
+      File("${folder.path}/a.apk").writeAsStringSync("apk");
+      final cached = await platform().cachedDownload("a.apk");
+      expect(cached?.path, "${folder.path}/a.apk");
+      // SHA-256 of "apk"
+      expect(
+        cached?.sha256,
+        "dd37c2d7274f7ea982cb83390c36918fee9ce8889073c44b68cdc00bdb8c3e04",
+      );
+    });
+
+    test("is null without a file", () async {
+      expect(await platform().cachedDownload("a.apk"), isNull);
+    });
+  });
+
   group("install", () {
     Future<DownloadedUpdate> downloaded() =>
         platform().download(Uri.parse("https://github.com/x"), "a.apk");

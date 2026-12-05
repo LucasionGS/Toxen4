@@ -129,6 +129,11 @@ if [ -n "$swapped" ] && [ -n "$5" ]; then rm -rf "$5"; fi
     }
   }
 
+  /// Downloads go to a fresh temporary folder and are installed at once, so
+  /// nothing stays behind to offer again.
+  @override
+  Future<DownloadedUpdate?> cachedDownload(String fileName) async => null;
+
   @override
   Future<bool> isMeteredNetwork() async => false;
 

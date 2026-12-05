@@ -60,6 +60,12 @@ final class _FakePlatform implements UpdatePlatform {
   @override
   Future<void> discard(DownloadedUpdate update) async => discarded.add(update);
 
+  /// What [cachedDownload] answers: a file an earlier run left behind.
+  DownloadedUpdate? cached;
+
+  @override
+  Future<DownloadedUpdate?> cachedDownload(String fileName) async => cached;
+
   /// What [isMeteredNetwork] answers.
   bool isMetered = false;
 
@@ -458,6 +464,63 @@ void main() {
       expect(platform.installs.single.path, endsWith(asset));
       expect(exits, isEmpty);
     });
+
+    test("a newer download replaces the older ready toast", () async {
+      final github = _FakeGithub(
+        [_release("4.0.0-alpha.8", prerelease: true)],
+        sumsFor: [asset, "toxen4-4.0.0-alpha.9-android.apk"],
+      );
+      final platform = android();
+      final updater = _updater(
+        github: github,
+        platform: platform,
+        version: "4.0.0-alpha.7",
+      );
+      await updater.checkNow();
+      expect(_toasts.single.message, contains("Toxen 4.0.0-alpha.8"));
+
+      github.releases
+        ..clear()
+        ..add(_release("4.0.0-alpha.9", prerelease: true));
+      await updater.checkNow();
+      expect(platform.downloads, hasLength(2));
+      expect(_toasts.single.title, "Update ready");
+      expect(_toasts.single.message, contains("Toxen 4.0.0-alpha.9"));
+    });
+
+    test("a verified download from an earlier run is offered again", () async {
+      final platform = android()
+        ..cached = const DownloadedUpdate(path: "/cache/$asset", sha256: _hash);
+      await _updater(
+        github: github(),
+        platform: platform,
+        version: "4.0.0-alpha.7",
+      ).checkNow();
+      expect(platform.downloads, isEmpty);
+      expect(_toasts.single.title, "Update ready");
+
+      _toasts.single.actions.single.onPressed();
+      await pumpEventQueue();
+      expect(platform.installs.single.path, "/cache/$asset");
+    });
+
+    test(
+      "an earlier download that doesn't match is downloaded again",
+      () async {
+        final platform = android()
+          ..cached = const DownloadedUpdate(
+            path: "/cache/$asset",
+            sha256: _otherHash,
+          );
+        await _updater(
+          github: github(),
+          platform: platform,
+          version: "4.0.0-alpha.7",
+        ).checkNow();
+        expect(platform.downloads, hasLength(1));
+        expect(_toasts.single.title, "Update ready");
+      },
+    );
 
     test("a refused install says why and can be tried again", () async {
       final platform = android()

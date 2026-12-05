@@ -1,5 +1,6 @@
 import "dart:io";
 
+import "package:crypto/crypto.dart";
 import "package:flutter/services.dart";
 import "package:path/path.dart" as p;
 
@@ -61,18 +62,38 @@ final class AndroidUpdatePlatform implements UpdatePlatform {
   @override
   UpdateInstallKind? get installKind => UpdateInstallKind.androidApk;
 
-  @override
-  Future<DownloadedUpdate> download(
-    Uri url,
-    String fileName, {
-    void Function(int received, int? total)? onProgress,
-  }) async {
+  Future<String> _updateFolder() async {
     final folder = await _invoke<String>("updateFolder");
     if (folder == null || folder.isEmpty) {
       throw const ToxenException(
         "Android gave Toxen no folder to download the update to.",
       );
     }
+    return folder;
+  }
+
+  /// The APK a run before this one left in the cache, hashed again. The
+  /// install may not have started: turning on "Install unknown apps" can
+  /// restart the app.
+  @override
+  Future<DownloadedUpdate?> cachedDownload(String fileName) async {
+    final file = File(p.join(await _updateFolder(), p.basename(fileName)));
+    if (!await file.exists()) return null;
+    try {
+      final hash = await sha256.bind(file.openRead()).first;
+      return DownloadedUpdate(path: file.path, sha256: hash.toString());
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  @override
+  Future<DownloadedUpdate> download(
+    Uri url,
+    String fileName, {
+    void Function(int received, int? total)? onProgress,
+  }) async {
+    final folder = await _updateFolder();
     // Only the newest download is kept: an APK is tens of megabytes
     final directory = Directory(folder);
     if (await directory.exists()) {

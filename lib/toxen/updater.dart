@@ -73,6 +73,12 @@ abstract interface class UpdateProgress {
   void close();
 }
 
+/// A message the user can see, which the [Updater] can take away again.
+abstract interface class UpdateNotice {
+  /// Removes the message. Does nothing when it is already gone.
+  void close();
+}
+
 /// How the [Updater] talks to the user. `NotifyUpdateNotifier` shows toasts.
 abstract interface class UpdateNotifier {
   /// Shows that an update is being downloaded and installed.
@@ -89,8 +95,9 @@ abstract interface class UpdateNotifier {
   /// Says that [release] is downloaded and checked, with a way to [install]
   /// it. Used where the system asks before installing (Android), so the user
   /// starts it; [install] may be called again after a failed or cancelled
-  /// try.
-  void showReady({
+  /// try. The returned [UpdateNotice] lets the updater remove the message
+  /// when a newer download replaces the file it offers.
+  UpdateNotice showReady({
     required UpdateRelease release,
     required String currentVersion,
     required VoidCallback install,
@@ -190,6 +197,8 @@ class Updater {
   SemVer? _handled;
   // The version the metered-connection notice was shown for
   SemVer? _announced;
+  // The "ready" message for the file in the download folder, if still shown
+  UpdateNotice? _ready;
 
   /// Whether this build checks at all: a platform that updates itself
   /// (desktop, Android), a release build and a version that isn't `-dev`.
@@ -350,8 +359,18 @@ class Updater {
     DownloadedUpdate? download;
     try {
       final expected = await _expectedHash(sums, fileName);
-      download = await platform.download(asset, fileName);
-      _checkHash(download, expected);
+      // A verified download an earlier run left behind (the app restarted
+      // before the install, say) is offered again instead of fetched again
+      final cached = await platform.cachedDownload(fileName);
+      if (cached != null && cached.sha256.toLowerCase() == expected) {
+        download = cached;
+      } else {
+        // Downloading replaces the file an earlier "ready" message offers
+        _ready?.close();
+        _ready = null;
+        download = await platform.download(asset, fileName);
+        _checkHash(download, expected);
+      }
     } on Object catch (error) {
       if (download != null) await platform.discard(download);
       notifier.showError(
@@ -363,7 +382,8 @@ class Updater {
       return;
     }
     final ready = download;
-    notifier.showReady(
+    _ready?.close();
+    _ready = notifier.showReady(
       release: release,
       currentVersion: currentVersion,
       install: () => unawaited(_installReady(ready)),

@@ -52,12 +52,12 @@ final class NotifyUpdateNotifier implements UpdateNotifier {
   /// press: the user may cancel Android's prompt, or first have to allow
   /// Toxen to install apps, and then try again.
   @override
-  void showReady({
+  UpdateNotice showReady({
     required UpdateRelease release,
     required String currentVersion,
     required VoidCallback install,
   }) {
-    Notify.notify(
+    final toast = Notify.notify(
       title: "Update ready",
       message:
           "Toxen ${release.version} is downloaded. You are using "
@@ -72,11 +72,21 @@ final class NotifyUpdateNotifier implements UpdateNotifier {
         ),
       ],
     );
+    return _ToastNotice(toast);
   }
 
   @override
   void showError(String message) =>
       Notify.error(message, expiresIn: errorDuration);
+}
+
+final class _ToastNotice implements UpdateNotice {
+  const _ToastNotice(this._toast);
+
+  final ToxenToast _toast;
+
+  @override
+  void close() => _toast.close();
 }
 
 final class _ToastProgress implements UpdateProgress {

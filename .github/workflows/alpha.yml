@@ -8,11 +8,9 @@ on:
   push:
     branches: [master]
 
-# Only the newest push matters, so a new one cancels the run before it. The group must differ from build.yml's
-# (`<workflow>-<ref>` in the caller's context), or the nested build would wait on its own caller
-concurrency:
-  group: alpha-channel
-  cancel-in-progress: true
+# Only the newest push matters, but a newer push doesn't cancel the whole run: build.yml's own concurrency group
+# cancels an older build, while publish.yml's publish job is never cancelled, because a release cut off halfway
+# through `gh release create` leaves a draft behind. Publishing queues in a group of its own (see publish.yml)
 
 permissions:
   contents: read
@@ -20,6 +18,10 @@ permissions:
 jobs:
   version:
     runs-on: ubuntu-latest
+    # Only to read the releases: GitHub lists draft releases to tokens that can write, and the next alpha number
+    # has to skip the version of a draft left behind by a cut-off publish
+    permissions:
+      contents: write
     outputs:
       publish: ${{ steps.version.outputs.publish }}
       version: ${{ steps.version.outputs.version }}
@@ -32,25 +34,41 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
       - id: version
+        shell: bash
         env:
           HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if [[ "$HEAD_MESSAGE" == *"[skip alpha]"* ]]; then
             echo "The head commit says [skip alpha], so this push is built but not published."
             echo "publish=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          tool/ci_version.sh alpha "$RUNNER_TEMP/notes.md" | tee -a "$GITHUB_OUTPUT"
-          delimiter="NOTES_$(openssl rand -hex 16)"
-          {
-            echo "notes<<$delimiter"
+          # "Re-run all jobs" on an older push would publish old code as the newest alpha: a lower Android
+          # versionCode that Android refuses, and a silent rollback on desktop. Only master's head is published
+          git fetch --no-tags origin master
+          head="$(git rev-parse FETCH_HEAD)"
+          if [[ "$GITHUB_SHA" != "$head" ]]; then
+            echo "::notice::$GITHUB_SHA is no longer master's head ($head), so it is built but not published as an alpha."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Prints publish=false (with a notice) when pubspec.yaml is at a beta or release candidate
+          tool/ci_version.sh alpha "$RUNNER_TEMP/notes.md" > "$RUNNER_TEMP/version.txt"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/version.txt"
+          if grep -qx "publish=true" "$RUNNER_TEMP/version.txt"; then
+            delimiter="NOTES_$(openssl rand -hex 16)"
+            {
+              echo "notes<<$delimiter"
+              cat "$RUNNER_TEMP/notes.md"
+              echo "$delimiter"
+            } >> "$GITHUB_OUTPUT"
             cat "$RUNNER_TEMP/notes.md"
-            echo "$delimiter"
-          } >> "$GITHUB_OUTPUT"
-          echo "publish=true" >> "$GITHUB_OUTPUT"
-          cat "$RUNNER_TEMP/notes.md"
+          fi
 
-  # [skip alpha]: the same builds as any branch, with pubspec.yaml's version
+  # Not published ([skip alpha], an older push, a beta pubspec.yaml): the same builds as any branch, with
+  # pubspec.yaml's version
   check:
     needs: version
     if: needs.version.outputs.publish != 'true'

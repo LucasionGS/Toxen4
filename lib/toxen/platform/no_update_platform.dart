@@ -26,6 +26,9 @@ final class NoUpdatePlatform implements UpdatePlatform {
   Future<void> install(DownloadedUpdate update) => throw _unsupported;
 
   @override
+  Future<DownloadedUpdate?> cachedDownload(String fileName) async => null;
+
+  @override
   Future<void> discard(DownloadedUpdate update) async {}
 
   @override

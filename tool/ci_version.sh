@@ -5,15 +5,18 @@
 # Usage: tool/ci_version.sh <command>
 #   build-number          Print the build number (Android versionCode): the number of commits up to HEAD, or
 #                         pubspec.yaml's own build number when that is higher. Needs the full history.
-#   alpha <notes file>    Print `version=`, `build-number=` and `previous=` lines for the next automatic alpha
-#                         (GITHUB_OUTPUT format) and write its release notes to <notes file>. Needs the full
-#                         history and the tags.
+#   alpha <notes file>    Print `publish=`, `version=`, `build-number=` and `previous=` lines for the next
+#                         automatic alpha (GITHUB_OUTPUT format) and write its release notes to <notes file>.
+#                         Needs the full history and the tags. Prints only `publish=false` (and a notice on
+#                         stderr) when pubspec.yaml's version can't have automatic alphas.
 #
 # The alpha version is <base>-alpha.<N>:
 #   pubspec 4.0.0-alpha.K  ->  base 4.0.0, N one above both K and the highest v4.0.0-alpha.* tag
 #   pubspec 4.0.0          ->  base 4.0.1 (4.0.0 is out, so development continues towards the next patch)
-#   pubspec 4.0.0-beta.1   ->  refused: 4.0.0-alpha.N would sort below the beta the app already has
-# Optional environment: GITHUB_REPOSITORY (owner/name) adds a compare link to the notes.
+#   pubspec 4.0.0-beta.1   ->  nothing published: 4.0.0-alpha.N would sort below the beta the app already has
+# N is also kept clear of the tags of every GitHub release, drafts included (a run cut off while publishing can
+# leave a draft with no tag), when GH_REPO or GITHUB_REPOSITORY (owner/name) is set and `gh` can read the
+# releases (GH_TOKEN, with contents: write to see drafts). GITHUB_REPOSITORY also adds a compare link to the notes.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -43,6 +46,17 @@ version_build_number() {
   if (( PUBSPEC_BUILD > COUNT )); then echo "$PUBSPEC_BUILD"; else echo "$COUNT"; fi
 }
 
+# Prints the tag name of every release of the repository, drafts included. Prints nothing outside CI
+release_tags() {
+  local REPO="${GH_REPO:-${GITHUB_REPOSITORY:-}}"
+  if [[ -z "$REPO" ]]; then return 0; fi
+  if ! command -v gh > /dev/null; then
+    echo "gh isn't installed, so the next alpha number only considers the tags." >&2
+    return 0
+  fi
+  gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[].tag_name'
+}
+
 # Prints the next alpha version and writes its notes to $1
 version_alpha() {
   local NOTES_FILE="$1"
@@ -61,19 +75,28 @@ version_alpha() {
     BASE="$MAJOR.$MINOR.$PATCH"
     FLOOR="${BASH_REMATCH[2]:-0}"
   else
-    echo "pubspec.yaml is at $SEMVER. Automatic alphas only follow an alpha or a released version, because" \
-      "$MAJOR.$MINOR.$PATCH-alpha.N would sort below $SEMVER and installed apps would never take it." \
-      "Release $MAJOR.$MINOR.$PATCH, or set pubspec.yaml to the next version's alpha with tool/set_version.dart." >&2
-    return 1
+    # Not an error: the build and checks still run, only nothing is published
+    local NOTICE
+    NOTICE="pubspec.yaml is at $SEMVER, so this push isn't published as an alpha. Automatic alphas only \
+follow an alpha or a released version, because $MAJOR.$MINOR.$PATCH-alpha.N would sort below $SEMVER \
+and installed apps would never take it. Release $MAJOR.$MINOR.$PATCH, or set pubspec.yaml to the next \
+version's alpha with tool/set_version.dart."
+    if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo "::notice::$NOTICE" >&2; else echo "$NOTICE" >&2; fi
+    echo "publish=false"
+    return 0
   fi
 
-  # The highest N among v<base>-alpha.N tags, manual or automatic, so a new alpha never reuses a tag
+  # The highest N among v<base>-alpha.N tags and releases (drafts too), manual or automatic, so a new alpha
+  # never reuses a name. Read into variables first so a failing `git` or `gh` stops the script
+  local TAGS RELEASE_TAGS
+  TAGS="$(git -C "$ROOT_DIR" tag --list "v$BASE-alpha.*")"
+  RELEASE_TAGS="$(release_tags)"
   local HIGHEST="$FLOOR" TAG N
   while IFS= read -r TAG; do
     N="${TAG#"v$BASE-alpha."}"
     [[ "$N" =~ ^[0-9]+$ ]] || continue
     if (( N > HIGHEST )); then HIGHEST="$N"; fi
-  done < <(git -C "$ROOT_DIR" tag --list "v$BASE-alpha.*")
+  done <<< "$TAGS"$'\n'"$RELEASE_TAGS"
   local VERSION="$BASE-alpha.$((HIGHEST + 1))"
 
   # The newest alpha of any base, for "changes since"
@@ -86,6 +109,7 @@ version_alpha() {
   BUILD_NUMBER="$(version_build_number)"
   alpha_notes "$VERSION" "$PREVIOUS" > "$NOTES_FILE"
 
+  echo "publish=true"
   echo "version=$VERSION"
   echo "build-number=$BUILD_NUMBER"
   echo "previous=$PREVIOUS"

@@ -66,6 +66,11 @@ abstract interface class UpdatePlatform {
     void Function(int received, int? total)? onProgress,
   });
 
+  /// The finished download of [fileName] that an earlier run left in the
+  /// download folder, with its hash, or `null` when there is none. The
+  /// caller checks the hash against the release's checksum before using it.
+  Future<DownloadedUpdate?> cachedDownload(String fileName);
+
   /// Starts replacing the installed files with [update] and returns once the
   /// helper that finishes the job is running. The caller then closes the
   /// app; the helper waits for it, replaces the files and starts Toxen

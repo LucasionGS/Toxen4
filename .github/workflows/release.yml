@@ -22,6 +22,7 @@ jobs:
         with:
           fetch-depth: 0
       - id: version
+        shell: bash
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
           PUBSPEC_VERSION="$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/p' pubspec.yaml)"
@@ -31,7 +32,9 @@ jobs:
           fi
           echo "version=$TAG_VERSION" >> "$GITHUB_OUTPUT"
           # The commit count, like the automatic alphas, so a release made after an alpha installs over it on Android
-          echo "build-number=$(tool/ci_version.sh build-number)" >> "$GITHUB_OUTPUT"
+          # On its own line, so a failure stops the step instead of hiding inside the echo
+          BUILD_NUMBER="$(tool/ci_version.sh build-number)"
+          echo "build-number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
 
   release:
     needs: verify
