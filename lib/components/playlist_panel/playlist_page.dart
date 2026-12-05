@@ -14,6 +14,7 @@ import "../../toxen/song.dart";
 import "../../toxen/song_library.dart";
 import "../shell/toxen_scope.dart";
 import "../sidepanel/sidepanel_section.dart";
+import "../song_panel/song_action_sheet.dart";
 import "../song_panel/song_context_menu.dart";
 import "../song_panel/song_element.dart";
 import "../song_panel/song_grid_delegate.dart";
@@ -21,7 +22,6 @@ import "../song_panel/song_menu_actions.dart";
 import "../song_panel/song_selection.dart";
 import "../song_panel/song_tile.dart";
 import "../song_panel/song_view_mode.dart";
-import "../sync/song_sync_actions.dart";
 import "playlist_actions.dart";
 import "playlist_mosaic.dart";
 import "playlist_playback.dart";
@@ -91,17 +91,9 @@ class _PlaylistPageState extends State<PlaylistPage> {
     final selected = _selection.pick(songs);
     final isMulti = selected.length > 1 && _selection.contains(song);
     final targets = isMulti ? selected : [song];
-    final specs = songMenuSpecs(
-      songCount: targets.length,
-      inQueue: _player.queue.isQueued(song),
-      playlist: widget.playlist,
-      advanced: Settings.get(SettingKeys.showAdvancedSettings),
-      canOpenFileManager: services.platform.canOpenFileManager,
-      canTrim: services.platform.mediaTools.canTranscode,
-      downloadCount: SongSyncActions.downloadable(targets).length,
-      removeCount: SongSyncActions.removable(targets).length,
-      uploadCount: SongSyncActions.uploadable(targets).length,
-    );
+    // The playlist-settings rows act on the active playlist, like the
+    // song panel's menu, whichever playlist's page this is
+    final specs = songMenuSpecsFor(services, targets, song: song);
     final actions = SongActions(context: context, selection: _selection);
     _menuKey.currentState?.show(
       globalPosition: position,
