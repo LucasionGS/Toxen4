@@ -7,6 +7,8 @@ import "package:path/path.dart" as p;
 
 import "../audio/audio_engine.dart";
 import "../media_formats.dart";
+import "../platform/folder_access.dart";
+import "../platform/io_folder_access.dart";
 import "../playlists.dart";
 import "../song.dart";
 import "../toxen_exception.dart";
@@ -50,6 +52,12 @@ final class LocalSongStorage implements SongStorage {
 
   @override
   final bool isReadOnly;
+
+  @override
+  late final FolderAccess libraryFolder = IoFolderAccess(
+    libraryPath,
+    isReadOnly: isReadOnly,
+  );
 
   final String _root;
   final String Function() _newUid;

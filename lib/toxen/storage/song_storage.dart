@@ -1,6 +1,7 @@
 import "dart:typed_data";
 
 import "../audio/audio_engine.dart";
+import "../platform/folder_access.dart";
 import "../song.dart";
 import "song_info_repair.dart";
 
@@ -94,6 +95,10 @@ abstract interface class SongStorage {
 
   /// Replaces a library-level file atomically.
   Future<void> writeLibraryText(String relPath, String text);
+
+  /// The library folder itself, for library-level files that aren't songs
+  /// (`.playlistBackgrounds/`). Read-only when [isReadOnly].
+  FolderAccess get libraryFolder;
 
   //#endregion
 }

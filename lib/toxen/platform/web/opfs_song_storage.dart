@@ -11,6 +11,8 @@ import "../../storage/song_info_repair.dart";
 import "../../storage/song_storage.dart";
 import "../../storage/utf8_text.dart";
 import "../../toxen_exception.dart";
+import "../folder_access.dart";
+import "opfs_folder_access.dart";
 import "opfs_tree.dart";
 
 /// [SongStorage] for the web build: the song library in the browser (Toxen3
@@ -53,6 +55,13 @@ final class OpfsSongStorage implements SongStorage {
 
   @override
   final bool isReadOnly;
+
+  @override
+  late final FolderAccess libraryFolder = OpfsFolderAccess(
+    _tree,
+    path: libraryPath,
+    isReadOnly: isReadOnly,
+  );
 
   // Song folders whose info.json was damaged when last listed, and the
   // running backup copy of each

@@ -5,6 +5,7 @@ import "package:flutter/foundation.dart";
 import "media_formats.dart";
 import "platform/media_session.dart";
 import "song.dart";
+import "storage/song_storage.dart";
 
 /// What [MediaSessionBridge] needs from the player. `MusicPlayerController`
 /// implements it; tests use a fake.
@@ -347,9 +348,13 @@ Uri? songBackgroundArtwork(Song song) {
   }
   final storage = song.storage;
   if (storage == null) return null;
+  // Only browser storage has no disk paths; elsewhere a missing path means
+  // the file can't be shown, and the OS couldn't load a toxen-song: URI
+  if (storage.kind == SongStorageKind.device) {
+    return SongFileUri(song.uid, background).toUri();
+  }
   final path = storage.fileLocation(song, background);
-  if (path == null) return SongFileUri(song.uid, background).toUri();
-  return Uri.file(path);
+  return path == null ? null : Uri.file(path);
 }
 
 /// Names a file in a song's folder by the song's uid, for storage that has
