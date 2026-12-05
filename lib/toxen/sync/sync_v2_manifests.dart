@@ -6,6 +6,8 @@
 /// `.toxen/sync.json`, which Toxen3 reads too).
 library;
 
+import "sync_json.dart";
+
 /// Song metadata as the server stores it: `info.json` without `files` and
 /// `hash`. Opaque; key order and unknown keys are kept as they arrive.
 typedef SongInfo = Map<String, Object?>;
@@ -23,8 +25,11 @@ final class SyncFileEntry {
 
   /// Parses `{sha256, size}`.
   factory SyncFileEntry.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "file entry";
+    return SyncFileEntry(
+      sha256: readString(json, "sha256", what),
+      size: readInt(json, "size", what),
+    );
   }
 
   /// Lower-case hex, 64 characters.
@@ -48,8 +53,12 @@ final class ManifestFileEntry extends SyncFileEntry {
 
   /// Parses `{sha256, size, receivedAt}`.
   factory ManifestFileEntry.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "manifest file";
+    return ManifestFileEntry(
+      sha256: readString(json, "sha256", what),
+      size: readInt(json, "size", what),
+      receivedAt: readInt(json, "receivedAt", what),
+    );
   }
 
   /// Server time (Unix ms) this path last got new content. "Newest wins"
@@ -62,6 +71,11 @@ final class ManifestFileEntry extends SyncFileEntry {
     "receivedAt": receivedAt,
   };
 }
+
+/// `{path: entry.toJson()}` for a [SyncFileMap] or [ManifestFileMap].
+Map<String, Object?> fileMapToJson(Map<String, SyncFileEntry> files) => {
+  for (final entry in files.entries) entry.key: entry.value.toJson(),
+};
 
 /// The server's view of one track.
 final class TrackManifest {
@@ -78,8 +92,16 @@ final class TrackManifest {
 
   /// Parses the server's track object.
   factory TrackManifest.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "track";
+    return TrackManifest(
+      uid: readString(json, "uid", what),
+      rev: readInt(json, "rev", what),
+      info: readObject(json, "info", what),
+      infoUpdatedAt: readInt(json, "infoUpdatedAt", what),
+      files: readObjectMap(json, "files", what, ManifestFileEntry.fromJson),
+      deleted: readBool(json, "deleted", what, fallback: false),
+      deletedAt: readIntOrNull(json, "deletedAt", what),
+    );
   }
 
   /// Song uid.
@@ -105,10 +127,15 @@ final class TrackManifest {
   final int? deletedAt;
 
   /// The Toxen3 shape.
-  Map<String, Object?> toJson() {
-    // TODO(builder): mirror fromJson.
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "uid": uid,
+    "rev": rev,
+    "info": info,
+    "infoUpdatedAt": infoUpdatedAt,
+    "files": fileMapToJson(files),
+    "deleted": deleted,
+    "deletedAt": deletedAt,
+  };
 }
 
 /// The server's view of one playlist.
@@ -130,8 +157,20 @@ final class PlaylistManifest {
 
   /// Parses the server's playlist object.
   factory PlaylistManifest.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "playlist";
+    return PlaylistManifest(
+      id: readString(json, "id", what),
+      rev: readInt(json, "rev", what),
+      name: readString(json, "name", what),
+      songs: readStringList(json, "songs", what),
+      background: readStringOrNull(json, "background", what),
+      applyBackground: readBool(json, "applyBackground", what),
+      songBackground: readStringMap(json, "songBackground", what),
+      position: readInt(json, "position", what),
+      updatedAt: readInt(json, "updatedAt", what),
+      deleted: readBool(json, "deleted", what, fallback: false),
+      deletedAt: readIntOrNull(json, "deletedAt", what),
+    );
   }
 
   /// Playlist id.
@@ -168,10 +207,19 @@ final class PlaylistManifest {
   final int? deletedAt;
 
   /// The Toxen3 shape.
-  Map<String, Object?> toJson() {
-    // TODO(builder): mirror fromJson.
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "id": id,
+    "rev": rev,
+    "name": name,
+    "songs": songs,
+    "background": background,
+    "applyBackground": applyBackground,
+    "songBackground": songBackground,
+    "position": position,
+    "updatedAt": updatedAt,
+    "deleted": deleted,
+    "deletedAt": deletedAt,
+  };
 }
 
 /// One synced setting: any JSON value and when it last changed.
@@ -181,8 +229,10 @@ final class SettingEntry {
 
   /// Parses `{value, updatedAt}`.
   factory SettingEntry.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    if (!json.containsKey("value")) {
+      throw invalidSyncData("setting.value", "present", null);
+    }
+    return SettingEntry(json["value"], readInt(json, "updatedAt", "setting"));
   }
 
   /// The value.
@@ -203,8 +253,11 @@ final class SettingsManifest {
   /// Parses `{rev, values}`. Unknown keys are kept (a newer client may sync
   /// more) and ignored when applying.
   factory SettingsManifest.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "settings";
+    return SettingsManifest(
+      rev: readInt(json, "rev", what),
+      values: readObjectMap(json, "values", what, SettingEntry.fromJson),
+    );
   }
 
   /// Revision.
@@ -214,10 +267,12 @@ final class SettingsManifest {
   final Map<String, SettingEntry> values;
 
   /// `{rev, values}`.
-  Map<String, Object?> toJson() {
-    // TODO(builder): mirror fromJson.
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "rev": rev,
+    "values": {
+      for (final entry in values.entries) entry.key: entry.value.toJson(),
+    },
+  };
 }
 
 /// The server's view of one custom theme.
@@ -235,8 +290,16 @@ final class ThemeManifest {
 
   /// Parses the server's theme object.
   factory ThemeManifest.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "theme";
+    return ThemeManifest(
+      id: readString(json, "id", what),
+      rev: readInt(json, "rev", what),
+      data: readObject(json, "data", what),
+      updatedAt: readInt(json, "updatedAt", what),
+      files: readObjectMap(json, "files", what, ManifestFileEntry.fromJson),
+      deleted: readBool(json, "deleted", what, fallback: false),
+      deletedAt: readIntOrNull(json, "deletedAt", what),
+    );
   }
 
   /// The theme's `name`.
@@ -262,10 +325,15 @@ final class ThemeManifest {
   final int? deletedAt;
 
   /// The Toxen3 shape.
-  Map<String, Object?> toJson() {
-    // TODO(builder): mirror fromJson.
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "id": id,
+    "rev": rev,
+    "data": data,
+    "updatedAt": updatedAt,
+    "files": fileMapToJson(files),
+    "deleted": deleted,
+    "deletedAt": deletedAt,
+  };
 }
 
 //#region Changelog
@@ -278,8 +346,37 @@ sealed class SyncChange {
   /// Parses one entry. A `kind` this client doesn't sync (`extensions`,
   /// or anything newer) becomes an [OtherChange].
   factory SyncChange.fromJson(Map<String, Object?> json) {
-    // TODO(builder): switch on json["kind"].
-    throw UnimplementedError();
+    const what = "change";
+    final kind = readString(json, "kind", what);
+    final rev = readInt(json, "rev", what);
+    final deleted = readBool(json, "deleted", what, fallback: false);
+    switch (kind) {
+      case "track":
+        return TrackChange(
+          rev,
+          TrackManifest.fromJson(readObject(json, "manifest", what)),
+          deleted: deleted,
+        );
+      case "playlist":
+        return PlaylistChange(
+          rev,
+          PlaylistManifest.fromJson(readObject(json, "manifest", what)),
+          deleted: deleted,
+        );
+      case "settings":
+        return SettingsChange(
+          rev,
+          SettingsManifest.fromJson(readObject(json, "manifest", what)),
+        );
+      case "theme":
+        return ThemeChange(
+          rev,
+          ThemeManifest.fromJson(readObject(json, "manifest", what)),
+          deleted: deleted,
+        );
+      default:
+        return OtherChange(rev, kind, deleted: deleted, raw: json);
+    }
   }
 
   /// The revision of this change.
@@ -287,6 +384,9 @@ sealed class SyncChange {
 
   /// Whether the item was deleted.
   final bool deleted;
+
+  /// The entry as `GET /sync/changes` sends it.
+  Map<String, Object?> toJson();
 }
 
 /// A track changed.
@@ -296,6 +396,15 @@ final class TrackChange extends SyncChange {
 
   /// The track now (a tombstone when deleted).
   final TrackManifest manifest;
+
+  @override
+  Map<String, Object?> toJson() => {
+    "kind": "track",
+    "uid": manifest.uid,
+    "rev": rev,
+    "deleted": deleted,
+    "manifest": manifest.toJson(),
+  };
 }
 
 /// A playlist changed.
@@ -305,6 +414,15 @@ final class PlaylistChange extends SyncChange {
 
   /// The playlist now.
   final PlaylistManifest manifest;
+
+  @override
+  Map<String, Object?> toJson() => {
+    "kind": "playlist",
+    "id": manifest.id,
+    "rev": rev,
+    "deleted": deleted,
+    "manifest": manifest.toJson(),
+  };
 }
 
 /// The settings record changed (always whole, never deleted).
@@ -314,6 +432,14 @@ final class SettingsChange extends SyncChange {
 
   /// The settings now.
   final SettingsManifest manifest;
+
+  @override
+  Map<String, Object?> toJson() => {
+    "kind": "settings",
+    "rev": rev,
+    "deleted": false,
+    "manifest": manifest.toJson(),
+  };
 }
 
 /// A theme changed.
@@ -323,15 +449,32 @@ final class ThemeChange extends SyncChange {
 
   /// The theme now.
   final ThemeManifest manifest;
+
+  @override
+  Map<String, Object?> toJson() => {
+    "kind": "theme",
+    "id": manifest.id,
+    "rev": rev,
+    "deleted": deleted,
+    "manifest": manifest.toJson(),
+  };
 }
 
 /// A change of a kind Toxen4 doesn't sync. Only its [rev] matters.
 final class OtherChange extends SyncChange {
   /// Creates a change.
-  const OtherChange(super.rev, this.kind, {super.deleted});
+  const OtherChange(super.rev, this.kind, {super.deleted, this.raw});
 
   /// The `kind` as sent.
   final String kind;
+
+  /// The whole entry as sent, so it is written back unchanged; `null` when
+  /// made in code.
+  final Map<String, Object?>? raw;
+
+  @override
+  Map<String, Object?> toJson() =>
+      raw ?? {"kind": kind, "rev": rev, "deleted": deleted};
 }
 
 /// One page of `GET /sync/changes?since&limit`.
@@ -347,8 +490,14 @@ final class ChangesPage {
 
   /// Parses the response.
   factory ChangesPage.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "changes";
+    return ChangesPage(
+      changes: readObjectList(json, "changes", what, SyncChange.fromJson),
+      nextSince: readInt(json, "nextSince", what),
+      latestRev: readInt(json, "latestRev", what),
+      hasMore: readBool(json, "hasMore", what),
+      fullResync: readBool(json, "fullResync", what, fallback: false),
+    );
   }
 
   /// Changes ordered by rev.
@@ -367,6 +516,15 @@ final class ChangesPage {
   /// every live item, and anything with a base that isn't listed by the
   /// last page was deleted.
   final bool fullResync;
+
+  /// The response body (fake server).
+  Map<String, Object?> toJson() => {
+    "changes": [for (final change in changes) change.toJson()],
+    "nextSince": nextSince,
+    "latestRev": latestRev,
+    "hasMore": hasMore,
+    "fullResync": fullResync,
+  };
 }
 
 //#endregion

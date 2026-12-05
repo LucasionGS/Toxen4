@@ -6,6 +6,7 @@
 library;
 
 import "../server/storage_tier.dart";
+import "sync_json.dart";
 import "sync_v2_manifests.dart";
 
 /// `POST /tracks/:uid/commit`, applied atomically or not at all.
@@ -21,8 +22,18 @@ final class CommitRequest {
 
   /// Parses a commit (fake server).
   factory CommitRequest.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "commit";
+    return CommitRequest(
+      baseRev: readIntOrNull(json, "baseRev", what),
+      info: readObjectOrNull(json, "info", what),
+      infoUpdatedAt: readIntOrNull(json, "infoUpdatedAt", what),
+      files: json["files"] == null
+          ? null
+          : readObjectMap(json, "files", what, SyncFileEntry.fromJson),
+      deletes: json["deletes"] == null
+          ? null
+          : readStringList(json, "deletes", what),
+    );
   }
 
   /// The rev this was merged against; `null` = the track must not exist or
@@ -42,10 +53,13 @@ final class CommitRequest {
   final List<String>? deletes;
 
   /// The body; `null` fields are left out.
-  Map<String, Object?> toJson() {
-    // TODO(builder): baseRev always present (may be null).
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "baseRev": baseRev,
+    if (info != null) "info": info,
+    if (infoUpdatedAt != null) "infoUpdatedAt": infoUpdatedAt,
+    if (files != null) "files": fileMapToJson(files!),
+    if (deletes != null) "deletes": deletes,
+  };
 }
 
 /// Answer to a track commit.
@@ -60,8 +74,13 @@ final class CommitResponse {
 
   /// Parses the answer.
   factory CommitResponse.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "commit response";
+    return CommitResponse(
+      rev: readInt(json, "rev", what),
+      manifest: TrackManifest.fromJson(readObject(json, "manifest", what)),
+      storageUsed: readInt(json, "storageUsed", what),
+      storageQuota: readInt(json, "storageQuota", what),
+    );
   }
 
   /// The new rev.
@@ -77,10 +96,12 @@ final class CommitResponse {
   final int storageQuota;
 
   /// The body (fake server).
-  Map<String, Object?> toJson() {
-    // TODO(builder): mirror fromJson.
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "rev": rev,
+    "manifest": manifest.toJson(),
+    "storageUsed": storageUsed,
+    "storageQuota": storageQuota,
+  };
 }
 
 /// Answer to `DELETE /tracks/:uid`, `/themes/:id` and `/playlists/:id`
@@ -95,8 +116,12 @@ final class DeleteResponse {
 
   /// Parses the answer.
   factory DeleteResponse.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "delete response";
+    return DeleteResponse(
+      rev: readInt(json, "rev", what),
+      storageUsed: readIntOrNull(json, "storageUsed", what),
+      storageQuota: readIntOrNull(json, "storageQuota", what),
+    );
   }
 
   /// The rev of the tombstone.
@@ -109,10 +134,11 @@ final class DeleteResponse {
   final int? storageQuota;
 
   /// The body (fake server).
-  Map<String, Object?> toJson() {
-    // TODO(builder): putNonNull.
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "rev": rev,
+    if (storageUsed != null) "storageUsed": storageUsed,
+    if (storageQuota != null) "storageQuota": storageQuota,
+  };
 }
 
 /// `POST /playlists/:id/commit`, a full replacement.
@@ -131,8 +157,17 @@ final class PlaylistCommitRequest {
 
   /// Parses a commit (fake server).
   factory PlaylistCommitRequest.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "playlist commit";
+    return PlaylistCommitRequest(
+      baseRev: readIntOrNull(json, "baseRev", what),
+      name: readString(json, "name", what),
+      songs: readStringList(json, "songs", what),
+      background: readStringOrNull(json, "background", what),
+      applyBackground: readBool(json, "applyBackground", what),
+      songBackground: readStringMap(json, "songBackground", what),
+      position: readInt(json, "position", what),
+      updatedAt: readInt(json, "updatedAt", what),
+    );
   }
 
   /// The rev this was merged against, or `null` for a new playlist.
@@ -160,10 +195,16 @@ final class PlaylistCommitRequest {
   final int updatedAt;
 
   /// The body.
-  Map<String, Object?> toJson() {
-    // TODO(builder): all fields.
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "baseRev": baseRev,
+    "name": name,
+    "songs": songs,
+    "background": background,
+    "applyBackground": applyBackground,
+    "songBackground": songBackground,
+    "position": position,
+    "updatedAt": updatedAt,
+  };
 }
 
 /// Answer to a playlist commit.
@@ -173,8 +214,11 @@ final class PlaylistCommitResponse {
 
   /// Parses the answer.
   factory PlaylistCommitResponse.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "playlist commit response";
+    return PlaylistCommitResponse(
+      rev: readInt(json, "rev", what),
+      manifest: PlaylistManifest.fromJson(readObject(json, "manifest", what)),
+    );
   }
 
   /// The new rev.
@@ -182,12 +226,24 @@ final class PlaylistCommitResponse {
 
   /// The playlist now.
   final PlaylistManifest manifest;
+
+  /// The body (fake server).
+  Map<String, Object?> toJson() => {"rev": rev, "manifest": manifest.toJson()};
 }
 
 /// `POST /settings/commit`, a patch of [values] only.
 final class SettingsCommitRequest {
   /// Creates a commit.
   const SettingsCommitRequest({required this.baseRev, required this.values});
+
+  /// Parses a commit (fake server).
+  factory SettingsCommitRequest.fromJson(Map<String, Object?> json) {
+    const what = "settings commit";
+    return SettingsCommitRequest(
+      baseRev: readIntOrNull(json, "baseRev", what),
+      values: readObjectMap(json, "values", what, SettingEntry.fromJson),
+    );
+  }
 
   /// The settings rev this was merged against; `null` or `0` = none yet.
   final int? baseRev;
@@ -196,10 +252,12 @@ final class SettingsCommitRequest {
   final Map<String, SettingEntry> values;
 
   /// The body.
-  Map<String, Object?> toJson() {
-    // TODO(builder): baseRev + values.
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "baseRev": baseRev,
+    "values": {
+      for (final entry in values.entries) entry.key: entry.value.toJson(),
+    },
+  };
 }
 
 /// Answer to a settings commit.
@@ -209,8 +267,11 @@ final class SettingsCommitResponse {
 
   /// Parses the answer.
   factory SettingsCommitResponse.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "settings commit response";
+    return SettingsCommitResponse(
+      rev: readInt(json, "rev", what),
+      manifest: SettingsManifest.fromJson(readObject(json, "manifest", what)),
+    );
   }
 
   /// The new rev.
@@ -218,6 +279,9 @@ final class SettingsCommitResponse {
 
   /// The settings now.
   final SettingsManifest manifest;
+
+  /// The body (fake server).
+  Map<String, Object?> toJson() => {"rev": rev, "manifest": manifest.toJson()};
 }
 
 /// `POST /themes/:id/commit`, a full replacement. Upload the images first.
@@ -229,6 +293,17 @@ final class ThemeCommitRequest {
     required this.updatedAt,
     required this.files,
   });
+
+  /// Parses a commit (fake server).
+  factory ThemeCommitRequest.fromJson(Map<String, Object?> json) {
+    const what = "theme commit";
+    return ThemeCommitRequest(
+      baseRev: readIntOrNull(json, "baseRev", what),
+      data: readObject(json, "data", what),
+      updatedAt: readInt(json, "updatedAt", what),
+      files: readObjectMap(json, "files", what, SyncFileEntry.fromJson),
+    );
+  }
 
   /// The rev this was merged against, or `null` for a new theme.
   final int? baseRev;
@@ -243,10 +318,12 @@ final class ThemeCommitRequest {
   final SyncFileMap files;
 
   /// The body.
-  Map<String, Object?> toJson() {
-    // TODO(builder): all fields.
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "baseRev": baseRev,
+    "data": data,
+    "updatedAt": updatedAt,
+    "files": fileMapToJson(files),
+  };
 }
 
 /// Answer to a theme commit.
@@ -261,8 +338,13 @@ final class ThemeCommitResponse {
 
   /// Parses the answer.
   factory ThemeCommitResponse.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "theme commit response";
+    return ThemeCommitResponse(
+      rev: readInt(json, "rev", what),
+      manifest: ThemeManifest.fromJson(readObject(json, "manifest", what)),
+      storageUsed: readInt(json, "storageUsed", what),
+      storageQuota: readInt(json, "storageQuota", what),
+    );
   }
 
   /// The new rev.
@@ -276,6 +358,14 @@ final class ThemeCommitResponse {
 
   /// Quota in bytes.
   final int storageQuota;
+
+  /// The body (fake server).
+  Map<String, Object?> toJson() => {
+    "rev": rev,
+    "manifest": manifest.toJson(),
+    "storageUsed": storageUsed,
+    "storageQuota": storageQuota,
+  };
 }
 
 /// Answer to `PUT /blobs/:sha256`.
@@ -289,8 +379,12 @@ final class BlobPutResponse {
 
   /// Parses the answer.
   factory BlobPutResponse.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "blob response";
+    return BlobPutResponse(
+      sha256: readString(json, "sha256", what),
+      size: readInt(json, "size", what),
+      created: readBool(json, "created", what),
+    );
   }
 
   /// The blob's hash.
@@ -301,6 +395,13 @@ final class BlobPutResponse {
 
   /// `false` when the user already had it and the body was discarded.
   final bool created;
+
+  /// The body (fake server).
+  Map<String, Object?> toJson() => {
+    "sha256": sha256,
+    "size": size,
+    "created": created,
+  };
 }
 
 /// Kinds reachable through `/assets/:kind`.
@@ -330,8 +431,13 @@ final class AssetEntry {
 
   /// Parses the entry.
   factory AssetEntry.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "asset";
+    return AssetEntry(
+      name: readString(json, "name", what),
+      sha256: readString(json, "sha256", what),
+      size: readInt(json, "size", what),
+      updatedAt: readInt(json, "updatedAt", what),
+    );
   }
 
   /// Plain file name.
@@ -345,6 +451,14 @@ final class AssetEntry {
 
   /// Server time (Unix ms) of the last write.
   final int updatedAt;
+
+  /// `{name, sha256, size, updatedAt}` (fake server).
+  Map<String, Object?> toJson() => {
+    "name": name,
+    "sha256": sha256,
+    "size": size,
+    "updatedAt": updatedAt,
+  };
 }
 
 /// A signature valid for every file of one track until [exp], used as
@@ -355,8 +469,11 @@ final class MediaToken {
 
   /// Parses `{exp, sig}`.
   factory MediaToken.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "media token";
+    return MediaToken(
+      exp: readInt(json, "exp", what),
+      sig: readString(json, "sig", what),
+    );
   }
 
   /// Expiry, Unix seconds.
@@ -364,6 +481,9 @@ final class MediaToken {
 
   /// The signature.
   final String sig;
+
+  /// `{exp, sig}` (fake server).
+  Map<String, Object?> toJson() => {"exp": exp, "sig": sig};
 }
 
 /// `GET /v2/me`: the account's tier and storage (`ACC-07`, `SYNC-15`).
@@ -385,8 +505,27 @@ final class SyncMe {
 
   /// Parses the answer.
   factory SyncMe.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "me";
+    final expire = readStringOrNull(json, "premiumExpire", what);
+    final premiumExpire = expire == null ? null : DateTime.tryParse(expire);
+    if (expire != null && premiumExpire == null) {
+      throw invalidSyncData("$what.premiumExpire", "an ISO date", expire);
+    }
+    return SyncMe(
+      id: readInt(json, "id", what),
+      name: readString(json, "name", what),
+      email: readString(json, "email", what),
+      roles: json["roles"] == null
+          ? const []
+          : readStringList(json, "roles", what),
+      tier: StorageTier.fromJson(json["tier"]),
+      premium: readBool(json, "premium", what, fallback: false),
+      premiumExpire: premiumExpire,
+      storageUsed: readInt(json, "storageUsed", what),
+      storageQuota: readInt(json, "storageQuota", what),
+      readOnly: readBool(json, "readOnly", what, fallback: false),
+      latestRev: readInt(json, "latestRev", what),
+    );
   }
 
   /// Account id.
@@ -422,9 +561,18 @@ final class SyncMe {
   /// The user's current revision.
   final int latestRev;
 
-  /// The body (fake server).
-  Map<String, Object?> toJson() {
-    // TODO(builder): mirror fromJson.
-    throw UnimplementedError();
-  }
+  /// The body (fake server). [premiumExpire] is written in UTC.
+  Map<String, Object?> toJson() => {
+    "id": id,
+    "name": name,
+    "email": email,
+    "roles": roles,
+    "tier": tier.json,
+    "premium": premium,
+    "premiumExpire": premiumExpire?.toUtc().toIso8601String(),
+    "storageUsed": storageUsed,
+    "storageQuota": storageQuota,
+    "readOnly": readOnly,
+    "latestRev": latestRev,
+  };
 }

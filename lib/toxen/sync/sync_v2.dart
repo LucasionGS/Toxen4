@@ -7,6 +7,8 @@
 /// anything Toxen4 needs on top goes into a new `/api/v3` route (R-11).
 library;
 
+import "sync_json.dart";
+
 export "sync_v2_manifests.dart";
 export "sync_v2_requests.dart";
 
@@ -241,9 +243,27 @@ final class SyncChangedEvent {
 
   /// Parses `{kind, uid|id, rev, deleted, origin}`.
   factory SyncChangedEvent.fromJson(Map<String, Object?> json) {
-    // TODO(builder): track events carry `uid`, playlist/theme `id`.
-    throw UnimplementedError();
+    const what = "sync event";
+    final kind = readString(json, "kind", what);
+    return SyncChangedEvent(
+      kind: kind,
+      id: kind == "track"
+          ? readString(json, "uid", what)
+          : readStringOrNull(json, "id", what),
+      rev: readInt(json, "rev", what),
+      deleted: readBool(json, "deleted", what, fallback: false),
+      origin: readStringOrNull(json, "origin", what),
+    );
   }
+
+  /// `{kind, uid|id, rev, deleted, origin}` (fake socket).
+  Map<String, Object?> toJson() => {
+    "kind": kind,
+    if (kind == "track") "uid": id else if (id != null) "id": id,
+    "rev": rev,
+    "deleted": deleted,
+    "origin": origin,
+  };
 
   /// `track`, `playlist`, `settings`, `theme` or `extensions`; unknown
   /// kinds are ignored.

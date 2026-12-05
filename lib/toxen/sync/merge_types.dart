@@ -6,6 +6,7 @@
 /// way `Merge.test.ts` compares objects with `deepEqual`.
 library;
 
+import "sync_json.dart";
 import "sync_v2.dart";
 
 /// One side of a merge.
@@ -26,8 +27,10 @@ enum MergeSide {
 
   /// The side for [value]. Throws a `SyncException` for anything else.
   static MergeSide fromJson(Object? value) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    for (final side in values) {
+      if (side.json == value) return side;
+    }
+    throw invalidSyncData("side", "\"local\" or \"remote\"", value);
   }
 }
 
@@ -41,10 +44,15 @@ final class FileVersion {
     required this.mtimeMs,
   });
 
-  /// Parses `{sha256, size, mtimeMs}`.
+  /// Parses `{sha256, size, mtimeMs}`. A fractional `mtimeMs` (Toxen3 keeps
+  /// `fs.stat`'s) is floored.
   factory FileVersion.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "file version";
+    return FileVersion(
+      sha256: readString(json, "sha256", what),
+      size: readInt(json, "size", what),
+      mtimeMs: readTimeMs(json, "mtimeMs", what),
+    );
   }
 
   /// Content hash.
@@ -346,6 +354,20 @@ final class FilesMergeResult {
 
   /// Bytes that will be uploaded, for the quota pre-check.
   final int uploadBytes;
+
+  /// Toxen3's shape (tests, logs).
+  Map<String, Object?> toJson() => {
+    "actions": [for (final action in actions) action.toJson()],
+    "uploads": [for (final upload in uploads) upload.toJson()],
+    "commitFiles": fileMapToJson(commitFiles),
+    "remoteDeletes": remoteDeletes,
+    "localMoves": [for (final move in localMoves) move.toJson()],
+    "localDeletes": localDeletes,
+    "downloads": [for (final download in downloads) download.toJson()],
+    "conflictCopies": [for (final copy in conflictCopies) copy.toJson()],
+    "newBase": newBase,
+    "uploadBytes": uploadBytes,
+  };
 }
 
 //#endregion
@@ -367,8 +389,15 @@ final class InfoFieldConflict {
 
   /// Parses a stored conflict (a missing key = that side lacked it).
   factory InfoFieldConflict.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse with containsKey.
-    throw UnimplementedError();
+    const what = "info conflict";
+    return InfoFieldConflict(
+      field: readString(json, "field", what),
+      winner: MergeSide.fromJson(json["winner"]),
+      hasLocal: json.containsKey("local"),
+      local: json["local"],
+      hasRemote: json.containsKey("remote"),
+      remote: json["remote"],
+    );
   }
 
   /// Field name, dotted for deep fields (`playlistSettings.<key>`).
@@ -424,6 +453,15 @@ final class InfoMergeResult {
 
   /// Fields both sides changed differently.
   final List<InfoFieldConflict> conflicts;
+
+  /// Toxen3's shape (tests, logs).
+  Map<String, Object?> toJson() => {
+    "merged": merged,
+    "infoUpdatedAt": infoUpdatedAt,
+    "push": push,
+    "pull": pull,
+    "conflicts": [for (final conflict in conflicts) conflict.toJson()],
+  };
 }
 
 //#endregion
@@ -473,6 +511,13 @@ final class NewBase {
 
   /// Path to sha256 at the base.
   final Map<String, String> files;
+
+  /// `{info, infoUpdatedAt, files}`.
+  Map<String, Object?> toJson() => {
+    "info": info,
+    "infoUpdatedAt": infoUpdatedAt,
+    "files": files,
+  };
 }
 
 /// The full plan for one song. Apply in this order, so an interruption
@@ -533,6 +578,20 @@ final class SyncPlan {
 
   /// Whether there is nothing to do.
   bool get isNoop => song == SongOutcome.noop;
+
+  /// Toxen3's shape (tests, logs).
+  Map<String, Object?> toJson() => {
+    "uid": uid,
+    "song": song.json,
+    "baseRev": baseRev,
+    "files": files.toJson(),
+    "info": info?.toJson(),
+    "infoToCommit": infoToCommit,
+    "infoToWrite": infoToWrite,
+    "infoUpdatedAt": infoUpdatedAt,
+    "base": base?.toJson(),
+    "conflict": conflict?.toJson(),
+  };
 }
 
 /// The base part of a [PlanInput].
@@ -637,8 +696,32 @@ sealed class ConflictItem {
 
   /// Parses a stored item by its `type`.
   factory ConflictItem.fromJson(Map<String, Object?> json) {
-    // TODO(builder): "file" or "info".
-    throw UnimplementedError();
+    const what = "conflict item";
+    switch (json["type"]) {
+      case "file":
+        final kind = json["kind"];
+        return FileConflict(
+          kind: ConflictFileKind.values.firstWhere(
+            (value) => value.json == kind,
+            orElse: () => ConflictFileKind.other,
+          ),
+          path: readString(json, "path", what),
+          copyPath: readString(json, "copyPath", what),
+          winner: MergeSide.fromJson(json["winner"]),
+          local: FileVersion.fromJson(readObject(json, "local", what)),
+          remote: FileVersion.fromJson(readObject(json, "remote", what)),
+        );
+      case "info":
+        return InfoConflict(
+          readObjectList(json, "fields", what, InfoFieldConflict.fromJson),
+        );
+      default:
+        throw invalidSyncData(
+          "$what.type",
+          "\"file\" or \"info\"",
+          json["type"],
+        );
+    }
   }
 
   /// Toxen3's shape.
@@ -716,8 +799,14 @@ final class ConflictRecord {
 
   /// Parses a record from `sync.json`.
   factory ConflictRecord.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "conflict";
+    return ConflictRecord(
+      id: readString(json, "id", what),
+      uid: readString(json, "uid", what),
+      songName: readString(json, "songName", what),
+      createdAt: readInt(json, "createdAt", what),
+      items: readObjectList(json, "items", what, ConflictItem.fromJson),
+    );
   }
 
   /// `<uid>-<createdAt>`.
