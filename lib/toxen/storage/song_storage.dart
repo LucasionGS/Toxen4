@@ -3,7 +3,10 @@ import "dart:typed_data";
 import "../audio/audio_engine.dart";
 import "../platform/folder_access.dart";
 import "../song.dart";
+import "../video/video_source.dart";
 import "song_info_repair.dart";
+
+export "../video/video_source.dart";
 
 /// Where songs' files live and how to reach them (Toxen3 `SongStorage.ts`).
 ///
@@ -41,6 +44,12 @@ abstract interface class SongStorage {
   /// A source the audio engine can load for [relPath] of [song]: a file path
   /// on native, bytes on web. `null` when the file doesn't exist.
   Future<AudioSource?> audioSource(Song song, String relPath);
+
+  /// A source the video player can open for [relPath] of [song] (`PB-16`):
+  /// the file path on native, a `blob:` URL of the stored file on web, which
+  /// the caller frees with [VideoSource.release]. `null` when the file
+  /// doesn't exist.
+  Future<VideoSource?> videoSource(Song song, String relPath);
 
   /// The text of [relPath] (subtitles, storyboards), or `null` when it
   /// doesn't exist.

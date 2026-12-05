@@ -6,6 +6,7 @@ import "dart:typed_data";
 import "package:web/web.dart" as web;
 
 import "../../toxen_exception.dart";
+import "../../video/video_source.dart";
 import "opfs_blob.dart";
 import "opfs_tree.dart";
 import "opfs_writer.dart";
@@ -100,6 +101,17 @@ final class OpfsDirectoryTree implements OpfsTree {
         if (!isStale || attempt >= _readAttempts) rethrow;
       }
     }
+  }, "read");
+
+  @override
+  Future<VideoSource?> videoSource(List<String> path) => _guard(path, () async {
+    final handle = await _fileHandle(path);
+    if (handle == null) return null;
+    // The `File` is a snapshot the browser streams from, so the video
+    // never has to fit in memory
+    final file = await handle.getFile().toDart;
+    final url = web.URL.createObjectURL(file);
+    return VideoSource(url, onRelease: () => web.URL.revokeObjectURL(url));
   }, "read");
 
   @override

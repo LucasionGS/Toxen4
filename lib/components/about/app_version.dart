@@ -32,6 +32,9 @@ const appDependencies = <String, String>{
   "url_launcher": "^6.3.3",
   "archive": "^4.7.1",
   "desktop_drop": "^0.8.0",
+  "media_kit": "^1.2.6",
+  "media_kit_video": "^2.0.1",
+  "media_kit_libs_video": "^1.0.7",
 };
 
 /// The direct development dependencies, as [appDependencies].

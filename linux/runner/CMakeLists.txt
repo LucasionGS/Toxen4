@@ -19,6 +19,12 @@ apply_standard_settings(${BINARY_NAME})
 # Add preprocessor definitions for the application ID.
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 
+# libgcc_s comes first so its unwinder wins over the one libflutter_linux_gtk
+# exports. libmpv's LuaJIT scripts (video, media_kit) raise errors with
+# _Unwind_RaiseException and crash under Flutter's unwinder.
+target_link_libraries(${BINARY_NAME} PRIVATE
+  "-Wl,--push-state,--no-as-needed" gcc_s "-Wl,--pop-state")
+
 # Add dependency libraries. Add any application-specific dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)

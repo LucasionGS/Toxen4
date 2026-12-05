@@ -460,6 +460,10 @@ final class _RacingTree implements OpfsTree {
   Future<Uint8List?> readBytes(List<String> path) => _inner.readBytes(path);
 
   @override
+  Future<VideoSource?> videoSource(List<String> path) =>
+      _inner.videoSource(path);
+
+  @override
   Future<bool> isFile(List<String> path) => _inner.isFile(path);
 
   @override

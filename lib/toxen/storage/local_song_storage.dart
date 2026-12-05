@@ -157,6 +157,12 @@ final class LocalSongStorage implements SongStorage {
   }
 
   @override
+  Future<VideoSource?> videoSource(Song song, String relPath) async {
+    final path = _filePath(song, relPath);
+    return await File(path).exists() ? VideoSource(path) : null;
+  }
+
+  @override
   Future<String?> readText(Song song, String relPath) async {
     final bytes = await _readOrNull(_filePath(song, relPath));
     return bytes == null ? null : decodeUtf8WithoutBom(bytes);

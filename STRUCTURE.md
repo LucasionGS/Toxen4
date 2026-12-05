@@ -36,6 +36,8 @@ lib/
                             audio focus back (pure over MediaSessionPlayer + MediaSession)
     audio/                  AudioEngine, AudioEffects + soloud implementations, spectrum maths
     storage/                SongStorage interface, LocalSongStorage (dart:io), info repair and builder (pure)
+    video/                  VideoSource (path or blob: URL), sceneVideo (what the video layer shows, pure), VideoSync
+                            (keeps the muted picture in step with the audio engine, pure over VideoPlayback)
     import/                 Toxen3Importer (dry run + apply), ImportReport, TxzPackage (song packages), ThemePackage
                             (theme json/zip), DropImporter + DropPlan (what a drop does), SongFileExport (Edit Song
                             Export tab), archive_paths (zip-slip check)
@@ -65,7 +67,8 @@ lib/
     shortcuts/              ToxenShortcut + toxenShortcuts registry, ShortcutsHost
     loading_screen/         LoadingScreen, PulsingLogo
     background/             BackgroundStack, BackgroundScene (per-frame orchestrator), image, storyboard and
-                            floating-title painters, EngineVisualizerInput
+                            floating-title painters, EngineVisualizerInput, VideoLayer + VideoSurface (the only
+                            code that imports media_kit: media_kit_video_surface.dart, media_kit_audio_off_*.dart)
     subtitles/              SubtitlesOverlay
     song_panel/             SongPanel, SongElement, CurvedTrackList, queue, search, context menu, delete dialog
     playlist_panel/         PlaylistPanel, PlaylistCard, create form, PlaylistManagerDialog
@@ -118,7 +121,7 @@ Folders are created when the first file goes into them. Folders with no files ye
 | `visualizers/` | `toxen/audio/`, `toxen/settings_resolver.dart`, `dart:ui` | `components/`, `toxen/storyboard/`, widgets (except `visualizer_view.dart`) |
 | `theme/` (tokens) | `toxen/theme/`, Flutter | `components/`, other `toxen/` |
 | `theme/kit/` | `theme/`, Flutter | `toxen/`, `components/`: kit widgets take values and callbacks, never managers |
-| `components/` | `toxen/`, `visualizers/`, `theme/`, `helpers/`, `package:flutter/services.dart` (clipboard, keys) | `dart:io`, platform channels, `src/rust`, `toxen/platform/*_io.dart`, `toxen/storage/local_song_storage.dart`, `window_manager` (use `WindowController`) |
+| `components/` | `toxen/`, `visualizers/`, `theme/`, `helpers/`, `package:flutter/services.dart` (clipboard, keys); `media_kit` only in `background/media_kit_*.dart` behind `VideoSurface` | `dart:io`, platform channels, `src/rust`, `toxen/platform/*_io.dart`, `toxen/storage/local_song_storage.dart`, `window_manager` (use `WindowController`) |
 | `tool/parity_screens/` | everything in `lib/` | real audio output (it uses a silent `AudioEngine`) |
 | `bootstrap.dart` | everything | — |
 

@@ -32,7 +32,7 @@ Versions checked on 2026-12-04 (sources in `_research-versions.md`). Pin them in
 | Desktop window | `window_manager`, `hotkey_manager`, `tray_manager` | 0.7.2 / 0.4.1 / 0.9.2 | Frameless window, mini-player, shortcuts. `tray_manager` for the tray icon (P-12) |
 | Files | `file_picker`, `path_provider`, `desktop_drop` | 13.4.1 / 2.1.6 / 0.9.2 | Import dialogs, app data folder, drag-and-drop onto the window |
 | Misc | `url_launcher`, `package_info_plus`, `permission_handler`, `receive_sharing_intent` | 6.3.3 / 10.2.2 / 13.0.2 / 1.9.0 | Links, version display, Android storage permission, "share to Toxen" |
-| Video | `media_kit` | 1.2.6 | Video songs and video backgrounds (decided). Picture only; sound stays in soloud |
+| Video | `media_kit`, `media_kit_video`, `media_kit_libs_video` | 1.2.6 / 2.0.1 / 1.0.7 | Video songs and video backgrounds (decided). Picture only, muted (`aid=no`); sound stays in soloud. Linux links the system libmpv: `sudo pacman -S mpv` or `sudo apt install libmpv-dev` to build, and the packages depend on `mpv` / `libmpv2`; Android, Windows, macOS and iOS bundle it |
 | Secrets | `flutter_secure_storage` | 11.2.0 | Login token in the OS keychain (S-02) |
 | Updates | own `Updater` (Dart) | — | Downloads the installer/bundle from GitHub Releases (§7 Phase 8). `auto_updater` (Sparkle/WinSparkle) was checked: 1.0.0, last release 2024-10-27, Windows and macOS only, so it isn't used |
 | Lints | `lints` | 6.1.0 | `analysis_options.yaml` from code-style.md §5.1. `dart format` and `rustfmt` run as each language's standard |

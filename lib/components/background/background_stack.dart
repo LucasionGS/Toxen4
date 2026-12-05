@@ -10,6 +10,7 @@ import "../../toxen/settings.dart";
 import "../shell/toxen_scope.dart";
 import "../subtitles/subtitles_overlay.dart";
 import "background_scene.dart";
+import "video_layer.dart";
 
 /// Everything behind the panels: the background image, the visualizer layer
 /// with the floating title and storyboard overlays, and the subtitles
@@ -108,6 +109,7 @@ class _BackgroundStackState extends State<BackgroundStack>
         fit: StackFit.expand,
         children: [
           RepaintBoundary(child: _BackgroundImage(scene: scene)),
+          RepaintBoundary(child: VideoLayer(scene: scene)),
           RepaintBoundary(child: CustomPaint(painter: _ScenePainter(scene))),
           ListenableBuilder(
             listenable: Listenable.merge([scene.subtitlesHidden, window]),

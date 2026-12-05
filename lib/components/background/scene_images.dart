@@ -12,6 +12,7 @@ import "../../toxen/song.dart";
 import "../../toxen/song_library.dart";
 import "../../toxen/theme/themes.dart";
 import "../../toxen/toxen_exception.dart";
+import "../../toxen/video/scene_video.dart";
 
 /// Decoded images of the background scene: background sources, files of the
 /// playing song (`songImage` style options, storyboard assets, rainfall
@@ -85,8 +86,11 @@ final class SceneImages {
   }
 
   /// Loads [source] and returns an image the caller owns and disposes, or
-  /// null when it can't be read or decoded.
+  /// null when it can't be read or decoded. A video background is null
+  /// without being read: the video layer plays it (`BG-08`), and the next
+  /// candidate shows underneath.
   Future<ui.Image?> loadBackground(BackgroundSource source) async {
+    if (isVideoBackground(source)) return null;
     switch (source) {
       case SongBackgroundSource(:final song, :final relPath):
         final entry = _songEntry(song, relPath);

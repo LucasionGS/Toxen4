@@ -25,7 +25,7 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | PB-13 | Volume | `components/music_controls/VolumeSlider` + `AudioEngine.volume` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | No mute toggle in Toxen3 |
 | PB-14 | Crossfade | `toxen/audio/SoloudAudioEngine.crossfade` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Two soloud voices with `fadeVolume`; skipped for repeat |
 | PB-15 | On-the-fly transcode | `toxen/integrations/ProcessMediaTools.transcode` | ✓ | — | ✓ | ✓ | — | — | 3 | Phase 3 per §7; mobile and web show 'unsupported format' |
-| PB-16 | Video playback | `media_kit` video layer under `components/background/` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Decided: videos play video. Audio stays on soloud, picture muted and synced. Desktop and Android first |
+| PB-16 | Video playback | `components/background/VideoLayer` + `VideoSurface` (`media_kit`), `toxen/video/VideoSync` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Videos play video: audio stays on soloud, the picture is muted (`aid=no`) and seeks when it drifts over 300 ms; follows pause, play, seek and rate, pauses while hidden. Done. Checked: Linux run under Xvfb (video song and `.webm` background, picture shown and in step); Android and web build only; Windows, macOS and iOS not built here (no toolchain) |
 | PB-17 | Streaming buffering overlay | `components/music_controls/BufferingOverlay` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; cloud streaming only |
 | PB-18 | OS media session | `toxen/platform/AudioServiceMediaSession`, `SmtcMediaSession` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 5 | MPRIS on Linux, SMTC on Windows; seek and position is P-07 (approved) |
 | PB-19 | Duration capture | `toxen/Song.saveDuration` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 |  |
@@ -259,8 +259,8 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | BG-04 | Background dim | `components/background/VisualizerPainter` dim layer | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | BG-05 | Background change | `components/background/BackgroundImage` preload + swap | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Cache-bust with `hash` |
 | BG-06 | Background blur | — (not in Toxen3) | — | — | — | — | — | — | — | Not present in Toxen3 either |
-| BG-07 | Video as background | `media_kit` video layer under `components/background/` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Decided (video). Desktop and Android first |
-| BG-08 | `.webm` as image | `components/background/BackgroundImage` (webm as video) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | B-03 fix: played through the video layer |
+| BG-07 | Video as background | `components/background/VideoLayer` (loops muted, covers and pulses like the image), `toxen/video/sceneVideo` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Done. Checked: Linux run under Xvfb (video song and `.webm` background, picture shown and in step); Android and web build only; Windows, macOS and iOS not built here (no toolchain) |
+| BG-08 | `.webm` as image | `toxen/video/sceneVideo` + `components/background/VideoLayer`; `SceneImages` skips video files | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | B-03 fix: played through the video layer. Done. Checked: Linux run under Xvfb (video song and `.webm` background, picture shown and in step); Android and web build only; Windows, macOS and iOS not built here (no toolchain) |
 | BG-09 | Asset preloading | `toxen/storyboard/StoryboardParser.preloadAssets` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | SB-01 | Storyboard file | `toxen/storyboard/StoryboardParser` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Same `.tsb` YAML; pure Dart, `tool/` runnable |
 | SB-02 | Variables | `toxen/storyboard/StoryboardParser` variables | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | B-02: resolve `$vars` and keep them on save |
@@ -430,8 +430,8 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 |---|---|---|---|---|---|---|---|---|---|---|
 | FMT-01 | Web-native audio | `toxen/media_formats` + soloud decoders | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | Linux uses system FFmpeg libs (§2.5); webm/mka may need `toxen_decode` |
 | FMT-02 | Transcoded audio | `toxen/integrations/ProcessMediaTools.transcode` | ✓ | — | ✓ | ✓ | — | — | 3 | Mobile and web show "unsupported format" |
-| FMT-03 | Web-native video | `media_kit` + `toxen/media_formats` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Decided (video) |
-| FMT-04 | Transcoded video | `media_kit` for the picture; audio via ffmpeg transcode (desktop) or `toxen_decode` | ✓ | ~ | ✓ | ✓ | ~ | — | 7 | B-04 fix. Mobile: picture plays, audio needs `toxen_decode` for Matroska/AVI tracks |
+| FMT-03 | Web-native video | `media_kit` (`components/background/VideoSurface`) + `toxen/media_formats` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web plays OPFS files through a `blob:` URL of the `File`, revoked on release. Done. Checked: Linux run under Xvfb (video song and `.webm` background, picture shown and in step); Android and web build only; Windows, macOS and iOS not built here (no toolchain) |
+| FMT-04 | Transcoded video | `media_kit` for the picture; audio via ffmpeg transcode (desktop) or `toxen_decode` | ✓ | ~ | ✓ | ✓ | ~ | — | 7 | B-04 fix. Mobile: picture plays, audio needs `toxen_decode` for Matroska/AVI tracks. Picture part done; Linux checked with `.mp4`, other containers not run |
 | FMT-05 | Images (backgrounds) | `toxen/media_formats` image list | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | `.webm` handled via BG-08 |
 | FMT-06 | Subtitles | `toxen/media_formats` + `toxen/subtitles/` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | B-09 |
 | FMT-07 | Storyboards | `toxen/media_formats` + `toxen/storyboard/` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |

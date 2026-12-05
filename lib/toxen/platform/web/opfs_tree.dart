@@ -1,6 +1,7 @@
 import "dart:typed_data";
 
 import "../../toxen_exception.dart";
+import "../../video/video_source.dart";
 
 /// A tree of folders and files that the web storage works on: a folder in
 /// the origin private file system ([OpfsDirectoryTree]), or memory where
@@ -16,6 +17,10 @@ abstract interface class OpfsTree {
 
   /// The bytes of the file at [path], or `null` when there is no file there.
   Future<Uint8List?> readBytes(List<String> path);
+
+  /// A `blob:` URL of the file at [path] for the video player (`PB-16`),
+  /// or `null` when there is no file there or this tree can't make one.
+  Future<VideoSource?> videoSource(List<String> path);
 
   /// Whether a file (not a folder) exists at [path].
   Future<bool> isFile(List<String> path);
@@ -130,10 +135,14 @@ List<String> splitRelPath(
 /// and writing a file into a missing folder creates it.
 final class OpfsMemoryTree implements OpfsTree {
   /// Creates an empty tree labelled [label].
-  OpfsMemoryTree({this.label = "memory:"});
+  OpfsMemoryTree({this.label = "memory:", this.videoFromBytes});
 
   @override
   final String label;
+
+  /// Makes a video source of a file's bytes (a `blob:` URL), set by the web
+  /// storage; null = [videoSource] always returns `null`.
+  final VideoSource Function(Uint8List bytes, String name)? videoFromBytes;
 
   // Keys are segments joined with "/"; "" is the root
   final _directories = <String>{""};
@@ -143,6 +152,14 @@ final class OpfsMemoryTree implements OpfsTree {
   Future<Uint8List?> readBytes(List<String> path) async {
     final file = _files[path.join("/")];
     return file == null ? null : Uint8List.fromList(file.bytes);
+  }
+
+  @override
+  Future<VideoSource?> videoSource(List<String> path) async {
+    final file = _files[path.join("/")];
+    final factory = videoFromBytes;
+    if (file == null || factory == null || path.isEmpty) return null;
+    return factory(file.bytes, path.last);
   }
 
   @override

@@ -174,11 +174,22 @@ abstract final class WebStorage {
     if (held == true) _heldLocks.add(lockName);
   }
 
+  /// A `blob:` URL of a memory library file for the video player, revoked
+  /// on [VideoSource.release].
+  static VideoSource _videoFromBytes(Uint8List bytes, String name) {
+    final blob = web.Blob([bytes.toJS].toJS);
+    final url = web.URL.createObjectURL(blob);
+    return VideoSource(url, onRelease: () => web.URL.revokeObjectURL(url));
+  }
+
   /// Opens the song library at [path] (always [libraryFolder] on web).
   static SongStorage openLibrary(String path, {bool readOnly = false}) {
     final OpfsTree tree;
     if (_hasOpfs == false) {
-      tree = _memoryLibrary ??= OpfsMemoryTree(label: "memory:library");
+      tree = _memoryLibrary ??= OpfsMemoryTree(
+        label: "memory:library",
+        videoFromBytes: _videoFromBytes,
+      );
     } else {
       tree = OpfsDirectoryTree(const [libraryDirectory], label: libraryFolder);
     }

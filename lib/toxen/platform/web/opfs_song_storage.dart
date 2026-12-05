@@ -134,6 +134,10 @@ final class OpfsSongStorage implements SongStorage {
   }
 
   @override
+  Future<VideoSource?> videoSource(Song song, String relPath) =>
+      _tree.videoSource(_filePath(song, relPath));
+
+  @override
   Future<String?> readText(Song song, String relPath) async {
     final bytes = await _tree.readBytes(_filePath(song, relPath));
     return bytes == null ? null : decodeUtf8WithoutBom(bytes);
