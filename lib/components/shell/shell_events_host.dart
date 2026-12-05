@@ -8,6 +8,7 @@ import "../../toxen/toxen3_import_gate.dart";
 import "../import_panel/toxen3_import_modal.dart";
 import "../notifications/notify.dart";
 import "../whats_new/whats_new_modal.dart";
+import "file_drop_host.dart";
 import "toxen_scope.dart";
 
 /// What the real app's startup hands the shell (`StartupResult`). The
@@ -173,5 +174,5 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => FileDropHost(child: widget.child);
 }

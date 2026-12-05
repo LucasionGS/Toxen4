@@ -2,11 +2,11 @@ import "dart:async";
 import "dart:collection";
 
 import "package:flutter/foundation.dart";
-import "package:path/path.dart" as p;
 
 import "change_signal.dart";
 import "library_index.dart";
 import "media_formats.dart";
+import "platform/picked_file.dart";
 import "playlist_settings_keys.dart";
 import "playlists.dart";
 import "result.dart";
@@ -318,20 +318,22 @@ abstract final class SongLibrary {
     _signal.notify();
   }
 
-  /// Imports media files at [paths] as new songs (`LIB-08`, `IMP-02`): one
+  /// Imports media [files] as new songs (`LIB-08`, `IMP-02`, `WEB-02`): one
   /// new folder per file, the file copied in, the info built from its name
-  /// (`LIB-07`). Unsupported files fail on their own.
-  static Future<List<Result<Song>>> importMedia(List<String> paths) async {
+  /// (`LIB-07`). Files from a folder or a drop count the same as files
+  /// chosen on their own, so a folder's subfolders don't group anything (as in
+  /// Toxen3 web). Unsupported files fail on their own.
+  static Future<List<Result<Song>>> importMedia(List<PickedFile> files) async {
     final results = <Result<Song>>[];
-    for (final path in paths) {
-      results.add(await _importFile(path));
+    for (final file in files) {
+      results.add(await _importFile(file));
     }
     if (results.any((result) => result.isSuccess)) _signal.notify();
     return results;
   }
 
-  static Future<Result<Song>> _importFile(String path) async {
-    final fileName = p.basename(path);
+  static Future<Result<Song>> _importFile(PickedFile file) async {
+    final fileName = file.name;
     if (!MediaKind.of(fileName).isMedia) {
       return Failure("$fileName isn't a supported audio or video file.");
     }
@@ -359,7 +361,7 @@ abstract final class SongLibrary {
     );
     try {
       final storedName = sanitizeFileName(fileName);
-      await storage.writeFile(draft, storedName, SongWriteData.diskFile(path));
+      await storage.writeFile(draft, storedName, await file.toWriteData());
       final files = await storage.list(draft);
       final info = buildSongInfo(
         uid: uid,

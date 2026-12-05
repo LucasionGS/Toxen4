@@ -7,7 +7,6 @@ import "../../theme/kit/toxen_button.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/platform/toxen_platform.dart";
-import "../../toxen/result.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/song_library.dart";
 import "../../toxen/toxen3_import_gate.dart";
@@ -16,10 +15,9 @@ import "../notifications/notify.dart";
 import "../settings_panel/setting_actions.dart";
 import "../shell/toxen_scope.dart";
 import "../sidepanel/sidepanel_section.dart";
+import "device_storage_section.dart";
+import "import_files.dart";
 import "toxen3_import_modal.dart";
-
-/// How many failed files a toast names before it says "and n more".
-const _failuresShown = 3;
 
 /// The Import section: add files (`LIB-08`), the library folder (`LIB-02`)
 /// and the Toxen3 import (Toxen3 `ImportPanel/*`, design §4.27). The media
@@ -37,20 +35,17 @@ class ImportSection extends StatefulWidget {
 class _ImportSectionState extends State<ImportSection> {
   bool _isImporting = false;
 
-  Future<void> _addFiles(ToxenPlatform platform) async {
+  /// Runs [pick], then imports what it returned. Folder results are filtered
+  /// to media quietly, because most of a folder isn't songs.
+  Future<void> _import(
+    Future<List<PickedFile>> Function() pick, {
+    bool skipUnsupported = false,
+  }) async {
     setState(() => _isImporting = true);
     try {
-      final paths = await platform.pickFiles(
-        kind: PickFileKind.media,
-        allowMultiple: true,
-        title: "Choose songs to import",
-      );
-      if (paths.isEmpty) return;
-      final results = await SongLibrary.importMedia(paths);
-      _report(results.length, [
-        for (final result in results)
-          if (result case Failure(:final message)) message,
-      ]);
+      final files = await pick();
+      if (files.isEmpty) return;
+      await importPickedFiles(files, skipUnsupported: skipUnsupported);
     } on ToxenException catch (error) {
       Notify.error(error.message);
     } finally {
@@ -58,19 +53,21 @@ class _ImportSectionState extends State<ImportSection> {
     }
   }
 
-  void _report(int total, List<String> failures) {
-    final imported = total - failures.length;
-    if (imported > 0) {
-      Notify.log(
-        imported == 1 ? "Imported 1 song." : "Imported $imported songs.",
-      );
-    }
-    for (final message in failures.take(_failuresShown)) {
-      Notify.error(message);
-    }
-    final hidden = failures.length - _failuresShown;
-    if (hidden > 0) Notify.error("$hidden more files couldn't be imported.");
-  }
+  Future<void> _addFiles(ToxenPlatform platform) => _import(
+    () => platform.pickFileData(
+      kind: PickFileKind.media,
+      allowMultiple: true,
+      title: "Choose songs to import",
+    ),
+  );
+
+  Future<void> _addFolder(ToxenPlatform platform) => _import(
+    () => platform.pickFolderFiles(
+      kind: PickFileKind.media,
+      title: "Choose a folder of songs",
+    ),
+    skipUnsupported: true,
+  );
 
   Future<void> _changeFolder(ToxenPlatform platform) async {
     try {
@@ -103,6 +100,8 @@ class _ImportSectionState extends State<ImportSection> {
     final platform = ToxenScope.of(context).platform;
     final text = context.toxenText;
     final colors = context.toxenColors;
+    final hasLibraryControls =
+        platform.canPickFolders || platform.canOpenFileManager;
     return ListenableBuilder(
       listenable: SongLibrary.listenable,
       builder: (context, _) {
@@ -125,48 +124,79 @@ class _ImportSectionState extends State<ImportSection> {
                 ),
                 const SizedBox(height: 16),
               ],
-              Align(
-                alignment: Alignment.centerLeft,
-                child: ToxenButton(
-                  icon: "music",
-                  label: "Import Files",
-                  variant: ToxenButtonVariant.light,
-                  onPressed: _isImporting || isReadOnly
-                      ? null
-                      : () => unawaited(_addFiles(platform)),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 20),
-                child: Divider(height: 1, color: colors.borderPrimary),
-              ),
-              Text("Library", style: text.h3),
-              const SizedBox(height: 16),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  if (platform.canPickFolders)
+                  ToxenButton(
+                    icon: "music",
+                    label: "Import Files",
+                    variant: ToxenButtonVariant.light,
+                    onPressed: _isImporting || isReadOnly
+                        ? null
+                        : () => unawaited(_addFiles(platform)),
+                  ),
+                  if (platform.canPickFolderFiles)
                     ToxenButton(
                       icon: "folder",
-                      label: "Change Music Folder",
-                      onPressed: () => unawaited(_changeFolder(platform)),
-                    ),
-                  if (platform.canOpenFileManager)
-                    ToxenButton(
-                      icon: "folder-open",
-                      label: "Open Music Folder",
-                      onPressed: () => unawaited(_openFolder(platform)),
-                    ),
-                  if (platform.canPickFolders)
-                    ToxenButton(
-                      icon: "file-import",
-                      label: "Import from Toxen3",
-                      onPressed: () =>
-                          unawaited(showToxen3ImportModal(context)),
+                      label: "Add a folder",
+                      variant: ToxenButtonVariant.light,
+                      onPressed: _isImporting || isReadOnly
+                          ? null
+                          : () => unawaited(_addFolder(platform)),
                     ),
                 ],
               ),
+              if (platform.isWeb) ...[
+                const SizedBox(height: 8),
+                Text(
+                  "You can also drop songs or folders onto the window.",
+                  style: text.help,
+                ),
+              ],
+              if (hasLibraryControls) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Divider(height: 1, color: colors.borderPrimary),
+                ),
+                Text("Library", style: text.h3),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (platform.canPickFolders)
+                      ToxenButton(
+                        icon: "folder",
+                        label: "Change Music Folder",
+                        onPressed: () => unawaited(_changeFolder(platform)),
+                      ),
+                    if (platform.canOpenFileManager)
+                      ToxenButton(
+                        icon: "folder-open",
+                        label: "Open Music Folder",
+                        onPressed: () => unawaited(_openFolder(platform)),
+                      ),
+                    if (platform.canPickFolders)
+                      ToxenButton(
+                        icon: "file-import",
+                        label: "Import from Toxen3",
+                        onPressed: () =>
+                            unawaited(showToxen3ImportModal(context)),
+                      ),
+                  ],
+                ),
+              ],
+              if (platform.isWeb) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Divider(height: 1, color: colors.borderPrimary),
+                ),
+                DeviceStorageSection(
+                  platform: platform,
+                  songCount: SongLibrary.songs.length,
+                ),
+              ],
             ],
           ),
         );

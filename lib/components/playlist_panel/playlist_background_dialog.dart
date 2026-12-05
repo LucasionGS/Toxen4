@@ -72,26 +72,18 @@ class _BackgroundBodyState extends State<_BackgroundBody> {
         "Open a song library before adding a playlist background.",
       );
     }
-    final picked = await platform.pickFiles(
+    final picked = await platform.pickFileData(
       kind: PickFileKind.images,
       title: "Select a background image",
     );
     if (picked.isEmpty) return;
-    final path = picked.first;
-    final bytes = await platform
-        .openFolder(p.dirname(path), readOnly: true)
-        .readBytes(p.basename(path));
-    if (bytes == null) {
-      throw ToxenException(
-        "Toxen couldn't read ${p.basename(path)}. Check that the file still "
-        "exists.",
-      );
-    }
+    final file = picked.first;
+    final bytes = await file.readBytes();
     await Playlists.setBackgroundImage(
       widget.playlist,
       library: platform.openFolder(library),
       bytes: bytes,
-      extension: p.extension(path),
+      extension: p.extension(file.name),
     );
   }
 
