@@ -59,4 +59,5 @@ final Map<String, ParitySetUp> mobileScreens = {
       MobileUiController.of(context.services.shell).openHero(),
   "t-home": (context) async => context.services.shell.openSection("songPanel"),
   "t-nowplaying": (context) async {},
+  "t-visualizer": (context) async {},
 };

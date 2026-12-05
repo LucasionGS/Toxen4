@@ -158,6 +158,11 @@ class NowPlayingView extends StatelessWidget {
   /// Width to height ratio from which the view lays out side by side.
   static const landscapeAspect = 1.2;
 
+  /// Height from which a landscape visualizer docks its controls at the
+  /// bottom (a tablet, an unfolded phone) and leaves the screen above to the
+  /// visualizer. A phone on its side is shorter and keeps the side column.
+  static const dockedMinHeight = 500.0;
+
   /// Closes the modal; null when the view is embedded.
   final VoidCallback? onClose;
 
@@ -193,9 +198,12 @@ class NowPlayingView extends StatelessWidget {
                     16 + safe.right,
                     (isLandscape ? 12 : 24) + safe.bottom,
                   ),
-                  child: isLandscape
-                      ? _buildLandscape(player, mode)
-                      : _buildPortrait(player, mode),
+                  child: !isLandscape
+                      ? _buildPortrait(player, mode)
+                      : mode == NowPlayingMode.visualizer &&
+                            constraints.maxHeight >= dockedMinHeight
+                      ? _buildDocked(player, mode)
+                      : _buildLandscape(player, mode),
                 );
               },
             ),
@@ -281,6 +289,38 @@ class NowPlayingView extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+
+  /// The visualizer on a large landscape screen: the top bar at the top
+  /// right, the song and the controls along the bottom, as the desktop
+  /// player has them, and the visualizer free in between.
+  Widget _buildDocked(MusicPlayerController player, NowPlayingMode mode) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.topRight,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: _closable(
+              _Top(onClose: onClose, mode: mode, hasQueueButton: true),
+            ),
+          ),
+        ),
+        Expanded(child: _closable(const SizedBox.expand())),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+          child: _VisualizerHeading(song: player.current),
+        ),
+        const NowPlayingTransport(controlsMaxWidth: 520),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: const NowPlayingVolume(),
+          ),
+        ),
+      ],
     );
   }
 

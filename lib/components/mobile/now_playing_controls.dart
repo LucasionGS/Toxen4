@@ -23,7 +23,11 @@ import "mobile_haptics.dart";
 /// screen is on show. Controls are 52 px boxes.
 class NowPlayingTransport extends StatelessWidget {
   /// Creates the seek bar and the controls.
-  const NowPlayingTransport({super.key});
+  const NowPlayingTransport({super.key, this.controlsMaxWidth});
+
+  /// Widest the row of controls grows, centred under a wider seek bar; null
+  /// spreads it over the whole width.
+  final double? controlsMaxWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -75,50 +79,63 @@ class NowPlayingTransport extends StatelessWidget {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _Control(
-                    icon: "arrows-shuffle",
-                    label: "Shuffle",
-                    size: 24,
-                    isOn: player.shuffle,
-                    onTap: () => player.shuffle = !player.shuffle,
-                  ),
-                  _Control(
-                    icon: "chevrons-left",
-                    label: "Previous",
-                    size: 28,
-                    onTap: player.playPrev,
-                  ),
-                  _PlayButton(
-                    isPlaying: player.isPlaying,
-                    onTap: () {
-                      MobileHaptics.light(context);
-                      player.toggle();
-                    },
-                  ),
-                  _Control(
-                    icon: "chevrons-right",
-                    label: "Next",
-                    size: 28,
-                    onTap: player.playNext,
-                  ),
-                  _Control(
-                    icon: "refresh",
-                    label: "Repeat",
-                    size: 24,
-                    isOn: player.repeat,
-                    onTap: () => player.repeat = !player.repeat,
-                  ),
-                ],
+            _centred(
+              controlsMaxWidth,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _Control(
+                      icon: "arrows-shuffle",
+                      label: "Shuffle",
+                      size: 24,
+                      isOn: player.shuffle,
+                      onTap: () => player.shuffle = !player.shuffle,
+                    ),
+                    _Control(
+                      icon: "chevrons-left",
+                      label: "Previous",
+                      size: 28,
+                      onTap: player.playPrev,
+                    ),
+                    _PlayButton(
+                      isPlaying: player.isPlaying,
+                      onTap: () {
+                        MobileHaptics.light(context);
+                        player.toggle();
+                      },
+                    ),
+                    _Control(
+                      icon: "chevrons-right",
+                      label: "Next",
+                      size: 28,
+                      onTap: player.playNext,
+                    ),
+                    _Control(
+                      icon: "refresh",
+                      label: "Repeat",
+                      size: 24,
+                      isOn: player.repeat,
+                      onTap: () => player.repeat = !player.repeat,
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
         );
       },
+    );
+  }
+
+  static Widget _centred(double? maxWidth, Widget child) {
+    if (maxWidth == null) return child;
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: child,
+      ),
     );
   }
 }

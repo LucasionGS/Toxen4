@@ -10,6 +10,7 @@ import "package:toxen/components/mobile/mobile_nav_rail.dart";
 import "package:toxen/components/mobile/mobile_ui_controller.dart";
 import "package:toxen/components/mobile/now_playing_controls.dart";
 import "package:toxen/components/mobile/now_playing_cover.dart";
+import "package:toxen/components/mobile/now_playing_mode.dart";
 import "package:toxen/components/mobile/now_playing_pane.dart";
 import "package:toxen/components/shell/toxen_root.dart";
 import "package:toxen/components/shell/toxen_scope.dart";
@@ -168,6 +169,29 @@ void main() {
       expect(cover.right, lessThan(controls.left));
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      "a large screen docks the visualizer's controls at the bottom",
+      (tester) async {
+        NowPlayingMode.visualizer.save();
+        addTearDown(NowPlayingMode.cover.save);
+        // An unfolded phone: two panes, Now playing alone
+        await pumpShell(tester, const Size(940, 710));
+        final pane = tester.getRect(find.byType(NowPlayingPane));
+        final controls = tester.getRect(find.byType(NowPlayingTransport));
+        expect(controls.width, greaterThan(pane.width * 0.8), reason: "docked");
+        expect(controls.top, greaterThan(pane.center.dy));
+        expect(controls.center.dx, closeTo(pane.center.dx, 24));
+        expect(tester.takeException(), isNull);
+
+        // A phone on its side keeps the column beside the visualizer
+        await pumpShell(tester, const Size(915, 412));
+        MobileUiController.of(services.shell).openHero();
+        await settle(tester);
+        final column = tester.getRect(find.byType(NowPlayingTransport));
+        expect(column.width, lessThan(915 * 0.6));
+      },
+    );
 
     testWidgets(
       "a wide tablet shows the section and Now playing side by side",
