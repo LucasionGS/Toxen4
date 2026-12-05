@@ -1,15 +1,29 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <!-- Toxen account, sync, SoundCloud and the updater. Debug and profile
+         builds add it for the Flutter tools, release builds need it here -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Background playback through audio_service's foreground service -->
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <!-- A library folder outside app storage is read with real paths, not
+         through SAF: "All files access" on Android 11+, the storage
+         permissions before. Asked only when the user picks a folder. The APK
+         ships from GitHub releases, so Play's policy on it doesn't apply -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29"/>
     <!-- No POST_NOTIFICATIONS: the media session notification is exempt on
          Android 13+, and Toxen posts no other notifications -->
     <application
         android:label="Toxen"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:requestLegacyExternalStorage="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -13,10 +13,15 @@ import io.flutter.plugin.common.MethodChannel
  * It also delivers `toxen://` links (DL-02) over the `dev.ionnet.toxen/instance`
  * channel that `ChannelAppInstance` reads. `singleTask` in the manifest keeps
  * one activity, so a link opened while Toxen runs arrives in [onNewIntent].
+ *
+ * [StorageAccess] answers the library folder's "All files access" requests.
  */
 class MainActivity : AudioServiceActivity() {
+  private val storageAccess = StorageAccess(this)
+
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
+    storageAccess.attach(flutterEngine.dartExecutor.binaryMessenger)
     val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, InstanceLinks.CHANNEL)
     channel.setMethodCallHandler { call, result ->
       when (call.method) {
@@ -31,6 +36,30 @@ class MainActivity : AudioServiceActivity() {
     super.onCreate(savedInstanceState)
     // A restored activity's intent was already delivered before
     if (savedInstanceState == null) deliver(intent)
+  }
+
+  override fun onPause() {
+    super.onPause()
+    storageAccess.onPause()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    storageAccess.onResume()
+  }
+
+  override fun onDestroy() {
+    storageAccess.onDestroy()
+    super.onDestroy()
+  }
+
+  override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<String>,
+    grantResults: IntArray,
+  ) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    storageAccess.onRequestPermissionsResult(requestCode)
   }
 
   override fun onNewIntent(intent: Intent) {

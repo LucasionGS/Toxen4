@@ -333,7 +333,7 @@ The full matrix, one row per feature ID, is [parity-matrix.md](parity-matrix.md)
 | Import/export (`IMP`) | §6, `.txz` read/write, theme zip | ✓ | ✓¹ | ✓ | ✓ | ✓¹ | ✓² | 3, 7 |
 | Deep links (`DL`) | `toxen://` scheme | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 |
 
-1. Android/iOS: the library lives in app storage. Picking an external folder on Android uses the Storage Access Framework (folder access is slower). Importing a Toxen3 library on a phone means copying it in (§6).
+1. Android/iOS: the library lives in app storage. Picking an external folder on Android asks for "All files access" and reads the folder by its real path, not through the Storage Access Framework. Importing a Toxen3 library on a phone means copying it in (§6).
 2. Web: no library folder. Files come in through the picker or drag-and-drop and are kept in OPFS, as in Toxen3's device library (`WEB-01`–`WEB-07`).
 3. Web shaders: CanvasKit/skwasm support for `FragmentProgram` with `sampler2D` is unverified. Phase 6 checks it, and the fallback is a `CustomPainter` path for the simple bar styles. **Checked in Phase 6:** the visualizers ended up as plain `Canvas` code with no fragment shaders. The one web problem was a synchronous image decode in `VertexBatch`, now asynchronous. All 85 visualizer cases match the desktop references on CanvasKit and skwasm (`tool/web_visualizer_check/`).
 4. Web effects: soloud's per-source filters work on web. Multi-threaded audio needs COOP/COEP headers on the host (§7 R-3).
@@ -459,7 +459,7 @@ All approved on 2026-12-04. Each one is new behaviour, so it goes in `changenote
 ### 6.2 How it runs
 
 - **Desktop, first run:** Toxen4 looks for `.toxenData3` in its known locations (the OS table in `toxen3-data.md` §1.1). If found, a welcome dialog offers "Import from Toxen3": it copies settings, themes and statistics, and points Toxen4 at the same library folder. There's also a button in Settings > General to run it again.
-- **Mobile:** the user picks a Toxen3 library folder (Android SAF) or a `.zip` of it. The importer copies songs into app storage. The data folder is optional, since phones never ran Toxen3.
+- **Mobile:** the user picks a Toxen3 library folder (on Android by its real path, with "All files access") or a `.zip` of it. The importer copies songs into app storage. The data folder is optional, since phones never ran Toxen3.
 - **Web:** no import from disk, as with Toxen3 web. Songs arrive through the cloud or by adding files.
 - **Dry run first:** the importer builds a report (songs, playlists, themes, problems: duplicate uids, missing media, missing paths, unsupported formats) and shows it before writing anything. Then it writes, never deletes, and never touches the Toxen3 data folder.
 - **Duplicate uids:** keep the first one by folder name order. Give the others new uids and add them to every playlist that referenced the old uid (they can't be told apart, so this keeps both reachable).

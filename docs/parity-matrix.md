@@ -56,8 +56,8 @@ Phase 7 audit: [phase7-parity.md](phase7-parity.md) counts the Phase 7 rows by s
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| LIB-01 | Library folder | `toxen/storage/LocalSongStorage`, `OpfsSongStorage` | ✓ | ~ | ✓ | ✓ | ~ | ~ | 3 | Shared in place on desktop, copied on mobile (§6); Android SAF, web OPFS (WEB-01) |
-| LIB-02 | Change library folder | `toxen/platform/ToxenPlatform.pickLibraryFolder` | ✓ | ~ | ✓ | ✓ | — | — | 3 | Hidden on iOS and web; Android via SAF is slower |
+| LIB-01 | Library folder | `toxen/storage/LocalSongStorage`, `OpfsSongStorage` | ✓ | ~ | ✓ | ✓ | ~ | ~ | 3 | Shared in place on desktop, copied on mobile (§6); Android reads a picked folder by its real path with "All files access" instead of SAF, web OPFS (WEB-01) |
+| LIB-02 | Change library folder | `toxen/platform/ToxenPlatform.pickLibraryFolder` | ✓ | ~ | ✓ | ✓ | — | — | 3 | Hidden on iOS and web; Android asks for "All files access" when a folder is picked and maps the picker's tree URI to its real path |
 | LIB-03 | Library load | `toxen/SongLibrary.load` + `components/loading_screen/LoadingScreen` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 | P-11 (approved): library index cache |
 | LIB-04 | Reload Library | `components/song_panel/SongPanelHeader` reload | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | LIB-05 | Unreadable folders | `toxen/SongLibrary` skipped-folder report | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 |  |
@@ -122,7 +122,7 @@ Phase 7 audit: [phase7-parity.md](phase7-parity.md) counts the Phase 7 rows by s
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| SET-01 | `libraryDirectory` (string) | `toxen/settings.dart` key `libraryDirectory` + `components/settings_panel/GeneralTab` folder buttons | ✓ | ~ | ✓ | ✓ | — | — | 3 | Shared in place on desktop (§6.3); mobile library is app storage or SAF |
+| SET-01 | `libraryDirectory` (string) | `toxen/settings.dart` key `libraryDirectory` + `components/settings_panel/GeneralTab` folder buttons | ✓ | ~ | ✓ | ✓ | — | — | 3 | Shared in place on desktop (§6.3); mobile library is app storage, or on Android any folder on the phone or SD card by real path with "All files access" |
 | SET-02 | `isRemote` (bool, deprecated) | `toxen/settings.dart` key `isRemote` (deprecated) | ✓ | ✓ | ✓ | ✓ | ✓ | — | 3 | Read on import, migrated to `libraryFilter` (§2.9) |
 | SET-03 | `volume` (number 0–100) | `toxen/settings.dart` key `volume` + `components/music_controls/VolumeSlider` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 |  |
 | SET-04 | `repeat` (bool) | `toxen/settings.dart` key `repeat` + `components/music_controls/MusicControls` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 3 |  |

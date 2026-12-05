@@ -16,6 +16,7 @@ import "package:url_launcher/url_launcher.dart";
 import "../storage/local_song_storage.dart";
 import "../storage/song_storage.dart";
 import "../toxen_exception.dart";
+import "android_storage_access.dart";
 import "app_instance.dart";
 import "apple_links.dart";
 import "audio_service_media_session.dart";
@@ -66,6 +67,7 @@ final class ToxenPlatformIo implements ToxenPlatform {
   static const _fetchTimeout = Duration(seconds: 15);
 
   final _drops = StreamController<List<PickedFile>>.broadcast();
+  final _androidStorage = AndroidStorageAccess();
   FolderAccess? _appData;
   String? _defaultLibraryFolder;
   MediaTools? _mediaTools;
@@ -167,6 +169,9 @@ final class ToxenPlatformIo implements ToxenPlatform {
         "Choosing a library folder isn't available on this platform.",
       );
     }
+    // Asked here and not at startup, so the default library in app storage
+    // works without it
+    if (Platform.isAndroid) await _androidStorage.ensureAllFilesAccess();
     final Uri? picked;
     try {
       picked = await FilePicker.pickDirectory(dialogTitle: title);
@@ -174,13 +179,40 @@ final class ToxenPlatformIo implements ToxenPlatform {
       throw ToxenException("Couldn't open the folder picker ($error).");
     }
     if (picked == null) return null;
-    if (picked.scheme != "file") {
+    if (picked.scheme == "file") return picked.toFilePath();
+    if (!Platform.isAndroid) {
       throw const UnsupportedPlatformException(
         "Toxen can't read that folder directly. Choose a folder in the "
         "device's own storage.",
       );
     }
-    return picked.toFilePath();
+    final path = AndroidStorageAccess.treeUriToPath(
+      picked,
+      volumeRoots: await _androidStorage.storageVolumes(),
+    );
+    if (path == null) {
+      throw const UnsupportedPlatformException(
+        "Toxen can't read that folder directly. Choose a folder in the "
+        "phone's own storage or on its SD card, not in a cloud app.",
+      );
+    }
+    await _checkReadable(path);
+    return path;
+  }
+
+  /// Lists the first entry of [path], so a folder Toxen can't read fails
+  /// here with a clear message instead of as an empty library.
+  Future<void> _checkReadable(String path) async {
+    try {
+      await Directory(path).list().take(1).drain<void>();
+    } on FileSystemException catch (error) {
+      throw ToxenException(
+        "Toxen can't read \"$path\" (${error.osError?.message ?? error.message})."
+        " Check that \"All files access\" is allowed for Toxen, or choose "
+        "another folder.",
+        cause: error,
+      );
+    }
   }
 
   @override
