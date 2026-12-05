@@ -1,0 +1,15 @@
+# Name of this package. Must match ^[a-z0-9\-]+$
+name: "toxen4"
+# Version of this package. Must match ^[0-9]+\.[0-9]+\.[0-9]+$ (tool/set_version.dart drops a prerelease suffix)
+version: "4.0.0"
+# Description of this package.
+description: "A music player with audio-reactive visualizers, storyboards and audio effects."
+# Author of this package.
+author: "Lucasion"
+# Directory of the files to include in the package.
+# Can be a string (for any) or a map of platform to string. Platform can be "linux", "windows", or "any".
+# `tool/package_linux.sh` writes the .deb to dist/deb/.
+dist:
+  linux_x64: "dist/deb/"
+bin:
+  linux_x64: []

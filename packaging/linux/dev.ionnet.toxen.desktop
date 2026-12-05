@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Toxen
+GenericName=Music Player
+Comment=A music player with audio-reactive visualizers, storyboards and audio effects
+Exec=toxen4 %U
+Icon=toxen4
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;player;visualizer;audio;
+StartupNotify=true
+StartupWMClass=dev.ionnet.toxen
+MimeType=audio/mpeg;audio/mp4;audio/x-wav;audio/ogg;audio/flac;audio/x-flac;audio/aac;video/mp4;video/x-matroska;video/webm;x-scheme-handler/toxen;

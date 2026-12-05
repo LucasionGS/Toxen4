@@ -1,0 +1,62 @@
+name: Release
+
+# Pushing a tag like v4.0.0-alpha.1 builds every platform (build.yml) and publishes a GitHub release with the
+# artifacts and a SHA256SUMS file. docs/release.md has the whole procedure.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  # Stops a tag that doesn't match the version in the repository before the long builds start
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PUBSPEC_VERSION="$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/p' pubspec.yaml)"
+          if [[ "$TAG_VERSION" != "$PUBSPEC_VERSION" ]]; then
+            echo "Tag $GITHUB_REF_NAME doesn't match pubspec.yaml ($PUBSPEC_VERSION). Run \`dart run tool/set_version.dart $TAG_VERSION\`, commit, and tag again." >&2
+            exit 1
+          fi
+          echo "version=$TAG_VERSION" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: verify
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
+
+  publish:
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+      - name: Collect the release files
+        run: |
+          mkdir release
+          cp artifacts/toxen-linux-packages/toxen4-*-linux-x64.tar.gz release/
+          cp artifacts/toxen-linux-packages/deb/*.deb release/
+          cp artifacts/toxen-linux-packages/rpm/*.rpm release/
+          cp artifacts/toxen-windows-installer/*-setup.exe release/
+          cp artifacts/toxen-macos/Toxen-macos.zip "release/toxen4-$VERSION-macos.zip"
+          cp artifacts/toxen-android-apk/app-release.apk "release/toxen4-$VERSION-android.apk"
+          (cd artifacts/toxen-web && zip -qr "../../release/toxen4-$VERSION-web.zip" .)
+          (cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+      - name: Publish the release
+        run: |
+          PRERELEASE=()
+          if [[ "$VERSION" == *-* ]]; then PRERELEASE=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --title "Toxen $VERSION" --generate-notes "${PRERELEASE[@]}"

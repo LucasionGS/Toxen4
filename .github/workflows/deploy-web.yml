@@ -1,0 +1,54 @@
+name: Deploy web
+
+# Manual: uploads the web build of a published release to the web host over SSH (rsync). It deploys the same
+# files the release carries (toxen4-<version>-web.zip), including `_headers`, instead of building again.
+# The secrets are listed in docs/release.md. Nothing runs until they are set.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to deploy, e.g. v4.0.0-alpha.1. Empty = the latest release.
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Add required reviewers to this environment in the repository settings to ask for a click before each deploy
+    environment: web-production
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WEB_DEPLOY_TARGET: ${{ secrets.WEB_DEPLOY_TARGET }}
+      WEB_DEPLOY_SSH_KEY: ${{ secrets.WEB_DEPLOY_SSH_KEY }}
+      WEB_DEPLOY_KNOWN_HOSTS: ${{ secrets.WEB_DEPLOY_KNOWN_HOSTS }}
+    steps:
+      - name: Check the secrets
+        run: |
+          for NAME in WEB_DEPLOY_TARGET WEB_DEPLOY_SSH_KEY WEB_DEPLOY_KNOWN_HOSTS; do
+            if [[ -z "${!NAME}" ]]; then
+              echo "The repository secret $NAME isn't set. See docs/release.md, \"Web deploy\"." >&2
+              exit 1
+            fi
+          done
+      - name: Download the web build
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir site
+          if [[ -z "$TAG" ]]; then TAG="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"; fi
+          echo "Deploying $TAG"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "toxen4-*-web.zip" --dir site
+          unzip -q site/toxen4-*-web.zip -d site/public
+          test -f site/public/index.html
+          test -f site/public/_headers
+      - name: Upload
+        run: |
+          install -m600 /dev/null key
+          printf '%s\n' "$WEB_DEPLOY_SSH_KEY" > key
+          printf '%s\n' "$WEB_DEPLOY_KNOWN_HOSTS" > known_hosts
+          rsync -rlz --delete -e "ssh -i key -o UserKnownHostsFile=known_hosts -o StrictHostKeyChecking=yes" \
+            site/public/ "$WEB_DEPLOY_TARGET"
+          rm -f key known_hosts

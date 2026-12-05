@@ -1,0 +1,33 @@
+# Maintainer: Lucasion <ion@ionnet.dev>
+# Binary package: installs the Linux x64 tarball that release CI attaches to the GitHub release.
+# tool/set_version.dart keeps pkgver in step with pubspec.yaml (a hyphen in a prerelease becomes "_" here).
+# After a release, run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO` before pushing to the AUR.
+pkgname=toxen4-bin
+pkgver=4.0.0_alpha.0
+pkgrel=1
+pkgdesc="Toxen 4 - A music player with audio-reactive visualizers, storyboards and audio effects"
+arch=('x86_64')
+url="https://github.com/LucasionGS/Toxen4"
+license=('MIT')
+depends=('ffmpeg' 'mpv' 'libsecret' 'gtk3')
+provides=('toxen4')
+conflicts=('toxen4')
+options=('!debug' '!strip')
+source=("toxen4-${pkgver//_/-}-linux-x64.tar.gz::$url/releases/download/v${pkgver//_/-}/toxen4-${pkgver//_/-}-linux-x64.tar.gz")
+sha256sums=('SKIP') # Replaced by updpkgsums once the release exists
+
+package() {
+  cd "$srcdir/toxen4-${pkgver//_/-}-linux-x64"
+
+  # The Flutter bundle resolves its libraries relative to the executable, so it stays in one folder
+  install -dm755 "$pkgdir/opt/toxen4"
+  cp -r --no-preserve=ownership . "$pkgdir/opt/toxen4/"
+  rm "$pkgdir/opt/toxen4/dev.ionnet.toxen.desktop" "$pkgdir/opt/toxen4/toxen4.png" "$pkgdir/opt/toxen4/LICENSE"
+
+  install -dm755 "$pkgdir/usr/bin"
+  ln -s /opt/toxen4/toxen "$pkgdir/usr/bin/toxen4"
+
+  install -Dm644 dev.ionnet.toxen.desktop "$pkgdir/usr/share/applications/dev.ionnet.toxen.desktop"
+  install -Dm644 toxen4.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/toxen4.png"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
