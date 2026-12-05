@@ -162,6 +162,15 @@ final class LocalSongStorage implements SongStorage {
   Future<void> writeFile(Song song, String relPath, SongWriteData data) async {
     final target = _filePath(song, relPath);
     _checkWritable("\"$relPath\"");
+    // Subfolders inside the song are made as needed, but never the song's
+    // own folder: a song deleted meanwhile must not come back as a folder
+    // holding only this file
+    if (!await Directory(_songDir(song)).exists()) {
+      throw SongStorageException(
+        "The folder of \"${song.displayName}\" no longer exists, so "
+        "\"$relPath\" wasn't saved.",
+      );
+    }
     switch (data) {
       case SongWriteText(:final text):
         await AtomicFileWriter.write(target, utf8.encode(text));

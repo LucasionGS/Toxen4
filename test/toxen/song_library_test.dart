@@ -6,6 +6,7 @@ import "package:path/path.dart" as p;
 import "package:toxen/toxen/playlists.dart";
 import "package:toxen/toxen/song_library.dart";
 import "package:toxen/toxen/storage/local_song_storage.dart";
+import "package:toxen/toxen/storage/song_storage.dart";
 import "package:toxen/toxen/toxen_exception.dart";
 
 void main() {
@@ -139,6 +140,10 @@ void main() {
     );
     await expectLater(
       storage.saveInfo(song),
+      throwsA(isA<SongStorageException>()),
+    );
+    await expectLater(
+      storage.writeFile(song, "cover.jpg", SongWriteText("x")),
       throwsA(isA<SongStorageException>()),
     );
     expect(Directory(p.join(library, "A")).existsSync(), isFalse);
