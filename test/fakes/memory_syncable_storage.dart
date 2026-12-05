@@ -102,6 +102,9 @@ final class MemorySyncableStorage implements SyncableSongStorage {
   Future<AudioSource?> audioSource(Song song, String relPath) async => null;
 
   @override
+  Future<VideoSource?> videoSource(Song song, String relPath) async => null;
+
+  @override
   Future<String?> readText(Song song, String relPath) =>
       folder.readText(_path(song, relPath));
 
