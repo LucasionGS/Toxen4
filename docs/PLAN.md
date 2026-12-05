@@ -335,7 +335,7 @@ The full matrix, one row per feature ID, is [parity-matrix.md](parity-matrix.md)
 
 1. Android/iOS: the library lives in app storage. Picking an external folder on Android uses the Storage Access Framework (folder access is slower). Importing a Toxen3 library on a phone means copying it in (§6).
 2. Web: no library folder. Files come in through the picker or drag-and-drop and are kept in OPFS, as in Toxen3's device library (`WEB-01`–`WEB-07`).
-3. Web shaders: CanvasKit/skwasm support for `FragmentProgram` with `sampler2D` is unverified. Phase 6 checks it, and the fallback is a `CustomPainter` path for the simple bar styles.
+3. Web shaders: CanvasKit/skwasm support for `FragmentProgram` with `sampler2D` is unverified. Phase 6 checks it, and the fallback is a `CustomPainter` path for the simple bar styles. **Checked in Phase 6:** the visualizers ended up as plain `Canvas` code with no fragment shaders. The one web problem was a synchronous image decode in `VertexBatch`, now asynchronous. All 85 visualizer cases match the desktop references on CanvasKit and skwasm (`tool/web_visualizer_check/`).
 4. Web effects: soloud's per-source filters work on web. Multi-threaded audio needs COOP/COEP headers on the host (§7 R-3).
 5. Web: browser shortcuts like F11, Ctrl+R and Ctrl+F conflict, as they do in Toxen3 web.
 6. Hue on mobile needs local-network permission. iOS also needs the multicast entitlement for discovery. Toxen3 never offered Hue on mobile, so Android comes after desktop and iOS is deferred until it can be tested.
