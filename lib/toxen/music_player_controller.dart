@@ -5,6 +5,7 @@ import "package:flutter/foundation.dart";
 
 import "audio/audio_engine.dart";
 import "media_formats.dart";
+import "media_session_bridge.dart";
 import "platform/media_tools.dart";
 import "play_queue.dart";
 import "playlists.dart";
@@ -29,7 +30,8 @@ import "toxen_exception.dart";
 ///
 /// Never shows UI: failures go out on [events] as sentences, and the UI
 /// notifies.
-class MusicPlayerController extends ChangeNotifier {
+class MusicPlayerController extends ChangeNotifier
+    implements MediaSessionPlayer {
   /// Creates a controller that plays through [engine] and transcodes with
   /// [mediaTools]. Call [init] before use.
   MusicPlayerController({
@@ -40,6 +42,9 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// How often [position] is refreshed and the crossfade trigger checked.
   static const positionInterval = Duration(milliseconds: 100);
+
+  /// Fraction of the user's volume played while [isDucked].
+  static const duckedVolume = 0.3;
 
   /// Shortest and longest crossfade (`crossfadeDuration`, seconds).
   static const _minCrossfadeSeconds = 0.5;
@@ -69,12 +74,14 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Playback position of the current song, refreshed every
   /// [positionInterval].
-  final position = ValueNotifier<Duration>(Duration.zero);
+  @override
+  final ValueNotifier<Duration> position = ValueNotifier(Duration.zero);
 
   final _random = math.Random();
 
   Song? _current;
   AudioTrack? _track;
+  bool _isDucked = false;
   TranscodedMedia? _transcode; // null = the current track is the media file
   double? _transcodeProgress;
 
@@ -99,7 +106,7 @@ class MusicPlayerController extends ChangeNotifier {
   Future<void> init() async {
     _engineSubscription ??= engine.events.listen(_onEngineEvent);
     _settingsSubscription ??= Settings.events.changed.listen(_onSettingChanged);
-    engine.volume = _settingsVolume;
+    engine.volume = _outputVolume(_settingsVolume);
     engine.effects.apply(_effectsConfig());
     _positionTimer ??= Timer.periodic(positionInterval, (_) => _tick());
   }
@@ -107,12 +114,15 @@ class MusicPlayerController extends ChangeNotifier {
   //#region State
 
   /// The song playing or paused, or `null`.
+  @override
   Song? get current => _current;
 
   /// Whether a song is playing (not paused or stopped).
+  @override
   bool get isPlaying => engine.isPlaying;
 
   /// Length of the current song, or [Duration.zero].
+  @override
   Duration get duration =>
       _track?.duration ?? _current?.duration ?? Duration.zero;
 
@@ -405,6 +415,7 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   /// Pauses, resumes, or restarts the song when it has ended (`PB-03`).
+  @override
   Future<void> toggle() async {
     if (engine.isPlaying) return pause();
     if (engine.current != null) return resume();
@@ -425,6 +436,7 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   /// Pauses the current song.
+  @override
   Future<void> pause() async {
     await engine.pause();
     notifyListeners();
@@ -437,6 +449,7 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   /// Moves the current song to [target].
+  @override
   Future<void> seek(Duration target) async {
     final track = _track;
     if (track == null || !identical(engine.current, track)) return;
@@ -455,6 +468,7 @@ class MusicPlayerController extends ChangeNotifier {
   /// Plays the next song (`PB-04`): forward in the history first, else a
   /// random song when shuffle is on, else the next playable song, wrapping
   /// to the start. Emits an error when the current song is the only one.
+  @override
   Future<void> playNext() async {
     final fromHistory = queue.historyForward();
     if (fromHistory != null) {
@@ -480,6 +494,7 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Plays the previous song in the history; does nothing at its start
   /// (`PB-05`).
+  @override
   Future<void> playPrev() async {
     final previous = queue.historyBack();
     if (previous == null) return;
@@ -565,8 +580,10 @@ class MusicPlayerController extends ChangeNotifier {
   //#region Settings
 
   /// Whether Next picks a random song. Stored in the `shuffle` setting.
+  @override
   bool get shuffle => Settings.get(SettingKeys.shuffle);
 
+  @override
   set shuffle(bool value) {
     Settings.set(SettingKeys.shuffle, value);
     Settings.scheduleSave();
@@ -574,8 +591,10 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   /// Whether the current song repeats. Stored in the `repeat` setting.
+  @override
   bool get repeat => Settings.get(SettingKeys.repeat);
 
+  @override
   set repeat(bool value) {
     Settings.set(SettingKeys.repeat, value);
     Settings.scheduleSave();
@@ -583,17 +602,35 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   /// Output volume from 0 to 1. Stored as `volume` 0-100.
-  double get volume => engine.volume;
+  double get volume => _settingsVolume;
 
   set volume(double value) {
     final volume = value.clamp(0.0, 1.0);
-    engine.volume = volume;
+    engine.volume = _outputVolume(volume);
     Settings.set(SettingKeys.volume, volume * 100);
     Settings.scheduleSave();
     notifyListeners();
   }
 
+  /// Whether the output plays at [duckedVolume] of [volume], while another
+  /// app plays a short sound (audio focus on mobile). Not stored; [volume]
+  /// stays the user's.
+  @override
+  bool get isDucked => _isDucked;
+
+  @override
+  set isDucked(bool value) {
+    if (_isDucked == value) return;
+    _isDucked = value;
+    engine.volume = _outputVolume(_settingsVolume);
+  }
+
+  /// The engine volume for the user's [volume], lowered while ducked.
+  double _outputVolume(double volume) =>
+      _isDucked ? volume * duckedVolume : volume;
+
   /// Playback speed, 1 = normal (`PB-20`). Not stored.
+  @override
   double get playbackRate => engine.playbackRate;
 
   set playbackRate(double value) {
@@ -619,7 +656,7 @@ class MusicPlayerController extends ChangeNotifier {
     if (_effectKeys.contains(key)) {
       engine.effects.apply(_effectsConfig());
     } else if (key == SettingKeys.volume.name) {
-      engine.volume = _settingsVolume;
+      engine.volume = _outputVolume(_settingsVolume);
     } else if (key == SettingKeys.shuffle.name ||
         key == SettingKeys.repeat.name) {
       notifyListeners();

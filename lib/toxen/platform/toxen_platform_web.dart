@@ -1,6 +1,7 @@
 import "../storage/song_storage.dart";
 import "../toxen_exception.dart";
 import "folder_access.dart";
+import "media_session.dart";
 import "media_tools.dart";
 import "memory_folder_access.dart";
 import "no_media_tools.dart";
@@ -103,4 +104,8 @@ final class ToxenPlatformWeb implements ToxenPlatform {
 
   @override
   MediaTools get mediaTools => const NoMediaTools();
+
+  /// The browser `MediaSession` comes in Phase 6.
+  @override
+  MediaSession get mediaSession => const NoMediaSession();
 }

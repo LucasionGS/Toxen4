@@ -9,9 +9,11 @@ import "package:path_provider/path_provider.dart";
 import "../storage/local_song_storage.dart";
 import "../storage/song_storage.dart";
 import "../toxen_exception.dart";
+import "audio_service_media_session.dart";
 import "desktop_window_controller.dart";
 import "folder_access.dart";
 import "io_folder_access.dart";
+import "media_session.dart";
 import "media_tools.dart";
 import "no_media_tools.dart";
 import "process_media_tools.dart";
@@ -248,6 +250,9 @@ final class ToxenPlatformIo implements ToxenPlatform {
   @override
   MediaTools get mediaTools =>
       _mediaTools ?? (throw StateError("ToxenPlatform.init hasn't run yet."));
+
+  @override
+  late final MediaSession mediaSession = AudioServiceMediaSession();
 
   /// The user's home folder from `HOME` (`USERPROFILE` on Windows), as
   /// Toxen3's `os.homedir()` reads it.

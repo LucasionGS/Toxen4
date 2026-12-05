@@ -19,6 +19,10 @@ const appDependencies = <String, String>{
   "window_manager": "^0.7.2",
   "flutter_svg": "^2.5.1",
   "yaml": "^3.1.4",
+  "audio_service": "^0.18.19",
+  "audio_session": "^0.2.4",
+  "audio_service_mpris": "1.0.0-beta.4",
+  "audio_service_win": "^0.1.0",
 };
 
 /// The direct development dependencies, as [appDependencies].

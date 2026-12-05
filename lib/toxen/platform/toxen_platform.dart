@@ -1,6 +1,7 @@
 import "../media_formats.dart";
 import "../storage/song_storage.dart";
 import "folder_access.dart";
+import "media_session.dart";
 import "media_tools.dart";
 import "toxen_platform_io.dart"
     if (dart.library.js_interop) "toxen_platform_web.dart";
@@ -102,6 +103,11 @@ abstract interface class ToxenPlatform {
 
   /// ffmpeg and the other external tools, or [NoMediaTools].
   MediaTools get mediaTools;
+
+  /// The OS media session (notification, lock screen, MPRIS, SMTC, media
+  /// keys), or [NoMediaSession]. Only `bootstrap.dart` starts it, so the
+  /// tools never register one.
+  MediaSession get mediaSession;
 }
 
 /// What [ToxenPlatform.pickFiles] lets the user choose.

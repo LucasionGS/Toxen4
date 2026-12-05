@@ -47,10 +47,19 @@ class SoloudAudioEngine implements AudioEngine {
   /// The analyser delivers a window once per audio buffer, so 2048 frames
   /// (soloud's default) update the spectrum every 46 ms at 44.1 kHz and 1024
   /// every 23 ms. Smaller buffers risk underruns on slow devices.
-  SoloudAudioEngine({this.bufferSize = 1024});
+  ///
+  /// [outputIdleTimeout] is how long the output device stays open after
+  /// nothing plays; `null` keeps soloud's default (500 ms). Mobile passes a
+  /// few seconds so the gap between two songs in the background never
+  /// closes the device.
+  SoloudAudioEngine({this.bufferSize = 1024, this.outputIdleTimeout});
 
   /// Mixing buffer size in frames.
   final int bufferSize;
+
+  /// How long the output device stays open once nothing plays, or `null` for
+  /// soloud's default.
+  final Duration? outputIdleTimeout;
 
   /// Smallest and largest FFT sizes of Toxen3's `fftSize` setting.
   static const _minFftSize = 32;
@@ -76,6 +85,7 @@ class SoloudAudioEngine implements AudioEngine {
 
   bool _isInitialized = false;
   StreamSubscription<sl.AudioVisualizationData>? _packetSubscription;
+  StreamSubscription<sl.AudioDeviceStartFailure>? _deviceFailureSubscription;
   _SoloudTrack? _current;
   sl.SoundHandle? _handle;
   bool _isPaused = false;
@@ -123,7 +133,12 @@ class SoloudAudioEngine implements AudioEngine {
         AnalyserSpectrum.rawMaxDecibels,
       );
       _soloud.setGlobalVolume(_volume);
+      final idleTimeout = outputIdleTimeout;
+      if (idleTimeout != null) _soloud.setAudioDeviceIdleTimeout(idleTimeout);
       _packetSubscription = _soloud.audioVisualizationEvents.listen(_onPacket);
+      _deviceFailureSubscription = _soloud.audioDeviceStartFailures.listen(
+        (_) => unawaited(_restartDevice()),
+      );
       _isInitialized = true;
       _configureVisualization(1024);
       effects.attach();
@@ -140,6 +155,8 @@ class SoloudAudioEngine implements AudioEngine {
     effects.detach();
     await _packetSubscription?.cancel();
     _packetSubscription = null;
+    await _deviceFailureSubscription?.cancel();
+    _deviceFailureSubscription = null;
     for (final track in _tracks) {
       await track.endedSubscription?.cancel();
       track.isUnloaded = true;
@@ -608,6 +625,22 @@ class SoloudAudioEngine implements AudioEngine {
     _kind = kind;
     _fft = null;
     _wave = null;
+  }
+
+  /// Restarts the output device after soloud failed to start it on its own,
+  /// such as after a call on Android ended. Voices keep their state, so the
+  /// song carries on. Tries three times, a second apart.
+  Future<void> _restartDevice() async {
+    for (var attempt = 1; attempt <= 3; attempt++) {
+      if (!isReady) return;
+      try {
+        await _soloud.startAudioDevice();
+        return;
+      } on sl.SoLoudException catch (error) {
+        debugPrint("[audio] output restart $attempt failed: $error");
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
   }
 
   void _onPacket(sl.AudioVisualizationData data) {

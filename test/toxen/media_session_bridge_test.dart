@@ -1,0 +1,399 @@
+import "dart:async";
+
+import "package:flutter/foundation.dart";
+import "package:flutter_test/flutter_test.dart";
+import "package:toxen/toxen/media_session_bridge.dart";
+import "package:toxen/toxen/platform/media_session.dart";
+import "package:toxen/toxen/song.dart";
+
+/// A player that records what the bridge asked of it.
+class _FakePlayer extends ChangeNotifier implements MediaSessionPlayer {
+  final calls = <String>[];
+
+  @override
+  Song? current;
+
+  @override
+  bool isPlaying = false;
+
+  @override
+  Duration duration = Duration.zero;
+
+  @override
+  final ValueNotifier<Duration> position = ValueNotifier(Duration.zero);
+
+  @override
+  double playbackRate = 1;
+
+  @override
+  bool shuffle = false;
+
+  @override
+  bool repeat = false;
+
+  @override
+  bool isDucked = false;
+
+  /// Sets the playing song and notifies, as `MusicPlayerController` does.
+  void playing(Song song, {Duration length = const Duration(minutes: 3)}) {
+    current = song;
+    duration = length;
+    isPlaying = true;
+    position.value = Duration.zero;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> toggle() async {
+    calls.add("toggle");
+    isPlaying = !isPlaying;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> pause() async {
+    calls.add("pause");
+    isPlaying = false;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> seek(Duration target) async {
+    calls.add("seek ${target.inSeconds}");
+    position.value = target;
+  }
+
+  @override
+  Future<void> playNext() async => calls.add("next");
+
+  @override
+  Future<void> playPrev() async => calls.add("previous");
+}
+
+/// A session that records the updates and lets the test send commands.
+class _FakeSession implements MediaSession {
+  _FakeSession({this.positionRefreshInterval, this.grantsFocus = true});
+
+  @override
+  final Duration? positionRefreshInterval;
+
+  final bool grantsFocus;
+  final nowPlaying = <NowPlaying?>[];
+  final playback = <MediaPlaybackState>[];
+  var focusRequests = 0;
+  var isStarted = false;
+  final commandController = StreamController<MediaCommand>.broadcast();
+  final focusController = StreamController<AudioFocusEvent>.broadcast();
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  Stream<MediaCommand> get commands => commandController.stream;
+
+  @override
+  Stream<AudioFocusEvent> get focusEvents => focusController.stream;
+
+  @override
+  Future<void> start() async => isStarted = true;
+
+  @override
+  Future<void> setNowPlaying(NowPlaying? item) async => nowPlaying.add(item);
+
+  @override
+  Future<void> setPlayback(MediaPlaybackState state) async =>
+      playback.add(state);
+
+  @override
+  Future<bool> requestFocus() async {
+    focusRequests++;
+    return grantsFocus;
+  }
+
+  @override
+  Future<void> dispose() async {
+    await commandController.close();
+    await focusController.close();
+  }
+}
+
+Song _song(String uid, {String? title, String? artist, String? album}) =>
+    Song(uid: uid)
+      ..title = title
+      ..artist = artist
+      ..album = album;
+
+void main() {
+  late _FakePlayer player;
+  late _FakeSession session;
+  late MediaSessionBridge bridge;
+  late DateTime now;
+
+  Future<void> startBridge({Duration? refresh, bool grantsFocus = true}) async {
+    player = _FakePlayer();
+    session = _FakeSession(
+      positionRefreshInterval: refresh,
+      grantsFocus: grantsFocus,
+    );
+    now = DateTime(2026, 12, 5, 12);
+    bridge = MediaSessionBridge(
+      player: player,
+      session: session,
+      artwork: (song) => Uri.file("/art/${song.uid}.png"),
+      clock: () => now,
+    );
+    await bridge.start();
+  }
+
+  /// Lets the bridge's unawaited calls finish.
+  Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+  tearDown(() => bridge.dispose());
+
+  group("player to session", () {
+    test("starts with an idle state and no song", () async {
+      await startBridge();
+      expect(session.isStarted, isTrue);
+      expect(session.nowPlaying, isEmpty);
+      expect(session.playback, hasLength(1));
+      expect(session.playback.single.hasSong, isFalse);
+      expect(session.playback.single.isPlaying, isFalse);
+    });
+
+    test("sends metadata once per song, with fallbacks", () async {
+      await startBridge();
+      player.playing(_song("a", title: "Song A", artist: "Ion", album: "X"));
+      player.notifyListeners();
+      player.playing(_song("b"));
+      await settle();
+
+      expect(session.nowPlaying, hasLength(2));
+      final first = session.nowPlaying[0]!;
+      expect(first.id, "a");
+      expect(first.title, "Song A");
+      expect(first.artist, "Ion");
+      expect(first.album, "X");
+      expect(first.duration, const Duration(minutes: 3));
+      expect(first.artwork, Uri.file("/art/a.png"));
+      final second = session.nowPlaying[1]!;
+      expect(second.title, "Unknown Title");
+      expect(second.artist, "Unknown Artist");
+    });
+
+    test("sends the state on play, pause, shuffle and repeat only", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      final afterPlay = session.playback.length;
+      expect(session.playback.last.isPlaying, isTrue);
+
+      // A plain rebuild with nothing changed sends nothing
+      player.notifyListeners();
+      expect(session.playback, hasLength(afterPlay));
+
+      player.isPlaying = false;
+      player.notifyListeners();
+      expect(session.playback.last.isPlaying, isFalse);
+
+      player.shuffle = true;
+      player.notifyListeners();
+      expect(session.playback.last.shuffle, isTrue);
+
+      player.repeat = true;
+      player.notifyListeners();
+      expect(session.playback.last.repeat, isTrue);
+      expect(session.playback, hasLength(afterPlay + 3));
+    });
+
+    test("doesn't send position ticks, but sends jumps", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      final sent = session.playback.length;
+
+      // Normal progress: the OS extrapolates it
+      for (var second = 1; second <= 5; second++) {
+        now = now.add(const Duration(seconds: 1));
+        player.position.value = Duration(seconds: second);
+      }
+      expect(session.playback, hasLength(sent));
+
+      // A seek to 2:00
+      now = now.add(const Duration(milliseconds: 100));
+      player.position.value = const Duration(minutes: 2);
+      expect(session.playback, hasLength(sent + 1));
+      expect(session.playback.last.position, const Duration(minutes: 2));
+      expect(session.playback.last.updatedAt, now);
+    });
+
+    test("refreshes the position where the OS can't extrapolate", () async {
+      await startBridge(refresh: const Duration(seconds: 1));
+      player.playing(_song("a"));
+      final sent = session.playback.length;
+      now = now.add(const Duration(milliseconds: 500));
+      player.position.value = const Duration(milliseconds: 500);
+      expect(session.playback, hasLength(sent));
+      now = now.add(const Duration(milliseconds: 600));
+      player.position.value = const Duration(milliseconds: 1100);
+      expect(session.playback, hasLength(sent + 1));
+      expect(
+        session.playback.last.position,
+        const Duration(milliseconds: 1100),
+      );
+    });
+
+    test("asks for focus when playback starts", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      await settle();
+      expect(session.focusRequests, 1);
+      player.notifyListeners();
+      await settle();
+      expect(session.focusRequests, 1);
+    });
+
+    test("pauses when focus is refused", () async {
+      await startBridge(grantsFocus: false);
+      player.playing(_song("a"));
+      await settle();
+      expect(player.calls, ["pause"]);
+      expect(player.isPlaying, isFalse);
+    });
+  });
+
+  group("session to player", () {
+    test("maps the transport commands", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      final commands = [
+        const MediaCommand(MediaAction.pause),
+        const MediaCommand(MediaAction.play),
+        const MediaCommand(MediaAction.toggle),
+        const MediaCommand(MediaAction.next),
+        const MediaCommand(MediaAction.previous),
+        const MediaCommand(MediaAction.seek, position: Duration(seconds: 42)),
+      ];
+      for (final command in commands) {
+        session.commandController.add(command);
+        await settle();
+      }
+      expect(player.calls, [
+        "pause",
+        "toggle",
+        "toggle",
+        "next",
+        "previous",
+        "seek 42",
+      ]);
+    });
+
+    test("play with no song plays the next one", () async {
+      await startBridge();
+      bridge.handleCommand(const MediaCommand(MediaAction.play));
+      bridge.handleCommand(const MediaCommand(MediaAction.toggle));
+      await settle();
+      expect(player.calls, ["next", "next"]);
+    });
+
+    test("play while playing and pause while paused do nothing", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      bridge.handleCommand(const MediaCommand(MediaAction.play));
+      player.isPlaying = false;
+      bridge.handleCommand(const MediaCommand(MediaAction.pause));
+      bridge.handleCommand(const MediaCommand(MediaAction.stop));
+      await settle();
+      expect(player.calls, isEmpty);
+    });
+
+    test("clamps seeks to the song", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      bridge.handleCommand(
+        const MediaCommand(MediaAction.seek, position: Duration(hours: 1)),
+      );
+      bridge.handleCommand(
+        const MediaCommand(MediaAction.seek, position: Duration(seconds: -5)),
+      );
+      await settle();
+      expect(player.calls, ["seek 180", "seek 0"]);
+    });
+
+    test("sets shuffle and repeat", () async {
+      await startBridge();
+      bridge.handleCommand(
+        const MediaCommand(MediaAction.shuffle, isEnabled: true),
+      );
+      bridge.handleCommand(
+        const MediaCommand(MediaAction.repeat, isEnabled: true),
+      );
+      expect(player.shuffle, isTrue);
+      expect(player.repeat, isTrue);
+    });
+  });
+
+  group("audio focus", () {
+    test("ducks and unducks", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      bridge.handleFocusEvent(AudioFocusEvent.duckBegin);
+      expect(player.isDucked, isTrue);
+      bridge.handleFocusEvent(AudioFocusEvent.duckEnd);
+      expect(player.isDucked, isFalse);
+      expect(player.calls, isEmpty);
+    });
+
+    test("pauses for a call and resumes after it", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      bridge.handleFocusEvent(AudioFocusEvent.pauseBegin);
+      await settle();
+      expect(player.isPlaying, isFalse);
+      bridge.handleFocusEvent(AudioFocusEvent.pauseEnd);
+      await settle();
+      expect(player.calls, ["pause", "toggle"]);
+      expect(player.isPlaying, isTrue);
+    });
+
+    test("doesn't resume what the user had paused", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      player.isPlaying = false;
+      player.notifyListeners();
+      bridge.handleFocusEvent(AudioFocusEvent.pauseBegin);
+      bridge.handleFocusEvent(AudioFocusEvent.pauseEnd);
+      await settle();
+      expect(player.calls, isEmpty);
+    });
+
+    test("doesn't resume after an open-ended interruption", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      bridge.handleFocusEvent(AudioFocusEvent.unknownBegin);
+      await settle();
+      bridge.handleFocusEvent(AudioFocusEvent.unknownEnd);
+      bridge.handleFocusEvent(AudioFocusEvent.pauseEnd);
+      await settle();
+      expect(player.calls, ["pause"]);
+    });
+
+    test("doesn't resume when the user played during the call", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      bridge.handleFocusEvent(AudioFocusEvent.pauseBegin);
+      await settle();
+      player.playing(_song("b"));
+      player.isPlaying = false;
+      player.notifyListeners();
+      bridge.handleFocusEvent(AudioFocusEvent.pauseEnd);
+      await settle();
+      expect(player.calls, ["pause"]);
+    });
+
+    test("pauses when headphones are unplugged", () async {
+      await startBridge();
+      player.playing(_song("a"));
+      session.focusController.add(AudioFocusEvent.becomingNoisy);
+      await settle();
+      expect(player.calls, ["pause"]);
+    });
+  });
+}

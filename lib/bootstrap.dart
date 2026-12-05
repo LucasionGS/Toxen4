@@ -4,6 +4,7 @@ import "src/rust/api/ping.dart" as native;
 import "src/rust/frb_generated.dart";
 import "toxen/audio/soloud_audio_engine.dart";
 import "toxen/import/toxen3_importer.dart";
+import "toxen/media_session_bridge.dart";
 import "toxen/music_player_controller.dart";
 import "toxen/platform/toxen_platform.dart";
 import "toxen/playlists.dart";
@@ -95,7 +96,11 @@ Future<StartupResult> bootstrap() async {
     }),
   );
 
-  final engine = SoloudAudioEngine();
+  // Keeps the output open across the gap between two songs, so background
+  // playback on mobile never has to reopen it
+  final engine = SoloudAudioEngine(
+    outputIdleTimeout: platform.isMobile ? const Duration(seconds: 10) : null,
+  );
   steps.add(
     await _runStep("Audio", () async {
       await engine.init();
@@ -114,6 +119,21 @@ Future<StartupResult> bootstrap() async {
       return "ready";
     }),
   );
+
+  // Notification, lock screen, MPRIS, SMTC and media keys. Failing leaves
+  // playback working without them.
+  if (platform.mediaSession.isAvailable) {
+    steps.add(
+      await _runStep("Media session", () async {
+        final bridge = MediaSessionBridge(
+          player: player,
+          session: platform.mediaSession,
+        );
+        await bridge.start();
+        return "connected";
+      }),
+    );
+  }
 
   steps.add(
     await _runStep("ffmpeg", () async {
