@@ -25,4 +25,20 @@ if [[ "${1:-}" != "--no-build" ]]; then
 fi
 
 mkdir -p build/mpris_check
-exec dbus-run-session -- bash tool/mpris_check/in_session.sh
+# The private bus has no service directories, so nothing on it can start the
+# desktop's own D-Bus services (xdg-desktop-portal and its backends)
+cat > build/mpris_check/bus.conf << 'EOF_CONF'
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:tmpdir=/tmp</listen>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+EOF_CONF
+exec dbus-run-session --config-file=build/mpris_check/bus.conf -- \
+  bash tool/mpris_check/in_session.sh
