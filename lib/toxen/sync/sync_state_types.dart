@@ -8,8 +8,10 @@
 /// folder), so [MachineSettings] may differ from Toxen3's.
 library;
 
+import "../toxen_exception.dart";
 import "item_merge.dart";
 import "merge_types.dart";
+import "sync_json.dart";
 import "sync_v2.dart";
 
 /// Shape of `.toxen/sync.json`.
@@ -36,8 +38,32 @@ final class SyncStateData {
   /// Parses the file. Throws a `SyncException` when the shape is wrong;
   /// `SyncState.load` then starts empty.
   factory SyncStateData.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse; version must be [version].
-    throw UnimplementedError();
+    const what = "sync.json";
+    final fileVersion = json["version"];
+    if (fileVersion != version) {
+      throw SyncException(
+        "The sync state has version $fileVersion, this version of Toxen reads "
+        "version $version. It starts over.",
+      );
+    }
+    final server = json["server"];
+    return SyncStateData(
+      userId: readIntOrNull(json, "userId", what),
+      server: server is String ? server : "",
+      lastPulledRev: readIntOrNull(json, "lastPulledRev", what) ?? 0,
+      lastSyncAt: readIntOrNull(json, "lastSyncAt", what),
+      songs: _objectMap(json, "songs", what, SongSyncState.fromJson),
+      pending: readObjectList(json, "pending", what, PendingJob.fromJson),
+      conflicts: json["conflicts"] == null
+          ? null
+          : readObjectList(json, "conflicts", what, ConflictRecord.fromJson),
+      playlists: _objectMap(
+        json,
+        "playlists",
+        what,
+        PlaylistSyncState.fromJson,
+      ),
+    );
   }
 
   /// The file's format version. Another value resets the file.
@@ -68,10 +94,21 @@ final class SyncStateData {
   final Map<String, PlaylistSyncState> playlists;
 
   /// Toxen3's shape, `version` first.
-  Map<String, Object?> toJson() {
-    // TODO(builder): mirror fromJson.
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "version": version,
+    "userId": userId,
+    "server": server,
+    "lastPulledRev": lastPulledRev,
+    "lastSyncAt": lastSyncAt,
+    "songs": {
+      for (final entry in songs.entries) entry.key: entry.value.toJson(),
+    },
+    "pending": [for (final job in pending) job.toJson()],
+    "conflicts": [for (final conflict in conflicts) conflict.toJson()],
+    "playlists": {
+      for (final entry in playlists.entries) entry.key: entry.value.toJson(),
+    },
+  };
 }
 
 /// One song's sync state on this device.
@@ -91,10 +128,27 @@ final class SongSyncState {
     this.lastError,
   }) : hashCache = hashCache ?? {};
 
-  /// Parses a stored state.
+  /// Parses a stored state. Missing fields (older builds) take their
+  /// defaults.
   factory SongSyncState.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "song state";
+    final lastError = readObjectOrNull(json, "lastError", what);
+    final remote = readObjectOrNull(json, "remote", what);
+    return SongSyncState(
+      baseRev: readIntOrNull(json, "baseRev", what),
+      baseInfo: readObjectOrNull(json, "baseInfo", what),
+      baseInfoUpdatedAt: readIntOrNull(json, "baseInfoUpdatedAt", what) ?? 0,
+      baseFiles: json["baseFiles"] == null
+          ? null
+          : readStringMap(json, "baseFiles", what),
+      hashCache: _objectMap(json, "hashCache", what, HashCacheEntry.fromJson),
+      remote: remote == null ? null : TrackManifest.fromJson(remote),
+      pinned: readBool(json, "pinned", what, fallback: false),
+      keepInCloud: readBool(json, "keepInCloud", what, fallback: false),
+      upload: readBool(json, "upload", what, fallback: false),
+      localInfoUpdatedAt: readIntOrNull(json, "localInfoUpdatedAt", what) ?? 0,
+      lastError: lastError == null ? null : SongSyncError.fromJson(lastError),
+    );
   }
 
   /// Server rev at the last sync, `null` if never synced.
@@ -111,7 +165,7 @@ final class SongSyncState {
   BaseFiles? baseFiles;
 
   /// Path to cached hash, reused while size and mtime match.
-  final Map<String, HashCacheEntry> hashCache;
+  Map<String, HashCacheEntry> hashCache;
 
   /// Latest server manifest seen (tombstones too). The only record of a
   /// cloud-only song on this device.
@@ -133,11 +187,25 @@ final class SongSyncState {
   /// The last failure, or `null`.
   SongSyncError? lastError;
 
+  /// Whether [remote] is a live track (not a tombstone).
+  bool get isRemoteLive => remote != null && !remote!.deleted;
+
   /// Toxen3's shape.
-  Map<String, Object?> toJson() {
-    // TODO(builder): mirror fromJson.
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "baseRev": baseRev,
+    "baseInfo": baseInfo,
+    "baseInfoUpdatedAt": baseInfoUpdatedAt,
+    "baseFiles": baseFiles,
+    "hashCache": {
+      for (final entry in hashCache.entries) entry.key: entry.value.toJson(),
+    },
+    "remote": remote?.toJson(),
+    "pinned": pinned,
+    "keepInCloud": keepInCloud,
+    "upload": upload,
+    "localInfoUpdatedAt": localInfoUpdatedAt,
+    "lastError": lastError?.toJson(),
+  };
 }
 
 /// A cached file hash.
@@ -151,8 +219,12 @@ final class HashCacheEntry {
 
   /// Parses `{size, mtimeMs, sha256}`.
   factory HashCacheEntry.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "hash cache entry";
+    return HashCacheEntry(
+      size: readInt(json, "size", what),
+      mtimeMs: readTimeMs(json, "mtimeMs", what),
+      sha256: readString(json, "sha256", what),
+    );
   }
 
   /// Size when hashed.
@@ -184,8 +256,13 @@ final class SongSyncError {
 
   /// Parses `{message, code, at, attempts}`.
   factory SongSyncError.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "song sync error";
+    return SongSyncError(
+      message: readString(json, "message", what),
+      code: readString(json, "code", what),
+      at: readTimeMs(json, "at", what),
+      attempts: readIntOrNull(json, "attempts", what) ?? 1,
+    );
   }
 
   /// A sentence for the badge tooltip.
@@ -233,6 +310,18 @@ enum PendingReason {
 
   /// Toxen3's name.
   final String json;
+
+  /// The reason named [value], or `null` when it isn't one of these.
+  static PendingReason? fromJson(Object? value) {
+    for (final reason in values) {
+      if (reason.json == value) return reason;
+    }
+    return null;
+  }
+
+  /// Whether this is a plain change. A queued explicit action is never
+  /// replaced by one.
+  bool get isChange => this == localChange || this == remoteChange;
 }
 
 /// A queued job, persisted so it survives restarts and offline periods.
@@ -248,8 +337,18 @@ final class PendingJob {
 
   /// Parses a stored job.
   factory PendingJob.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "pending job";
+    final reason = PendingReason.fromJson(json["reason"]);
+    if (reason == null) {
+      throw invalidSyncData("$what.reason", "a pending reason", json["reason"]);
+    }
+    return PendingJob(
+      uid: readString(json, "uid", what),
+      reason: reason,
+      attempts: readIntOrNull(json, "attempts", what) ?? 0,
+      enqueuedAt: readTimeMs(json, "enqueuedAt", what),
+      notBefore: readTimeMs(json, "notBefore", what),
+    );
   }
 
   /// Song uid.
@@ -284,8 +383,14 @@ final class PlaylistSyncState {
 
   /// Parses a stored state.
   factory PlaylistSyncState.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "playlist state";
+    final base = readObjectOrNull(json, "base", what);
+    final remote = readObjectOrNull(json, "remote", what);
+    return PlaylistSyncState(
+      base: base == null ? null : PlaylistVersion.fromJson(base),
+      baseRev: readIntOrNull(json, "baseRev", what),
+      remote: remote == null ? null : PlaylistManifest.fromJson(remote),
+    );
   }
 
   /// The playlist at the last sync, `null` if never synced.
@@ -298,10 +403,11 @@ final class PlaylistSyncState {
   PlaylistManifest? remote;
 
   /// Toxen3's shape.
-  Map<String, Object?> toJson() {
-    // TODO(builder): base, baseRev, remote.
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "base": base?.toJson(),
+    "baseRev": baseRev,
+    "remote": remote?.toJson(),
+  };
 }
 
 /// Per-machine sync preferences in Toxen4's app data (`machine.json`).
@@ -315,10 +421,18 @@ final class MachineSettings {
     required this.items,
   });
 
-  /// Parses the file.
+  /// Parses the file. A missing or wrong `items` starts empty.
   factory MachineSettings.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "machine.json";
+    final items = json["items"];
+    return MachineSettings(
+      deviceId: readString(json, "deviceId", what),
+      autoDownload: json["autoDownload"] == true,
+      syncSettings: json["syncSettings"] != false,
+      items: items is Map
+          ? MachineItems.fromJson(jsonObject(items, "$what.items"))
+          : MachineItems(userId: null, server: ""),
+    );
   }
 
   /// Random id of this device (a v4 UUID), sent as `X-Toxen-Device`.
@@ -335,10 +449,12 @@ final class MachineSettings {
   MachineItems items;
 
   /// The file's shape, 2-space indented.
-  Map<String, Object?> toJson() {
-    // TODO(builder): mirror fromJson.
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "deviceId": deviceId,
+    "autoDownload": autoDownload,
+    "syncSettings": syncSettings,
+    "items": items.toJson(),
+  };
 }
 
 /// Sync state of settings and themes (they live in app data, not the
@@ -355,8 +471,15 @@ final class MachineItems {
 
   /// Parses the state.
   factory MachineItems.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "machine items";
+    final server = json["server"];
+    final settings = readObjectOrNull(json, "settings", what);
+    return MachineItems(
+      userId: readIntOrNull(json, "userId", what),
+      server: server is String ? server : "",
+      settings: settings == null ? null : SettingsManifest.fromJson(settings),
+      themes: _objectMap(json, "themes", what, ThemeSyncState.fromJson),
+    );
   }
 
   /// The account it belongs to.
@@ -372,10 +495,14 @@ final class MachineItems {
   final Map<String, ThemeSyncState> themes;
 
   /// The shape in `machine.json`.
-  Map<String, Object?> toJson() {
-    // TODO(builder): mirror fromJson.
-    throw UnimplementedError();
-  }
+  Map<String, Object?> toJson() => {
+    "userId": userId,
+    "server": server,
+    "settings": settings?.toJson(),
+    "themes": {
+      for (final entry in themes.entries) entry.key: entry.value.toJson(),
+    },
+  };
 }
 
 /// One theme's sync state.
@@ -385,8 +512,14 @@ final class ThemeSyncState {
 
   /// Parses a stored state.
   factory ThemeSyncState.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    const what = "theme state";
+    final remote = readObjectOrNull(json, "remote", what);
+    final baseHash = json["baseHash"];
+    return ThemeSyncState(
+      remote: remote == null ? null : ThemeManifest.fromJson(remote),
+      baseRev: readIntOrNull(json, "baseRev", what),
+      baseHash: baseHash is String ? baseHash : null,
+    );
   }
 
   /// Latest server manifest seen.
@@ -405,3 +538,12 @@ final class ThemeSyncState {
     "baseHash": baseHash,
   };
 }
+
+/// `json[key]` as an object of objects parsed with [parse]; empty when the
+/// key is missing or `null` (files written by older builds).
+Map<String, T> _objectMap<T>(
+  Map<String, Object?> json,
+  String key,
+  String what,
+  T Function(Map<String, Object?> json) parse,
+) => json[key] == null ? <String, T>{} : readObjectMap(json, key, what, parse);
