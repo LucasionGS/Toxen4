@@ -32,7 +32,18 @@ final class VisualizerCaseFile {
   static Future<VisualizerCaseFile> load([
     String path = visualizerCasesPath,
   ]) async {
-    final json = jsonDecode(await File(path).readAsString());
+    return VisualizerCaseFile.fromJson(
+      jsonDecode(await File(path).readAsString()),
+      path,
+    );
+  }
+
+  /// Reads the already decoded case file [json]; [path] names it in errors.
+  /// The web harness uses this, as it can't read files.
+  factory VisualizerCaseFile.fromJson(
+    Object? json, [
+    String path = visualizerCasesPath,
+  ]) {
     if (json is! Map<String, Object?>) {
       throw FormatException("$path is not a JSON object.");
     }

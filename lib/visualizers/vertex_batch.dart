@@ -1,6 +1,9 @@
+import "dart:async";
 import "dart:math" as math;
 import "dart:typed_data";
 import "dart:ui";
+
+import "package:flutter/foundation.dart" show debugPrint;
 
 import "canvas_gradient.dart";
 
@@ -43,6 +46,12 @@ final class VertexBatch {
     ..[10] = 1
     ..[15] = 1;
 
+  /// Creates a batch and starts making the coverage texture, so on the web the
+  /// first frames already have it.
+  VertexBatch() {
+    unawaited(prepare());
+  }
+
   Float32List _positions = Float32List(8192);
   Float32List _texCoords = Float32List(8192);
   Int32List _colors = Int32List(4096);
@@ -74,6 +83,15 @@ final class VertexBatch {
   void flush() {
     final canvas = _canvas;
     if (canvas == null || _indexCount == 0) return;
+    final paint = _paint ??= _rampPaint();
+    if (paint == null) {
+      // Web: the coverage texture is still being decoded, so this frame
+      // draws nothing and a later one has it
+      unawaited(prepare());
+      _vertexCount = 0;
+      _indexCount = 0;
+      return;
+    }
     final vertices = Vertices.raw(
       VertexMode.triangles,
       Float32List.sublistView(_positions, 0, _vertexCount * 2),
@@ -85,7 +103,7 @@ final class VertexBatch {
       colors: Int32List.sublistView(_colors, 0, _vertexCount),
       indices: Uint16List.sublistView(_indices, 0, _indexCount),
     );
-    canvas.drawVertices(vertices, BlendMode.modulate, _paint ??= _rampPaint());
+    canvas.drawVertices(vertices, BlendMode.modulate, paint);
     vertices.dispose();
     _vertexCount = 0;
     _indexCount = 0;
@@ -100,17 +118,65 @@ final class VertexBatch {
   // Texel centres sit at 0.5 and 1.5 with only the far corner opaque, so
   // texture coordinate (0.5 + s, 0.5 + t) reads back s * t for s and t from
   // 0 to 1, and clamps outside that.
-  static Paint _rampPaint() {
-    final pixels = Uint8List(16)..fillRange(12, 16, 255);
-    final image = decodeImageFromPixelsSync(pixels, 2, 2, PixelFormat.rgba8888);
+  static Paint? _rampPaint() {
+    final image = _rampImage ?? _decodeRampSync();
+    if (image == null && !_rampFailed) return null;
     return Paint()
-      ..shader = ImageShader(
-        image,
-        TileMode.clamp,
-        TileMode.clamp,
-        _identity,
-        filterQuality: FilterQuality.low,
+      ..shader = image == null
+          ? null
+          : ImageShader(
+              image,
+              TileMode.clamp,
+              TileMode.clamp,
+              _identity,
+              filterQuality: FilterQuality.low,
+            );
+  }
+
+  static Image? _rampImage;
+  static Future<void>? _rampLoading;
+  static bool _rampFailed = false;
+
+  static Uint8List _rampPixels() => Uint8List(16)..fillRange(12, 16, 255);
+
+  static Image? _decodeRampSync() {
+    try {
+      return _rampImage = decodeImageFromPixelsSync(
+        _rampPixels(),
+        2,
+        2,
+        PixelFormat.rgba8888,
       );
+    } catch (_) {
+      // Skia and the web engines have no synchronous decoder, and the error
+      // type differs per engine; prepare() uses the asynchronous one
+      return null;
+    }
+  }
+
+  /// Makes the coverage texture so the first frame can use it. Desktop and
+  /// mobile make it synchronously on first use and need no call. The web has
+  /// no synchronous decoder, so a frame drawn before this completes draws
+  /// nothing. If the texture can't be made at all, rectangles are drawn
+  /// without the edge coverage.
+  static Future<void> prepare() => _rampLoading ??= _prepare();
+
+  static Future<void> _prepare() async {
+    if (_rampImage != null || _decodeRampSync() != null) return;
+    final completer = Completer<Image>();
+    try {
+      decodeImageFromPixels(
+        _rampPixels(),
+        2,
+        2,
+        PixelFormat.rgba8888,
+        completer.complete,
+      );
+      _rampImage = await completer.future;
+    } catch (error) {
+      _rampFailed = true;
+      debugPrint("Visualizer coverage texture unavailable: $error");
+    }
   }
 
   //#region Rectangles
