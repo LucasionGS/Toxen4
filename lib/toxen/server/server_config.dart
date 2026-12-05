@@ -19,6 +19,12 @@ abstract final class ServerConfig {
   /// (`SyncV2.deviceHeader` is the same name).
   static const deviceHeader = "X-Toxen-Device";
 
+  /// Whether the web build sends [clientHeader]. Off until the server's CORS
+  /// answer allows it (a refused preflight fails every call): build with
+  /// `--dart-define=TOXEN_CLIENT_HEADER=true` once it does. Native builds
+  /// always send it.
+  static const clientHeaderOnWeb = bool.fromEnvironment("TOXEN_CLIENT_HEADER");
+
   /// The value of [clientHeader]: `toxen4/<version>`.
   static String clientId(String appVersion) => "toxen4/$appVersion";
 
@@ -27,7 +33,16 @@ abstract final class ServerConfig {
   /// [dev]. `tx://` and `txs://` become `http://` and `https://`
   /// (`Toxen.txToHttp`).
   static String resolve(String? remoteServer, {bool dev = false}) {
-    // TODO(builder): trim, fall back, rewrite tx(s)://, strip trailing "/".
-    throw UnimplementedError();
+    var url = remoteServer?.trim() ?? "";
+    if (url.isEmpty) return dev ? devServer : defaultServer;
+    if (url.startsWith("tx://")) {
+      url = "http://${url.substring(5)}";
+    } else if (url.startsWith("txs://")) {
+      url = "https://${url.substring(6)}";
+    }
+    while (url.endsWith("/")) {
+      url = url.substring(0, url.length - 1);
+    }
+    return url;
   }
 }

@@ -1,6 +1,7 @@
 import "dart:typed_data";
 
 import "package:desktop_drop/desktop_drop.dart";
+import "package:web/web.dart" as web;
 
 import "../media_session_bridge.dart";
 import "../song_library.dart";
@@ -13,11 +14,13 @@ import "media_tools.dart";
 import "no_discord_presence.dart";
 import "no_media_tools.dart";
 import "save_file_dialog.dart";
+import "secret_store.dart";
 import "toxen_platform.dart";
 import "web/web_fetch.dart";
 import "web/web_file_input.dart";
 import "web/web_isolation.dart";
 import "web/web_media_session.dart";
+import "web/web_secret_store.dart";
 import "web/web_storage.dart";
 import "window_controller.dart";
 
@@ -153,6 +156,19 @@ final class ToxenPlatformWeb implements ToxenPlatform {
 
   @override
   Future<DeviceStorageInfo?> deviceStorageInfo() => WebStorage.info();
+
+  @override
+  final SecretStore secrets = WebSecretStore();
+
+  @override
+  Future<void> openExternalUrl(Uri uri) async {
+    final opened = web.window.open(uri.toString(), "_blank", "noopener");
+    if (opened == null) {
+      throw ToxenException(
+        "The browser blocked the new tab. Allow pop-ups for this site, or open $uri by hand.",
+      );
+    }
+  }
 
   @override
   Future<bool> requestPersistentStorage() => WebStorage.persist();

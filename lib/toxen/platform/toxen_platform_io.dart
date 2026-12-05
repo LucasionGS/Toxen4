@@ -10,6 +10,7 @@ import "package:desktop_drop/src/events.dart";
 import "package:file_picker/file_picker.dart";
 import "package:path/path.dart" as p;
 import "package:path_provider/path_provider.dart";
+import "package:url_launcher/url_launcher.dart";
 
 import "../storage/local_song_storage.dart";
 import "../storage/song_storage.dart";
@@ -27,6 +28,8 @@ import "no_media_tools.dart";
 import "process_media_tools.dart";
 import "rust_discord_presence.dart";
 import "save_file_dialog.dart";
+import "secret_store.dart";
+import "secure_secret_store.dart";
 import "toxen_platform.dart";
 import "window_controller.dart";
 
@@ -294,6 +297,19 @@ final class ToxenPlatformIo implements ToxenPlatform {
 
   @override
   Future<DeviceStorageInfo?> deviceStorageInfo() async => null;
+
+  @override
+  final SecretStore secrets = SecureSecretStore();
+
+  @override
+  Future<void> openExternalUrl(Uri uri) async {
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened) {
+      throw ToxenException(
+        "Couldn't open $uri in your browser. Open it by hand.",
+      );
+    }
+  }
 
   @override
   Future<bool> requestPersistentStorage() async => true;

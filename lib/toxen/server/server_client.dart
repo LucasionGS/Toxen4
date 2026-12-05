@@ -1,3 +1,8 @@
+import "dart:convert";
+
+import "package:flutter/foundation.dart";
+
+import "../toxen_exception.dart";
 import "server_config.dart";
 import "server_transport.dart";
 
@@ -48,20 +53,27 @@ final class ServerClient {
   /// `<server><path>` for a v1 route such as `/login`. [path] starts with
   /// `/` and is already encoded (see [encodePath]).
   Uri v1(String path, {Map<String, String>? query}) {
-    // TODO(builder): Uri.parse("$server$path") with query parameters.
-    throw UnimplementedError();
+    final uri = Uri.parse("$server$path");
+    if (query == null || query.isEmpty) return uri;
+    return uri.replace(queryParameters: {...uri.queryParameters, ...query});
   }
 
   /// `<server>/v2<path>` for a sync route such as `/sync/changes`.
   Uri v2(String path, {Map<String, String>? query}) {
-    // TODO(builder): v1("/v2$path", query: query).
-    throw UnimplementedError();
+    return v1("/v2$path", query: query);
   }
 
   /// The request headers: bearer token, device id and client id when known.
   Map<String, String> headers() {
-    // TODO(builder): build the header map.
-    throw UnimplementedError();
+    final token = this.token;
+    final deviceId = this.deviceId;
+    return {
+      if (token != null && token.isNotEmpty) "Authorization": "Bearer $token",
+      if (deviceId != null && deviceId.isNotEmpty)
+        ServerConfig.deviceHeader: deviceId,
+      if (!kIsWeb || ServerConfig.clientHeaderOnWeb)
+        ServerConfig.clientHeader: clientId,
+    };
   }
 
   /// Sends a request with the standard headers. [json] is encoded as the
@@ -76,8 +88,21 @@ final class ServerClient {
     ServerRequestBody? body,
     Future<void>? abort,
   }) {
-    // TODO(builder): encode json, add headers, call transport.send.
-    throw UnimplementedError();
+    final requestBody = json != null
+        ? ServerBytesBody(
+            Uint8List.fromList(utf8.encode(jsonEncode(json))),
+            contentType: "application/json",
+          )
+        : body;
+    return transport.send(
+      ServerRequest(
+        method,
+        uri,
+        headers: {"Accept": "application/json", ...headers()},
+        body: requestBody,
+        abort: abort,
+      ),
+    );
   }
 
   /// Sends a request and decodes the JSON answer.
@@ -93,16 +118,115 @@ final class ServerClient {
     Object? json,
     ServerRequestBody? body,
     Set<int> expected = const {},
+    Future<void>? abort,
+  }) async {
+    final response = await send(
+      method,
+      uri,
+      json: json,
+      body: body,
+      abort: abort,
+    );
+    final text = method == "HEAD" ? "" : await _readText(response);
+    Object? decoded;
+    var isJson = false;
+    if (text.trim().isNotEmpty) {
+      try {
+        decoded = jsonDecode(text);
+        isJson = true;
+      } on FormatException {
+        // Not JSON: an old server, a proxy error page, or the web client
+        // served for an unknown route.
+      }
+    }
+    if (response.isOk) {
+      if (method != "HEAD" && text.trim().isNotEmpty && !isJson) {
+        throw ServerException(
+          "The Toxen server sent an answer that isn't JSON ($method ${uri.path}). "
+          "Check the server address in Settings.",
+          status: response.status,
+        );
+      }
+      return ServerJson(response.status, decoded, headers: response.headers);
+    }
+    if (expected.contains(response.status) && decoded is Map) {
+      return ServerJson(response.status, decoded, headers: response.headers);
+    }
+    throw exceptionFor(response, method, uri, decoded: decoded);
+  }
+
+  /// The `ServerException` for a non-2xx [response]: the server's `error`
+  /// text when it sent one, its `code` and `Retry-After`. Pass [decoded]
+  /// when the body was read already, otherwise it is read here.
+  static ServerException exceptionFor(
+    ServerResponse response,
+    String method,
+    Uri uri, {
+    Object? decoded,
   }) {
-    // TODO(builder): send, read text, jsonDecode, map errors.
-    throw UnimplementedError();
+    final body = decoded is Map ? decoded : null;
+    final error = body?["error"];
+    final code = body?["code"];
+    final reason = response.reasonPhrase.isEmpty
+        ? ""
+        : " ${response.reasonPhrase}";
+    return ServerException(
+      error is String && error.isNotEmpty
+          ? error
+          : "$method ${uri.path} failed with ${response.status}$reason.",
+      status: response.status,
+      code: code is String ? code : null,
+      retryAfter: _retryAfter(
+        response.headers["retry-after"] ?? response.headers["ratelimit-reset"],
+      ),
+    );
+  }
+
+  /// Reads a non-2xx [response] to its end and returns its exception. For
+  /// streamed answers that are not JSON-decoded by [sendJson].
+  static Future<ServerException> exceptionForResponse(
+    ServerResponse response,
+    String method,
+    Uri uri,
+  ) async {
+    Object? decoded;
+    try {
+      decoded = jsonDecode(await _readText(response));
+    } on FormatException {
+      decoded = null;
+    }
+    return exceptionFor(response, method, uri, decoded: decoded);
+  }
+
+  static Future<String> _readText(ServerResponse response) async {
+    try {
+      return await response.readText();
+    } on ServerException {
+      rethrow;
+    } catch (error) {
+      throw ServerException(
+        "The connection to the Toxen server broke while reading the answer.",
+        cause: error,
+      );
+    }
+  }
+
+  static Duration? _retryAfter(String? value) {
+    if (value == null) return null;
+    final seconds = num.tryParse(value.trim());
+    if (seconds != null) {
+      return Duration(milliseconds: (seconds * 1000).round().clamp(0, 1 << 40));
+    }
+    final date = DateTime.tryParse(value.trim());
+    if (date == null) return null;
+    final wait = date.difference(DateTime.now());
+    return wait.isNegative ? Duration.zero : wait;
   }
 
   /// Encodes each `/`-separated segment of a relative file path, keeping
   /// the separators (`:path(*)` routes).
   static String encodePath(String relPath) {
-    // TODO(builder): split("/").map(Uri.encodeComponent).join("/").
-    throw UnimplementedError();
+    return relPath.split("/").map(Uri.encodeComponent).join("/");
   }
 }
 
@@ -125,7 +249,12 @@ final class ServerJson {
 
   /// [body] as a JSON object. Throws a `ServerException` when it isn't one.
   Map<String, Object?> get object {
-    // TODO(builder): cast or throw ServerException("…isn't what Toxen expects…").
-    throw UnimplementedError();
+    final body = this.body;
+    if (body is Map<String, Object?>) return body;
+    throw ServerException(
+      "The Toxen server sent an answer that isn't what Toxen expects. "
+      "The server may be newer or older than this app.",
+      status: status,
+    );
   }
 }

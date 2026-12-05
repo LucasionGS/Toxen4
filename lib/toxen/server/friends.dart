@@ -1,3 +1,18 @@
+import "../toxen_exception.dart";
+
+ServerException _shape(String what) => ServerException(
+  "The Toxen server sent a $what that isn't what Toxen expects. "
+  "The server may be newer than this app.",
+);
+
+List<Friendship> _friendships(Object? value) {
+  if (value is! List) return const [];
+  return [
+    for (final entry in value)
+      if (entry is Map<String, Object?>) Friendship.fromJson(entry),
+  ];
+}
+
 /// Another account as the friends API shows it.
 final class FriendUser {
   /// Creates a friend user.
@@ -5,8 +20,13 @@ final class FriendUser {
 
   /// Parses `{id, name, email}`.
   factory FriendUser.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    final id = json["id"];
+    if (id is! num) throw _shape("friend");
+    return FriendUser(
+      id: id.toInt(),
+      name: json["name"] is String ? json["name"]! as String : "",
+      email: json["email"] is String ? json["email"]! as String : "",
+    );
   }
 
   /// Account id.
@@ -49,8 +69,27 @@ final class Friendship {
 
   /// Parses the server's friendship object (`createdAt` ISO).
   factory Friendship.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    final id = json["id"];
+    final requester = json["requester"];
+    final addressee = json["addressee"];
+    if (id is! num ||
+        requester is! Map<String, Object?> ||
+        addressee is! Map<String, Object?>) {
+      throw _shape("friendship");
+    }
+    final created = json["createdAt"];
+    return Friendship(
+      id: id.toInt(),
+      status: FriendshipStatus.values.firstWhere(
+        (status) => status.json == json["status"],
+        orElse: () => FriendshipStatus.pending,
+      ),
+      requester: FriendUser.fromJson(requester),
+      addressee: FriendUser.fromJson(addressee),
+      createdAt:
+          (created is String ? DateTime.tryParse(created) : null) ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+    );
   }
 
   /// Friendship id, used to accept or decline.
@@ -79,8 +118,10 @@ final class FriendsList {
 
   /// Parses `{friends, pending}`.
   factory FriendsList.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse both lists.
-    throw UnimplementedError();
+    return FriendsList(
+      friends: _friendships(json["friends"]),
+      pending: _friendships(json["pending"]),
+    );
   }
 
   /// Accepted friendships.
@@ -104,8 +145,16 @@ final class NowPlaying {
 
   /// Parses `{title, artist, album, uid, duration}`.
   factory NowPlaying.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse; duration is seconds as Toxen3 sends it.
-    throw UnimplementedError();
+    String? text(String key) =>
+        json[key] is String ? json[key]! as String : null;
+    final duration = json["duration"];
+    return NowPlaying(
+      title: text("title"),
+      artist: text("artist"),
+      album: text("album"),
+      uid: text("uid"),
+      duration: duration is num ? duration : null,
+    );
   }
 
   /// Song title.
@@ -125,8 +174,13 @@ final class NowPlaying {
 
   /// The `now_playing` payload, nulls left out.
   Map<String, Object?> toJson() {
-    // TODO(builder): putNonNull.
-    throw UnimplementedError();
+    return {
+      if (title != null) "title": title,
+      if (artist != null) "artist": artist,
+      if (album != null) "album": album,
+      if (uid != null) "uid": uid,
+      if (duration != null) "duration": duration,
+    };
   }
 }
 
@@ -141,8 +195,16 @@ final class FriendPresence {
 
   /// Parses `{userId, status: "online"|"offline", nowPlaying?}`.
   factory FriendPresence.fromJson(Map<String, Object?> json) {
-    // TODO(builder): parse.
-    throw UnimplementedError();
+    final userId = json["userId"];
+    if (userId is! num) throw _shape("presence");
+    final nowPlaying = json["nowPlaying"];
+    return FriendPresence(
+      userId: userId.toInt(),
+      online: json["status"] == "online",
+      nowPlaying: nowPlaying is Map<String, Object?>
+          ? NowPlaying.fromJson(nowPlaying)
+          : null,
+    );
   }
 
   /// The friend's account id.

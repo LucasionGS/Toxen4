@@ -1,3 +1,4 @@
+import "dart:convert";
 import "dart:typed_data";
 
 /// Sends one HTTP request to the Toxen server and hands back the streamed
@@ -126,14 +127,16 @@ final class ServerResponse {
   int? get contentLength => int.tryParse(headers["content-length"] ?? "");
 
   /// Reads the whole body.
-  Future<Uint8List> readBytes() {
-    // TODO(builder): collect [body] into one Uint8List (BytesBuilder).
-    throw UnimplementedError();
+  Future<Uint8List> readBytes() async {
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in body) {
+      builder.add(chunk);
+    }
+    return builder.takeBytes();
   }
 
   /// Reads the whole body as UTF-8 text.
-  Future<String> readText() {
-    // TODO(builder): utf8.decode(await readBytes(), allowMalformed: true).
-    throw UnimplementedError();
+  Future<String> readText() async {
+    return utf8.decode(await readBytes(), allowMalformed: true);
   }
 }

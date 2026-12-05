@@ -7,6 +7,7 @@ import "folder_access.dart";
 import "media_session.dart";
 import "media_tools.dart";
 import "picked_file.dart";
+import "secret_store.dart";
 import "toxen_platform_io.dart"
     if (dart.library.js_interop) "toxen_platform_web.dart";
 import "window_controller.dart";
@@ -149,6 +150,14 @@ abstract interface class ToxenPlatform {
   /// How much storage the app's data uses, or `null` where that isn't
   /// tracked (everything but web).
   Future<DeviceStorageInfo?> deviceStorageInfo();
+
+  /// Small secrets such as the login session (S-02): the system keychain
+  /// natively, `localStorage` on the web.
+  SecretStore get secrets;
+
+  /// Opens [uri] in the system browser (the billing checkout). Throws a
+  /// [ToxenException] when nothing can open it.
+  Future<void> openExternalUrl(Uri uri);
 
   /// Asks the browser to keep the app's data when storage runs low
   /// (`navigator.storage.persist()`). Returns whether it's persistent now.

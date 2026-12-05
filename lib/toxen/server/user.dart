@@ -1,3 +1,5 @@
+import "../toxen_exception.dart";
+
 /// The logged-in account (`ACC-03`, `ACC-06`, `ACC-09`).
 ///
 /// Parsed from the v1 user object (`POST /login`, `POST /register`,
@@ -22,9 +24,26 @@ final class User {
   ///
   /// Throws a `ServerException` when `id` or `email` is missing.
   factory User.fromJson(Map<String, Object?> json) {
-    // TODO(builder): id, name, email, premium, premium_expire (ISO or null),
-    // storage_used, storage_quota, roles.
-    throw UnimplementedError();
+    final id = json["id"];
+    final email = json["email"];
+    final name = json["name"];
+    final expire = json["premium_expire"];
+    final roles = json["roles"];
+    if (id is! num || email is! String) {
+      throw const ServerException(
+        "The Toxen server sent an account without an id or an email.",
+      );
+    }
+    return User(
+      id: id.toInt(),
+      name: name is String ? name : email,
+      email: email,
+      premium: json["premium"] == true,
+      premiumExpire: expire is String ? DateTime.tryParse(expire) : null,
+      storageUsed: _int(json["storage_used"]),
+      storageQuota: _int(json["storage_quota"]),
+      roles: roles is List ? roles.whereType<String>().toList() : const [],
+    );
   }
 
   /// Account id; also the `userId` that `.toxen/sync.json` belongs to.
@@ -59,7 +78,17 @@ final class User {
 
   /// The v1 shape without the token, for the cached session.
   Map<String, Object?> toJson() {
-    // TODO(builder): mirror fromJson.
-    throw UnimplementedError();
+    return {
+      "id": id,
+      "name": name,
+      "email": email,
+      "premium": premium,
+      "premium_expire": premiumExpire?.toUtc().toIso8601String(),
+      "storage_used": storageUsed,
+      "storage_quota": storageQuota,
+      "roles": roles,
+    };
   }
+
+  static int _int(Object? value) => value is num ? value.toInt() : 0;
 }
