@@ -77,7 +77,7 @@ lib/
                             code that imports media_kit: media_kit_video_surface.dart, media_kit_audio_off_*.dart)
     subtitles/              SubtitlesOverlay
     song_panel/             SongPanel, SongElement (list row), SongTile + SongGridDelegate (grid, `songView` setting: auto = grid on the mobile layout), PhoneSongHeader, ShowPlayingButton, CurvedTrackList, queue, search, context menu, delete dialog
-    playlist_panel/         PlaylistPanel, PlaylistCard, create form, PlaylistManagerDialog
+    playlist_panel/         PlaylistPanel, PlaylistCard, create form, PlaylistManagerDialog; mobile layout: PhonePlaylistPanel (PlaylistTile grid of PlaylistMosaic covers, "All Tracks" first, PlaylistPage per playlist with Play/Shuffle, PlaylistActions sheet on long press; the open page is `PhonePlaylistPages` state and Android back reaches it through `MobileUiController.setPanelBack`)
     music_controls/         MusicControls, ProgressBar, VolumeSlider
     effects_panel/          EffectsPanel (desktop), MobileEffectsPage (phone: a card per group, 48 dp sliders, Reset)
     settings_panel/         SettingsPanel, SettingsTab + settingsTabs registry, tabs/, VisualizerStyleOptions;

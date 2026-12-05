@@ -2,6 +2,8 @@ import "dart:async";
 
 import "package:toxen/components/mobile/mobile_queue_sheet.dart";
 import "package:toxen/components/mobile/mobile_ui_controller.dart";
+import "package:toxen/components/playlist_panel/phone_playlist_pages.dart";
+import "package:toxen/toxen/playlists.dart";
 import "package:toxen/toxen/song_library.dart";
 
 import "../parity_screen.dart";
@@ -39,4 +41,13 @@ final Map<String, ParitySetUp> mobileScreens = {
   "m-settings-general": (context) async =>
       MobileUiController.of(context.services.shell).openSettingsPage("general"),
   "m-effects": (context) async => context.services.shell.openSection("effects"),
+  "m-playlists": (context) async {
+    // Shows the active mark
+    Playlists.setActive(Playlists.byId("pPlaylistEvening"));
+    context.services.shell.openSection("playlist");
+  },
+  "m-playlist-page": (context) async {
+    PhonePlaylistPages.open(Playlists.byId("pPlaylistEvening"));
+    context.services.shell.openSection("playlist");
+  },
 };

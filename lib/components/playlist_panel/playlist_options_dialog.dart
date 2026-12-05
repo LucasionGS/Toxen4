@@ -40,7 +40,7 @@ Future<void> showPlaylistOptions(BuildContext context, Playlist playlist) {
                   variant: ToxenButtonVariant.light,
                   expand: true,
                   onPressed: () =>
-                      chain((context) => _showRename(context, playlist)),
+                      chain((context) => showRenamePlaylist(context, playlist)),
                 ),
               ),
               const SizedBox(width: 16),
@@ -74,7 +74,8 @@ Future<void> showPlaylistOptions(BuildContext context, Playlist playlist) {
   );
 }
 
-Future<void> _showRename(BuildContext context, Playlist playlist) async {
+/// Asks for a new name for [playlist] ("Edit Playlist") and renames it.
+Future<void> showRenamePlaylist(BuildContext context, Playlist playlist) async {
   final controller = TextEditingController(text: playlist.name);
   Future<void> save(BuildContext dialogContext) async {
     if (controller.text.trim().isEmpty) return;

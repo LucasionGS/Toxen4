@@ -4,16 +4,20 @@ import "../../theme/kit/section_header.dart";
 import "../../theme/kit/toxen_badge.dart";
 import "../../theme/kit/toxen_button.dart";
 import "../../theme/toxen_colors.dart";
+import "../../theme/toxen_layout_scope.dart";
 import "../../toxen/playlist.dart";
 import "../../toxen/playlists.dart";
 import "../shell/toxen_scope.dart";
 import "../sidepanel/sidepanel_section.dart";
 import "create_playlist_form.dart";
+import "phone_playlist_panel.dart";
 import "playlist_card.dart";
 import "playlist_options_dialog.dart";
 
 /// The Playlist section: playlist cards, create form and options (Toxen3
 /// `PlaylistPanel.tsx`; PL-02, PL-03, PL-04, PL-06).
+///
+/// On the mobile layout it is the [PhonePlaylistPanel] instead.
 ///
 /// The first card is "No playlist"; choosing a card makes it the active
 /// playlist, and a right click or long press opens its options. Reads
@@ -35,6 +39,8 @@ class _PlaylistPanelState extends State<PlaylistPanel> {
 
   @override
   Widget build(BuildContext context) {
+    // The phone gets tiles and pages instead of the desktop's cards
+    if (ToxenLayoutScope.isMobileOf(context)) return const PhonePlaylistPanel();
     final colors = context.toxenColors;
     return ListenableBuilder(
       listenable: Playlists.listenable,

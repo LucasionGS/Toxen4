@@ -25,6 +25,7 @@ class MobileUiController extends ChangeNotifier {
   bool _isHeroOpen = false;
   bool _isSheetOpen = false;
   String? _settingsPage;
+  VoidCallback? _panelBack;
 
   /// Whether the hero (now playing) player is open.
   bool get isHeroOpen => _isHeroOpen;
@@ -38,8 +39,26 @@ class MobileUiController extends ChangeNotifier {
   String? get settingsPage => _settingsPage;
 
   /// Whether Android back has something to close: the hero player, the More
-  /// sheet, a settings page or the panel. When false back leaves the app.
-  bool get hasBackTarget => _isHeroOpen || _isSheetOpen || _shell.isPanelOpen;
+  /// sheet, a settings page, the panel's own page or the panel. When false
+  /// back leaves the app.
+  bool get hasBackTarget =>
+      _isHeroOpen || _isSheetOpen || _panelBack != null || _shell.isPanelOpen;
+
+  /// Lets the open panel keep a page of its own (the playlist page): back
+  /// calls [onBack] before it closes the panel. Pass the same [onBack] to
+  /// [clearPanelBack] when the page closes.
+  void setPanelBack(VoidCallback onBack) {
+    if (_panelBack == onBack) return;
+    _panelBack = onBack;
+    notifyListeners();
+  }
+
+  /// Removes [onBack] if it is the registered panel back handler.
+  void clearPanelBack(VoidCallback onBack) {
+    if (_panelBack != onBack) return;
+    _panelBack = null;
+    notifyListeners();
+  }
 
   /// Opens the settings category page [id] (a `SettingsTab.id`), opening the
   /// Settings panel first when it isn't open.
@@ -102,8 +121,8 @@ class MobileUiController extends ChangeNotifier {
   }
 
   /// Handles Android back: closes the hero player, else the More sheet, else
-  /// a settings page, else the panel. Returns false when none was open, and
-  /// the app should be left (B-16).
+  /// a settings page, else the panel's page, else the panel. Returns false
+  /// when none was open, and the app should be left (B-16).
   bool handleBack() {
     if (_isHeroOpen) {
       closeHero();
@@ -111,6 +130,8 @@ class MobileUiController extends ChangeNotifier {
       closeSheet();
     } else if (_settingsPage != null) {
       closeSettingsPage();
+    } else if (_panelBack != null) {
+      _panelBack!();
     } else if (_shell.isPanelOpen) {
       _shell.closePanel();
     } else {

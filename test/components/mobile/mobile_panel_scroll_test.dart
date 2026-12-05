@@ -1,5 +1,6 @@
 import "dart:convert";
 import "dart:io";
+import "dart:math" as math;
 
 import "package:flutter/gestures.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -173,7 +174,12 @@ void main() {
         final position = panelPosition(tester);
         if (position.maxScrollExtent == 0) continue;
         await touchDrag(tester, -120);
-        expect(position.pixels, greaterThan(50), reason: id);
+        // A section that overflows by a few pixels only scrolls that far
+        expect(
+          position.pixels,
+          greaterThan(math.min(50, position.maxScrollExtent - 1)),
+          reason: id,
+        );
         await touchDrag(tester, 400);
         expect(position.pixels, 0, reason: id);
       }
