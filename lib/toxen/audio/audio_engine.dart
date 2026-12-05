@@ -116,6 +116,17 @@ sealed class AudioSource {
   const factory AudioSource.bytes(String name, Uint8List bytes) =
       BytesAudioSource;
 
+  /// A stream the engine downloads before it plays, such as a provider's
+  /// stream URL (`PB-25`). [name] labels the track in error messages and
+  /// must not contain the URL, which may carry a token. [onProgress] is
+  /// called with the downloaded fraction from 0 to 1 while the engine fetches
+  /// it, if the server tells the length.
+  const factory AudioSource.url(
+    String url, {
+    required String name,
+    void Function(double fraction)? onProgress,
+  }) = UrlAudioSource;
+
   /// A short label for diagnostics: the path or the name.
   String get label;
 }
@@ -142,6 +153,28 @@ final class BytesAudioSource extends AudioSource {
 
   /// The encoded file contents.
   final Uint8List bytes;
+
+  @override
+  String get label => name;
+}
+
+/// An [AudioSource] the engine downloads over HTTP.
+///
+/// Every engine downloads the whole stream first and then plays it from
+/// memory: a provider's stream URL expires and doesn't always support
+/// ranges, and on web that is the only way to reach the analyser.
+final class UrlAudioSource extends AudioSource {
+  /// Creates a source for the stream at [url], labelled [name].
+  const UrlAudioSource(this.url, {required this.name, this.onProgress});
+
+  /// The stream address.
+  final String url;
+
+  /// Human-readable name of the track, used in error messages.
+  final String name;
+
+  /// Reports the downloaded fraction while [AudioEngine.load] fetches [url].
+  final void Function(double fraction)? onProgress;
 
   @override
   String get label => name;
@@ -215,6 +248,10 @@ enum AudioEngineErrorKind {
 
   /// The engine isn't initialised, so nothing could be tried.
   notReady,
+
+  /// [AudioEngine.load] could not download a [UrlAudioSource]: the network is
+  /// down, the server refused or the stream address has expired.
+  download,
 
   /// [AudioEngine.load] found the file but couldn't decode its contents,
   /// such as a WebM saved as `.mp3`. Another decoder may still play it.

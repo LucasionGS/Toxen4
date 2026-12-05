@@ -34,7 +34,7 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 | PB-22 | Pause with click | `components/background/Background` (tap handler) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | `pauseWithClick` (SET-14) |
 | PB-23 | Editor lock | `toxen/ToxenInteractionMode` guard in `toxen/MusicPlayerController` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 |  |
 | PB-24 | Deferred media swap | `toxen/MusicPlayerController` deferred media swap | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | §2.9; only matters when sync replaces media |
-| PB-25 | Provider audio | `toxen/integrations/providers/Provider.getAudioSource` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web needs the server proxy (PRV-05, §2.9) |
+| PB-25 | Provider audio | `toxen/integrations/providers/Provider.getAudioSource` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web needs the server proxy (PRV-05, §2.9) Done: `MusicPlayerController._loadProviderSong` resolves `ProviderManager.getAudioSource` on every play and loads `AudioSource.url`; `SoloudAudioEngine` downloads it with `fetchAudioBytes` (progress feeds the buffering bar, PB-17), then plays from memory (`loadMem`, the same on web, where the proxy URL carries CORS). Provider and download errors go out on `events.error`; media session and statistics run as for files. Whole stream is held in memory. Tests: `provider_playback_test.dart` |
 | PB-26 | App title | `toxen_app/ToxenApp.setTitle` + `WindowController.setTitle` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | Window title on desktop, tab title on web |
 
 ## Queue and history

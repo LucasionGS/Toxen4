@@ -5,6 +5,7 @@ import "package:flutter/foundation.dart";
 
 import "audio/audio_engine.dart";
 import "discord_presence_bridge.dart";
+import "integrations/providers/provider_manager.dart";
 import "media_formats.dart";
 import "media_session_bridge.dart";
 import "platform/media_tools.dart";
@@ -39,7 +40,11 @@ class MusicPlayerController extends ChangeNotifier
     required this.engine,
     required this.mediaTools,
     PlayQueue? queue,
+    this._providers,
   }) : queue = queue ?? PlayQueue();
+
+  /// Resolves the streams of provider songs; the app's manager when `null`.
+  final ProviderManager? _providers;
 
   /// How often [position] is refreshed and the crossfade trigger checked.
   static const positionInterval = Duration(milliseconds: 100);
@@ -214,12 +219,10 @@ class MusicPlayerController extends ChangeNotifier
     final media = song.paths.media;
     final storage = song.storage;
     if (media == null) {
+      if (!song.isMissingMedia) return _loadProviderSong(song, isStale);
       _error(
-        song.isMissingMedia
-            ? "${song.displayName} has no media file. Add one to its folder, "
-                  "or re-import the song."
-            : "${song.displayName} streams from a provider, which this "
-                  "version of Toxen can't play yet.",
+        "${song.displayName} has no media file. Add one to its folder, or "
+        "re-import the song.",
       );
       return null;
     }
@@ -286,6 +289,35 @@ class MusicPlayerController extends ChangeNotifier
         return null;
       }
       return _loadTranscoded(path, isStale, error);
+    }
+  }
+
+  /// Resolves the stream of the provider song [song] (`PB-25`) and loads it,
+  /// reporting the download in [transcodeProgress]. Returns `null` after
+  /// emitting the provider's or the engine's error, or when [isStale] turned
+  /// true.
+  Future<(AudioTrack, TranscodedMedia?)?> _loadProviderSong(
+    Song song,
+    bool Function() isStale,
+  ) async {
+    _setTranscodeProgress(0, isStale);
+    try {
+      final stream = await (_providers ?? ProviderManager.instance)
+          .getAudioSource(song);
+      if (isStale()) return null;
+      final track = await engine.load(
+        AudioSource.url(
+          stream.url,
+          name: song.displayName,
+          onProgress: (fraction) => _setTranscodeProgress(fraction, isStale),
+        ),
+      );
+      return (track, null);
+    } on ToxenException catch (error) {
+      if (!isStale()) _error(error.message);
+      return null;
+    } finally {
+      _setTranscodeProgress(null, isStale);
     }
   }
 

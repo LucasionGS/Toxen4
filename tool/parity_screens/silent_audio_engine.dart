@@ -61,6 +61,11 @@ final class SilentAudioEngine implements AudioEngine {
         }
       case BytesAudioSource(bytes: final data):
         bytes = data;
+      case UrlAudioSource():
+        throw AudioEngineException(
+          "${source.label} streams from the network, which the silent engine "
+          "doesn't use.",
+        );
     }
     return _SilentTrack(source, _wavDuration(bytes, source.label));
   }

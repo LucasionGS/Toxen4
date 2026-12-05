@@ -4,9 +4,11 @@ import "dart:math" as math;
 
 import "package:flutter/foundation.dart";
 import "package:flutter_soloud/flutter_soloud.dart" as sl;
+import "package:http/http.dart" as http;
 
 import "../media_formats.dart";
 import "analyser_spectrum.dart";
+import "audio_download.dart";
 import "audio_engine.dart";
 import "soloud_audio_effects.dart";
 import "w3c_analyser.dart";
@@ -52,7 +54,14 @@ class SoloudAudioEngine implements AudioEngine {
   /// nothing plays; `null` keeps soloud's default (500 ms). Mobile passes a
   /// few seconds so the gap between two songs in the background never
   /// closes the device.
-  SoloudAudioEngine({this.bufferSize = 1024, this.outputIdleTimeout});
+  SoloudAudioEngine({
+    this.bufferSize = 1024,
+    this.outputIdleTimeout,
+    http.Client? httpClient,
+  }) : _httpClient = httpClient ?? http.Client();
+
+  /// Downloads [UrlAudioSource]s.
+  final http.Client _httpClient;
 
   /// Mixing buffer size in frames.
   final int bufferSize;
@@ -178,7 +187,23 @@ class SoloudAudioEngine implements AudioEngine {
   });
 
   @override
-  Future<AudioTrack> load(AudioSource source) => _serial(() async {
+  Future<AudioTrack> load(AudioSource source) async {
+    // The download runs outside the serial queue so that pause, seek and stop
+    // keep working while a stream loads.
+    final downloaded = switch (source) {
+      UrlAudioSource(:final url, :final name, :final onProgress) =>
+        await fetchAudioBytes(
+          _httpClient,
+          url,
+          name: name,
+          onProgress: onProgress,
+        ),
+      _ => null,
+    };
+    return _serial(() => _load(source, downloaded));
+  }
+
+  Future<AudioTrack> _load(AudioSource source, Uint8List? downloaded) async {
     _requireReady();
     try {
       final loaded = switch (source) {
@@ -189,6 +214,11 @@ class SoloudAudioEngine implements AudioEngine {
         BytesAudioSource(:final name, :final bytes) => await _soloud.loadMem(
           name,
           bytes,
+          mode: sl.LoadMode.disk,
+        ),
+        UrlAudioSource(:final name) => await _soloud.loadMem(
+          name,
+          downloaded!,
           mode: sl.LoadMode.disk,
         ),
       };
@@ -211,10 +241,14 @@ class SoloudAudioEngine implements AudioEngine {
         },
       );
     }
-  });
+  }
 
   String _loadFailedMessage(AudioSource source, sl.SoLoudException error) {
     final reason = error.message ?? error.description;
+    if (source is UrlAudioSource) {
+      return "Could not play the stream of ${source.label} ($reason). "
+          "The provider may have sent a format Toxen can't decode.";
+    }
     final ext = extensionOf(source.label);
     if (defaultTargetPlatform == TargetPlatform.linux &&
         _systemDecoderExtensions.contains(ext)) {
