@@ -433,7 +433,15 @@ final class CloudSongStorage implements SongStorage {
     // A download of the same revision is running (the playing song's
     // background): share it instead of fetching a second copy
     final running = _downloads[cached];
-    if (running != null) await running;
+    if (running != null) {
+      try {
+        await running;
+      } on Exception {
+        // Its own caller gets the error. A cancelled download (logout, a
+        // library switch) or a dropped connection isn't the preview's
+        // failure: read what's cached, else download it in the queue
+      }
+    }
     final local = await _cache.readBytes(cached);
     if (local != null) return local;
     return _previews.run(relPath, isWanted: isWanted, () async {

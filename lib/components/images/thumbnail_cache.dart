@@ -28,7 +28,9 @@ import "../../toxen/toxen_exception.dart";
 ///   where `<key>` hashes the file's size and modified time.
 ///
 /// A changed background gets a new key, and writing it deletes the song's
-/// older files. The folder is safe to delete.
+/// older files. Which files each song has is listed from the folder once, at
+/// the first write, and kept current from then on. The folder is safe to
+/// delete.
 ///
 /// A thumbnail that can't be made (offline, a failed download) leaves its
 /// row without one, quietly. It is tried again when a row asks for it after
@@ -68,7 +70,11 @@ final class ThumbnailCache {
   final DateTime Function() _clock;
   final _generations = <String, int>{};
   final _stamps = <String, Future<String?>>{};
-  final _failures = <ThumbnailImage, _Failure>{};
+  // Keyed by [_failureKey], not by the provider, which holds the song and
+  // its storage and would keep a logged-out cloud storage alive
+  final _failures = <String, _Failure>{};
+  DateTime? _nextPrune;
+  Future<Map<String, Set<String>>>? _index;
 
   /// The thumbnail image of [song]'s background, or `null` when the song has
   /// no background or no library is loaded. [storage] defaults to the storage
@@ -83,6 +89,7 @@ final class ThumbnailCache {
       source,
       song,
       relPath,
+      source.previewKey(song, relPath),
       _generations[song.uid] ?? 0,
     );
   }
@@ -93,7 +100,7 @@ final class ThumbnailCache {
   void invalidate(Song song) {
     _generations[song.uid] = (_generations[song.uid] ?? 0) + 1;
     _stamps.removeWhere((key, _) => key.startsWith("${song.uid}|"));
-    _failures.removeWhere((key, _) => key.song.uid == song.uid);
+    _failures.removeWhere((key, _) => key.startsWith("${song.uid}|"));
   }
 
   //#region Loading
@@ -106,35 +113,61 @@ final class ThumbnailCache {
     ImageDecoderCallback decode,
     bool Function() isWanted,
   ) async {
-    final failure = _failures[key];
+    final failureKey = _failureKey(key);
+    final failure = _failures[failureKey];
     if (failure != null && _clock().isBefore(failure.retryAt)) {
       throw failure.error;
     }
     try {
       final image = await _make(key, decode, isWanted);
-      _failures.remove(key);
+      _failures.remove(failureKey);
       return image;
     } on PreviewDroppedException {
       rethrow;
     } catch (error) {
+      final now = _clock();
+      _pruneFailures(now);
       final count = (failure?.count ?? 0) + 1;
       // The exponent stops growing long before it could overflow
       final delay = retryDelay * pow(2, min(count, 16) - 1);
-      _failures[key] = _Failure(
+      _failures[failureKey] = _Failure(
         error,
         count,
-        _clock().add(delay > maxRetryDelay ? maxRetryDelay : delay),
+        now.add(delay > maxRetryDelay ? maxRetryDelay : delay),
       );
       rethrow;
     }
   }
+
+  /// `<uid>|<storage>|<relPath>|<previewKey>`. The storage is told apart by
+  /// its identity hash, so a new storage (after a logout) tries at once, as
+  /// a new provider does.
+  static String _failureKey(ThumbnailImage key) =>
+      "${key.song.uid}|${identityHashCode(key.storage)}|${key.relPath}|"
+      "${key.previewKey ?? ""}";
+
+  /// Forgets failures whose retry time passed more than [maxRetryDelay] ago,
+  /// at most once per [maxRetryDelay]. Nobody asked for those again, and
+  /// keys of storages that are gone or of replaced backgrounds would pile up
+  /// otherwise.
+  void _pruneFailures(DateTime now) {
+    final next = _nextPrune;
+    if (next != null && now.isBefore(next)) return;
+    _nextPrune = now.add(maxRetryDelay);
+    final expired = now.subtract(maxRetryDelay);
+    _failures.removeWhere((_, failure) => failure.retryAt.isBefore(expired));
+  }
+
+  /// How many failures are remembered.
+  @visibleForTesting
+  int get failureCount => _failures.length;
 
   Future<ui.Image> _make(
     ThumbnailImage key,
     ImageDecoderCallback decode,
     bool Function() isWanted,
   ) async {
-    final contentKey = key.storage.previewKey(key.song, key.relPath);
+    final contentKey = key.previewKey;
     final String? fileName;
     if (contentKey != null) {
       fileName = _fileName(key.song, contentKey);
@@ -224,8 +257,8 @@ final class ThumbnailCache {
 
   //#region Disk
 
-  /// `<uid>-<key>.png`, with anything but letters, digits and `_` in either
-  /// part replaced, so the `-` stays the only separator ([deleteStale]).
+  /// `<uid>-<key>.png`, with anything but letters, digits and `_` in the key
+  /// replaced, so the last `-` separates the uid from the key ([_songOf]).
   static String _fileName(Song song, String key) {
     final unsafe = RegExp(r"[^A-Za-z0-9_]");
     final uid = song.uid.replaceAll(RegExp(r"[^A-Za-z0-9_-]"), "_");
@@ -263,30 +296,64 @@ final class ThumbnailCache {
     }
   }
 
+  /// Writes [fileName] and deletes the other `<uid>-<key>.png` files of its
+  /// song, which belong to backgrounds it no longer has. Other songs' files
+  /// are never touched.
   Future<void> _writeDisk(String fileName, Uint8List bytes) async {
     try {
       await _appData.writeBytes("$folder/$fileName", bytes);
-      await deleteStale(_appData, fileName);
+      final index = await _diskIndex();
+      final song = _songOf(fileName)!;
+      final stale = [
+        for (final name in index[song] ?? const <String>{})
+          if (name != fileName) name,
+      ];
+      index[song] = {fileName};
+      for (final name in stale) {
+        try {
+          await _appData.delete("$folder/$name");
+        } on ToxenException {
+          // Still there: the song's next write tries again
+          (index[song] ??= {}).add(name);
+          rethrow;
+        }
+      }
     } on ToxenException catch (error) {
       debugPrint("Thumbnail $fileName couldn't be cached: ${error.message}");
     }
   }
 
-  /// Deletes the other `<uid>-<hash>.png` files of [fileName]'s song, which
-  /// belong to backgrounds it no longer has. Only this cache's own folder is
-  /// touched.
-  @visibleForTesting
-  static Future<void> deleteStale(FolderAccess appData, String fileName) async {
-    final prefix = fileName.substring(0, fileName.lastIndexOf("-") + 1);
-    for (final entry in await appData.list(folder)) {
-      final name = entry.name;
-      if (entry.isDirectory || name == fileName) continue;
-      if (!name.startsWith(prefix) || !name.endsWith(".png")) continue;
-      // A hash has no `-`, so a longer uid that starts with this one isn't it
-      final hash = name.substring(prefix.length, name.length - 4);
-      if (hash.contains("-")) continue;
-      await appData.delete("$folder/$name");
+  /// The kept files of each song, by the uid part of their names ([_songOf]).
+  /// The folder is listed once, at the first write, instead of at every
+  /// write: on web each entry of a listing is an async step, and a first
+  /// scroll through thousands of cloud songs writes thousands of files. A
+  /// failed listing is tried again at the next write.
+  Future<Map<String, Set<String>>> _diskIndex() async {
+    final pending = _index ??= _listIndex();
+    try {
+      return await pending;
+    } on ToxenException {
+      if (identical(_index, pending)) _index = null;
+      rethrow;
     }
+  }
+
+  Future<Map<String, Set<String>>> _listIndex() async {
+    final index = <String, Set<String>>{};
+    for (final entry in await _appData.list(folder)) {
+      if (entry.isDirectory) continue;
+      final song = _songOf(entry.name);
+      if (song != null) (index[song] ??= {}).add(entry.name);
+    }
+    return index;
+  }
+
+  /// The uid part of a `<uid>-<key>.png` name, or `null` for anything else.
+  /// A key has no `-`, so `abc-def-1111.png` belongs to `abc-def`, not `abc`.
+  static String? _songOf(String name) {
+    if (!name.endsWith(".png")) return null;
+    final dash = name.lastIndexOf("-");
+    return dash > 0 ? name.substring(0, dash) : null;
   }
 
   static int _fnv1a(String text) {
@@ -318,6 +385,7 @@ class ThumbnailImage extends ImageProvider<ThumbnailImage> {
     this.storage,
     this.song,
     this.relPath,
+    this.previewKey,
     this.generation,
   );
 
@@ -331,6 +399,11 @@ class ThumbnailImage extends ImageProvider<ThumbnailImage> {
 
   /// The background's path relative to the song folder.
   final String relPath;
+
+  /// The storage's [SongStorage.previewKey] of the background when the
+  /// provider was made (a cloud manifest's sha256), so a background changed
+  /// by a sync is a new image. `null` for local storages.
+  final String? previewKey;
 
   /// Bumped by [ThumbnailCache.invalidate].
   final int generation;
@@ -356,11 +429,17 @@ class ThumbnailImage extends ImageProvider<ThumbnailImage> {
       identical(other.storage, storage) &&
       other.song.uid == song.uid &&
       other.relPath == relPath &&
+      other.previewKey == previewKey &&
       other.generation == generation;
 
   @override
-  int get hashCode =>
-      Object.hash(identityHashCode(storage), song.uid, relPath, generation);
+  int get hashCode => Object.hash(
+    identityHashCode(storage),
+    song.uid,
+    relPath,
+    previewKey,
+    generation,
+  );
 }
 
 /// Shows one thumbnail and tells the loader whether anyone still wants it.
@@ -377,8 +456,15 @@ final class _ThumbnailCompleter extends ImageStreamCompleter {
     this._key,
     Future<ui.Image> Function(bool Function() isWanted) load,
   ) {
+    _loading[_key] = this;
     unawaited(load(isWanted).then(_loaded, onError: _failed));
   }
+
+  // The newest completer still loading for each key. After the image cache
+  // is cleared (memory pressure on a phone), a new completer for the same
+  // key can be pending while the old one is still loading; only the newest
+  // one may evict the key, or the old one's failure would evict the new one.
+  static final _loading = <ThumbnailImage, _ThumbnailCompleter>{};
 
   final ThumbnailImage _key;
   final _listening = <ImageStreamListener>[];
@@ -413,6 +499,7 @@ final class _ThumbnailCompleter extends ImageStreamCompleter {
   }
 
   void _loaded(ui.Image image) {
+    if (identical(_loading[_key], this)) _loading.remove(_key);
     // Evicted while loading and nobody listens: the completer may be disposed
     if (!hasListeners) {
       image.dispose();
@@ -432,6 +519,9 @@ final class _ThumbnailCompleter extends ImageStreamCompleter {
     }
     // Not cached, so the next row that asks loads again (after the retry
     // delay of a failure)
-    PaintingBinding.instance.imageCache.evict(_key);
+    if (identical(_loading[_key], this)) {
+      _loading.remove(_key);
+      PaintingBinding.instance.imageCache.evict(_key);
+    }
   }
 }

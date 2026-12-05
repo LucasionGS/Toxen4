@@ -5,35 +5,15 @@ import "dart:ui" as ui;
 import "package:flutter/painting.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:toxen/components/images/thumbnail_cache.dart";
+import "package:toxen/toxen/platform/folder_access.dart";
 import "package:toxen/toxen/platform/memory_folder_access.dart";
 import "package:toxen/toxen/song.dart";
+import "package:toxen/toxen/toxen_exception.dart";
 
 import "../../fakes/fake_preview_storage.dart";
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  group("ThumbnailCache stale files", () {
-    test("deletes the song's older thumbnails only", () async {
-      final bytes = Uint8List.fromList([1]);
-      final folder = MemoryFolderAccess(
-        files: {
-          "cache/thumbnails/abc-1111.png": bytes,
-          "cache/thumbnails/abc-2222.png": bytes,
-          "cache/thumbnails/abc-def-3333.png": bytes,
-          "cache/thumbnails/xyz-1111.png": bytes,
-          "settings.json": bytes,
-        },
-      );
-      await ThumbnailCache.deleteStale(folder, "abc-2222.png");
-      expect(folder.files.keys.toSet(), {
-        "cache/thumbnails/abc-2222.png",
-        "cache/thumbnails/abc-def-3333.png",
-        "cache/thumbnails/xyz-1111.png",
-        "settings.json",
-      });
-    });
-  });
 
   group("ThumbnailCache with a cloud-like storage", () {
     late Uint8List background;
@@ -136,9 +116,14 @@ void main() {
           "${ThumbnailCache.folder}/song0001-${"a" * 64}.png",
         ]);
 
+        // A sync changed the background: the image cache still holds the
+        // old thumbnail, but the new provider is another image
+        final old = cache.thumbnail(row, storage: storage)!;
         storage.keys["song0001/bg.png"] = "b" * 64;
-        PaintingBinding.instance.imageCache.clear();
-        (await resolve(cache.thumbnail(row, storage: storage)!)).dispose();
+        final changed = cache.thumbnail(row, storage: storage)!;
+        expect(changed, isNot(old));
+        expect(PaintingBinding.instance.imageCache.containsKey(old), isTrue);
+        (await resolve(changed)).dispose();
         await pumpEventQueue();
         expect(storage.reads, hasLength(2));
         expect(thumbnailFiles(), [
@@ -146,6 +131,92 @@ void main() {
         ]);
       },
     );
+
+    test("a storage without preview keys gives equal providers until "
+        "invalidated", () async {
+      storage.keys.clear();
+      final cache = newCache();
+      final row = song("song0001");
+      final first = cache.thumbnail(row, storage: storage)!;
+      expect(cache.thumbnail(row, storage: storage), first);
+      expect(cache.thumbnail(row, storage: storage).hashCode, first.hashCode);
+      cache.invalidate(row);
+      expect(cache.thumbnail(row, storage: storage), isNot(first));
+    });
+
+    test("writing many thumbnails lists the folder once and deletes only "
+        "the written songs' older files", () async {
+      final small = await _png(320, 180);
+      const count = 40;
+      final rows = [
+        for (var i = 0; i < count; i++)
+          song("many${i.toString().padLeft(4, "0")}"),
+      ];
+      for (final row in rows) {
+        storage.files["${row.uid}/bg.png"] = small;
+        storage.keys["${row.uid}/bg.png"] = "c" * 64;
+      }
+      final old = Uint8List.fromList([1]);
+      const folderPath = ThumbnailCache.folder;
+      appData.files.addAll({
+        "$folderPath/many0000-1111.png": old,
+        "$folderPath/many0000-2222.png": old,
+        "$folderPath/many0001-1111.png": old,
+        // Another song whose uid starts with a written one's
+        "$folderPath/many0000-def-3333.png": old,
+        "$folderPath/other-1111.png": old,
+        "$folderPath/notes.txt": old,
+        "settings.json": old,
+      });
+      final folder = _CountingFolder(appData);
+      final cache = ThumbnailCache.standalone(folder, clock: () => now);
+      for (final row in rows) {
+        (await resolve(cache.thumbnail(row, storage: storage)!)).dispose();
+      }
+      await pumpEventQueue();
+      // Before the index each write listed the folder: 40 for 40 writes
+      expect(folder.listings, {folderPath: 1});
+      expect(appData.files.keys.toSet(), {
+        for (final row in rows) "$folderPath/${row.uid}-${"c" * 64}.png",
+        "$folderPath/many0000-def-3333.png",
+        "$folderPath/other-1111.png",
+        "$folderPath/notes.txt",
+        "settings.json",
+      });
+
+      // A later change of one background still finds the written file
+      storage.keys["many0002/bg.png"] = "d" * 64;
+      (await resolve(cache.thumbnail(rows[2], storage: storage)!)).dispose();
+      await pumpEventQueue();
+      expect(
+        thumbnailFiles(),
+        contains("$folderPath/many0002-${"d" * 64}.png"),
+      );
+      expect(
+        thumbnailFiles(),
+        isNot(contains("$folderPath/many0002-${"c" * 64}.png")),
+      );
+      expect(folder.listings, {folderPath: 1});
+    });
+
+    test("a failed listing is tried again at the next write", () async {
+      final folder = _CountingFolder(appData)..failListing = true;
+      final cache = ThumbnailCache.standalone(folder, clock: () => now);
+      appData.files["${ThumbnailCache.folder}/song0001-1111.png"] =
+          Uint8List.fromList([1]);
+      (await resolve(cache.thumbnail(song("song0002"), storage: storage)!))
+          .dispose();
+      await pumpEventQueue();
+      folder.failListing = false;
+      (await resolve(cache.thumbnail(song("song0001"), storage: storage)!))
+          .dispose();
+      await pumpEventQueue();
+      expect(folder.listings, {ThumbnailCache.folder: 2});
+      expect(thumbnailFiles().toSet(), {
+        "${ThumbnailCache.folder}/song0001-${"a" * 64}.png",
+        "${ThumbnailCache.folder}/song0002-${"a" * 64}.png",
+      });
+    });
 
     test("a storage without preview keys keeps nothing while the setting is "
         "off", () async {
@@ -263,7 +334,124 @@ void main() {
       expect(storage.bytesRead, background.length);
       rows.entries.last.key.removeListener(rows.entries.last.value);
     });
+
+    test("an older load that ends after the image cache was cleared doesn't "
+        "evict the newer one", () async {
+      storage.gate = Completer();
+      final cache = newCache();
+      final row = song("song0001");
+      final stream = cache
+          .thumbnail(row, storage: storage)!
+          .resolve(ImageConfiguration.empty);
+      final listener = ImageStreamListener((info, _) => info.dispose());
+      stream.addListener(listener);
+      await pumpEventQueue();
+      // The row scrolls away and the phone runs low on memory
+      stream.removeListener(listener);
+      PaintingBinding.instance.imageCache.clear();
+
+      // The row comes back: a second load of the same key
+      final provider = cache.thumbnail(row, storage: storage)!;
+      final newer = resolve(provider);
+      await pumpEventQueue();
+      expect(storage.reads, hasLength(2));
+      storage.gate!.complete();
+      (await newer).dispose();
+      await pumpEventQueue();
+      expect(storage.bytesRead, background.length, reason: "the old dropped");
+      expect(
+        PaintingBinding.instance.imageCache.containsKey(provider),
+        isTrue,
+        reason: "the dropped load didn't evict the newer image",
+      );
+    });
+
+    test("a failure doesn't hold a new storage back", () async {
+      storage.offline = true;
+      final row = song("song0001");
+      final cache = newCache();
+      await expectLater(
+        resolve(cache.thumbnail(row, storage: storage)!),
+        throwsA(anything),
+      );
+      // Logged in again: a new storage with the same songs
+      final next = FakePreviewStorage()
+        ..files.addAll(storage.files)
+        ..keys.addAll(storage.keys);
+      (await resolve(cache.thumbnail(row, storage: next)!)).dispose();
+      expect(next.reads, hasLength(1));
+    });
+
+    test("failures long past their retry time are forgotten", () async {
+      storage.offline = true;
+      final cache = newCache();
+      for (final uid in ["song0001", "song0002"]) {
+        await expectLater(
+          resolve(cache.thumbnail(song(uid), storage: storage)!),
+          throwsA(anything),
+        );
+      }
+      expect(cache.failureCount, 2);
+      now = now.add(ThumbnailCache.maxRetryDelay * 2);
+      await expectLater(
+        resolve(cache.thumbnail(song("song0003"), storage: storage)!),
+        throwsA(anything),
+      );
+      expect(cache.failureCount, 1);
+    });
   });
+}
+
+/// A [MemoryFolderAccess] that counts how often each folder is listed.
+final class _CountingFolder implements FolderAccess {
+  _CountingFolder(this.inner);
+
+  final MemoryFolderAccess inner;
+
+  /// How many times each folder was listed.
+  final listings = <String, int>{};
+
+  /// Whether [list] throws as an unreadable folder does.
+  var failListing = false;
+
+  @override
+  Future<List<FolderEntry>> list(String relPath) async {
+    listings[relPath] = (listings[relPath] ?? 0) + 1;
+    if (failListing) {
+      throw SongStorageException("Can't list $relPath: unreadable.");
+    }
+    return inner.list(relPath);
+  }
+
+  @override
+  String get path => inner.path;
+
+  @override
+  bool get isReadOnly => inner.isReadOnly;
+
+  @override
+  Future<bool> exists(String relPath) => inner.exists(relPath);
+
+  @override
+  Future<String?> readText(String relPath) => inner.readText(relPath);
+
+  @override
+  Future<Uint8List?> readBytes(String relPath) => inner.readBytes(relPath);
+
+  @override
+  Future<void> writeText(String relPath, String text) =>
+      inner.writeText(relPath, text);
+
+  @override
+  Future<void> writeBytes(String relPath, Uint8List bytes) =>
+      inner.writeBytes(relPath, bytes);
+
+  @override
+  Future<void> copy(String relPath, String targetRelPath) =>
+      inner.copy(relPath, targetRelPath);
+
+  @override
+  Future<void> delete(String relPath) => inner.delete(relPath);
 }
 
 /// A [width]x[height] PNG with some content.

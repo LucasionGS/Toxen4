@@ -678,6 +678,32 @@ void main() {
       expect(held, hasLength(3));
     });
 
+    test("a preview waiting on a cancelled download downloads it in the "
+        "queue", () async {
+      final song = await track("cloudsong0000050");
+      final held = <String>[];
+      final gate = holdFiles(held);
+      final full = expectLater(
+        storage.readBytes(song, "bg.png"),
+        throwsA(isA<SongStorageException>()),
+      );
+      await until(() => held.length == 1);
+      final preview = storage.readPreview(
+        song,
+        "bg.png",
+        PreviewSize.rowThumbnail,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(held, hasLength(1), reason: "shares the running download");
+
+      // Logout or a library switch
+      storage.cancelDownloads();
+      await full;
+      await until(() => held.length == 2);
+      gate.complete();
+      expect(await preview, background);
+    });
+
     test("an offline preview is a storage error", () async {
       final song = await track("cloudsong0000040");
       fake.offline = true;
