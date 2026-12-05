@@ -32,11 +32,12 @@ class SubtitlePanel extends StatelessWidget {
       listenable: player,
       builder: (context, _) {
         final song = player.current;
-        return Padding(
+        // Scrolls with the panel's controller, so a short screen (a phone in
+        // landscape) can still reach the offset field
+        return SingleChildScrollView(
           padding: const EdgeInsets.all(ToxenMetrics.space16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
             children: [
               Text("Subtitles", style: context.toxenText.h4),
               const SizedBox(height: ToxenMetrics.space16),

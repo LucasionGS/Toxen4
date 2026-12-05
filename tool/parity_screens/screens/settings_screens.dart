@@ -73,7 +73,6 @@ class _SettingsStandIn extends StatelessWidget {
   static const _appBarHeight = 32.0;
   static const _stripWidth = 160.0;
   static const _panelWidth = 480.0;
-  static const _padding = 24.0;
 
   @override
   Widget build(BuildContext context) {
@@ -117,10 +116,7 @@ class _SettingsStandIn extends StatelessWidget {
                   ),
                   child: ColoredBox(
                     color: colors.primaryBg.withValues(alpha: 0.96),
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(_padding),
-                      child: const SettingsPanel(),
-                    ),
+                    child: const SettingsPanel(),
                   ),
                 ),
               ),

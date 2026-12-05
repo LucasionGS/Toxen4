@@ -94,12 +94,7 @@ void main() {
           home: ToxenScope(
             services: services,
             child: const ToxenThemeScope(
-              child: Material(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.all(24),
-                  child: SettingsPanel(),
-                ),
-              ),
+              child: Material(child: SettingsPanel()),
             ),
           ),
         ),
