@@ -53,6 +53,7 @@ abstract final class SongLibrary {
   static List<Song> _songs = [];
   static Map<String, Song> _byUid = {};
   static SongStorage? _storage;
+  static SongStorage? _cloud;
   static bool _isLoaded = false;
   static bool _isComplete = true;
   static SongSort _sortOrder = SongSort.artist;
@@ -96,10 +97,16 @@ abstract final class SongLibrary {
   /// save repairs at the same time. Throws a [SongStorageException] when the
   /// library folder can't be listed; single unreadable folders are reported
   /// instead.
+  ///
+  /// With a [cloud] storage, the cloud's songs join the library
+  /// (`SYNC-01`): a song in both places is [SongLocation.both], and one only
+  /// there is added with that storage and [SongLocation.cloudOnly]. [cloud]
+  /// is remembered for [refreshCloud].
   static Future<LibraryLoadReport> load(
     SongStorage storage, {
     void Function(int done, int total)? onProgress,
     bool persistRepairs = true,
+    SongStorage? cloud,
   }) async {
     while (true) {
       final running = _running;
@@ -116,6 +123,7 @@ abstract final class SongLibrary {
           onProgress?.call(read, total);
         },
         persist: persistRepairs && !storage.isReadOnly,
+        cloud: cloud,
       );
     } finally {
       _loadProgress.value = null;
@@ -128,6 +136,7 @@ abstract final class SongLibrary {
     SongStorage storage, {
     required void Function(int done, int total)? onProgress,
     required bool persist,
+    required SongStorage? cloud,
   }) async {
     final listing = await storage.listSongs(onProgress: onProgress);
     final index = buildLibraryIndex(
@@ -202,6 +211,10 @@ abstract final class SongLibrary {
       }
     }
 
+    _cloud = cloud;
+    final cloudOnly = await _joinCloud(songs, cloud);
+    songs.addAll(cloudOnly);
+
     _storage = storage;
     _songs = _sorted(songs, _sortOrder);
     _byUid = {for (final song in songs) song.uid: song};
@@ -224,6 +237,62 @@ abstract final class SongLibrary {
     _lastReport = report;
     events._loaded.add(report);
     return report;
+  }
+
+  /// Sets the [Song.location] of the device songs in [local] from what
+  /// [cloud] lists, and returns the songs only the cloud has, ready to add.
+  /// Songs [local] has win over a cloud song with the same uid.
+  static Future<List<Song>> _joinCloud(
+    List<Song> local,
+    SongStorage? cloud,
+  ) async {
+    final cloudSongs = <String, Song>{};
+    if (cloud != null) {
+      try {
+        for (final listed in (await cloud.listSongs()).songs) {
+          final song = Song.fromJson(listed.info)
+            ..storage = cloud
+            ..location = SongLocation.cloudOnly;
+          cloudSongs[song.uid] = song;
+        }
+      } on ToxenException {
+        // A cloud listing that can't be read leaves the device songs as they
+        // are
+      }
+    }
+    final onDevice = <String>{};
+    for (final song in local) {
+      onDevice.add(song.uid);
+      song.location = cloudSongs.containsKey(song.uid)
+          ? SongLocation.both
+          : SongLocation.localOnly;
+    }
+    return [
+      for (final song in cloudSongs.values)
+        if (!onDevice.contains(song.uid)) song,
+    ];
+  }
+
+  /// Joins the cloud's songs again, after `SyncEngine` changed the
+  /// manifests: songs deleted from the cloud leave the library, new ones
+  /// join it, and every song's [Song.location] is updated. Device songs keep
+  /// their identity; cloud-only songs are replaced by fresh ones. Does
+  /// nothing without a [load] that was given a cloud storage.
+  static Future<void> refreshCloud() async {
+    final cloud = _cloud;
+    if (cloud == null || !_isLoaded) return;
+    final local = [
+      for (final song in _songs)
+        if (song.location.local) song,
+    ];
+    final cloudOnly = await _joinCloud(local, cloud);
+    final previous = _songs;
+    _songs = _sorted([...local, ...cloudOnly], _sortOrder);
+    _byUid = {for (final song in _songs) song.uid: song};
+    for (final song in previous) {
+      if (!_byUid.containsKey(song.uid)) _addedAt.remove(song.uid);
+    }
+    _signal.notify();
   }
 
   /// Loads the playlists and returns the problem message when the file
@@ -269,7 +338,7 @@ abstract final class SongLibrary {
     ];
     await _mapLimit(unknown, saveConcurrency, (song) async {
       try {
-        final files = await storage.list(song);
+        final files = await (song.storage ?? storage).list(song);
         if (files.isEmpty) return;
         final media = song.paths.media;
         var oldest = files.first.modified;
@@ -302,14 +371,17 @@ abstract final class SongLibrary {
         "wasn't deleted. Reload the library and try again.",
       );
     }
-    if (storage.isReadOnly) {
+    if (song.location.local && storage.isReadOnly) {
       throw const SongStorageException(
         "The library is open read-only until the Toxen3 import is done or "
         "skipped, so songs can't be deleted yet. Import from Toxen3 or skip "
         "the import first.",
       );
     }
-    await storage.deleteSong(song);
+    // A song only in the cloud has no folder here: deleting it tombstones it
+    // on the server through its own storage
+    await (song.location.local ? storage : (song.storage ?? storage))
+        .deleteSong(song);
     _songs = [
       for (final other in _songs)
         if (!identical(other, song)) other,

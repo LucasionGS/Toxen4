@@ -1,0 +1,357 @@
+import "dart:convert";
+import "dart:io";
+import "dart:typed_data";
+
+import "package:crypto/crypto.dart" as crypto;
+import "package:flutter_test/flutter_test.dart";
+import "package:toxen/toxen/audio/audio_engine.dart";
+import "package:toxen/toxen/platform/io_folder_access.dart";
+import "package:toxen/toxen/server/server_client.dart";
+import "package:toxen/toxen/server/server_config.dart";
+import "package:toxen/toxen/song.dart";
+import "package:toxen/toxen/storage/cloud_song_storage.dart";
+import "package:toxen/toxen/storage/song_storage.dart";
+import "package:toxen/toxen/sync/http_sync_api.dart";
+import "package:toxen/toxen/sync/sync_state.dart";
+import "package:toxen/toxen/sync/sync_v2.dart";
+import "package:toxen/toxen/toxen_exception.dart";
+
+import "../../fakes/fake_sync_server.dart";
+
+const _email = "cloud@example.test";
+const _uid = "cloudsong0000001";
+
+void main() {
+  late FakeSyncServer fake;
+  late HttpSyncApi api;
+  late SyncStateData state;
+  late Directory cacheDir;
+  late CloudSongStorage storage;
+
+  List<int> bytes(String text) => utf8.encode(text);
+
+  /// Pulls the changelog into [state], as `SyncEngine` does.
+  Future<void> pull() async {
+    final page = await api.changes(since: 0);
+    for (final change in page.changes) {
+      if (change is TrackChange) {
+        state.songs.putIfAbsent(change.manifest.uid, SongSyncState.new).remote =
+            change.manifest;
+      }
+    }
+  }
+
+  Future<void> seed({String audio = "audio data"}) async {
+    final reply = await fake.commitAs(
+      "toxen3",
+      email: _email,
+      uid: _uid,
+      baseRev: null,
+      info: {
+        "uid": _uid,
+        "artist": "Artist",
+        "title": "Title",
+        "paths": {"media": "song.mp3", "dirname": "ignored"},
+      },
+      files: {"song.mp3": bytes(audio), "lyrics.srt": bytes("1\nHello")},
+    );
+    expect(reply.status, 200);
+    await pull();
+  }
+
+  Song cloudSong() =>
+      Song.fromJson(CloudSongStorage.toSongInfo(state.songs[_uid]!.remote!));
+
+  setUp(() async {
+    fake = FakeSyncServer();
+    fake.addUser(email: _email);
+    final token = fake.tokenFor(_email);
+    api = HttpSyncApi(
+      ServerClient(
+        transport: fake,
+        readServer: () => "https://fake.example.test/api",
+        readToken: () => token,
+        readDeviceId: () => "laptop",
+        clientId: ServerConfig.clientId("0.0.0-test"),
+      ),
+    );
+    state = SyncStateData(userId: 1, server: "https://fake.example.test/api");
+    cacheDir = Directory.systemTemp.createTempSync("toxen_cloud_cache");
+    storage = CloudSongStorage(
+      api: api,
+      cache: IoFolderAccess(cacheDir.path),
+      state: () => state,
+      saveState: () {},
+      isWeb: false,
+    );
+  });
+
+  tearDown(() => cacheDir.deleteSync(recursive: true));
+
+  test("lists the live manifests as songs without asking the server", () async {
+    await seed();
+    final requests = fake.requests.length;
+    final listing = await storage.listSongs();
+    expect(fake.requests.length, requests);
+    expect(listing.songs, hasLength(1));
+    final listed = listing.songs.single;
+    expect(listed.folderName, _uid);
+    expect(listed.info["uid"], _uid);
+    expect(listed.info["hash"], startsWith("r"));
+    expect(
+      (listed.info["paths"]! as Map)["dirname"],
+      _uid,
+      reason: "the device folder name isn't the server's",
+    );
+    expect(listed.fileNames, containsAll(["song.mp3", "lyrics.srt"]));
+    expect(storage.kind, SongStorageKind.cloud);
+    expect(storage.libraryPath, isNull);
+  });
+
+  test("a deleted track isn't listed", () async {
+    await seed();
+    final manifest = state.songs[_uid]!.remote!;
+    await fake.deleteAs(
+      "toxen3",
+      email: _email,
+      uid: _uid,
+      baseRev: manifest.rev,
+    );
+    await pull();
+    expect((await storage.listSongs()).songs, isEmpty);
+    expect(storage.manifestOf(_uid), isNull);
+  });
+
+  test("audioSource downloads into the cache once, with progress", () async {
+    await seed(audio: "x" * 5000);
+    final song = cloudSong();
+    final seen = <CloudDownload>[];
+    storage.downloadProgress.addListener(() {
+      final value = storage.downloadProgress.value;
+      if (value != null) seen.add(value);
+    });
+
+    final source = await storage.audioSource(song, "song.mp3");
+    expect(source, isA<FileAudioSource>());
+    final path = (source! as FileAudioSource).path;
+    expect(path, startsWith(cacheDir.path));
+    expect(path, endsWith(".mp3"));
+    expect(path, contains(_uid));
+    expect(File(path).readAsStringSync(), "x" * 5000);
+    expect(seen, isNotEmpty);
+    expect(seen.last.received, 5000);
+    expect(seen.last.total, 5000);
+    expect(storage.downloadProgress.value, isNull);
+
+    final requests = fake.requests.length;
+    final again = await storage.audioSource(song, "song.mp3");
+    expect((again! as FileAudioSource).path, path);
+    expect(fake.requests.length, requests, reason: "served from the cache");
+  });
+
+  test("concurrent plays share one download and a new revision replaces "
+      "the cached file", () async {
+    await seed(audio: "first");
+    final song = cloudSong();
+    final before = fake.requests.length;
+    final sources = await Future.wait([
+      storage.audioSource(song, "song.mp3"),
+      storage.audioSource(song, "song.mp3"),
+    ]);
+    expect(
+      fake.requests.length - before,
+      1,
+      reason: "one download for two plays",
+    );
+    final first = (sources.first! as FileAudioSource).path;
+
+    final manifest = state.songs[_uid]!.remote!;
+    await fake.commitAs(
+      "toxen3",
+      email: _email,
+      uid: _uid,
+      baseRev: manifest.rev,
+      files: {"song.mp3": bytes("second")},
+    );
+    await pull();
+    final second = await storage.audioSource(song, "song.mp3");
+    final secondPath = (second! as FileAudioSource).path;
+    expect(secondPath, isNot(first));
+    expect(File(secondPath).readAsStringSync(), "second");
+    expect(File(first).existsSync(), isFalse, reason: "the old copy is pruned");
+  });
+
+  test("web hands the audio over as bytes", () async {
+    await seed(audio: "web audio");
+    final web = CloudSongStorage(
+      api: api,
+      cache: IoFolderAccess(cacheDir.path),
+      state: () => state,
+      saveState: () {},
+      isWeb: true,
+    );
+    final source = await web.audioSource(cloudSong(), "song.mp3");
+    expect(source, isA<BytesAudioSource>());
+    expect(utf8.decode((source! as BytesAudioSource).bytes), "web audio");
+  });
+
+  test("a file the manifest doesn't list is null, not an error", () async {
+    await seed();
+    final song = cloudSong();
+    expect(await storage.audioSource(song, "other.mp3"), isNull);
+    expect(await storage.readText(song, "other.srt"), isNull);
+    expect(await storage.readBytes(song, "other.srt"), isNull);
+  });
+
+  test("a download that doesn't match its hash isn't kept", () async {
+    await seed();
+    final song = cloudSong();
+    final manifest = state.songs[_uid]!.remote!;
+    state.songs[_uid]!.remote = TrackManifest(
+      uid: manifest.uid,
+      rev: manifest.rev,
+      info: manifest.info,
+      infoUpdatedAt: manifest.infoUpdatedAt,
+      files: {
+        for (final entry in manifest.files.entries)
+          entry.key: ManifestFileEntry(
+            sha256: crypto.sha256.convert(bytes("something else")).toString(),
+            size: entry.value.size,
+            receivedAt: entry.value.receivedAt,
+          ),
+      },
+    );
+    await expectLater(
+      storage.audioSource(song, "song.mp3"),
+      throwsA(isA<SongStorageException>()),
+    );
+    expect(cacheDir.listSync(recursive: true).whereType<File>(), isEmpty);
+  });
+
+  test("readText and readBytes read through the API", () async {
+    await seed();
+    final song = cloudSong();
+    expect(await storage.readText(song, "lyrics.srt"), "1\nHello");
+    expect(await storage.readBytes(song, "lyrics.srt"), bytes("1\nHello"));
+    final files = await storage.list(song);
+    expect(
+      files.map((file) => file.relPath),
+      unorderedEquals(["song.mp3", "lyrics.srt"]),
+    );
+  });
+
+  test("saveInfo commits the song's info without dirname", () async {
+    await seed();
+    final song = cloudSong()..title = "New Title";
+    await storage.saveInfo(song);
+    final remote = state.songs[_uid]!.remote!;
+    expect(remote.info["title"], "New Title");
+    expect((remote.info["paths"]! as Map).containsKey("dirname"), isFalse);
+    expect(remote.rev, greaterThan(1));
+  });
+
+  test(
+    "saveInfo merges per field when another device changed the info",
+    () async {
+      await seed();
+      final song = cloudSong();
+      final seen = state.songs[_uid]!.remote!;
+      // Another device edits the artist
+      await fake.commitAs(
+        "toxen3",
+        email: _email,
+        uid: _uid,
+        baseRev: seen.rev,
+        info: {...seen.info, "artist": "Other Artist"},
+        infoUpdatedAt: seen.infoUpdatedAt + 1000,
+      );
+      // This device edits the title from the older manifest
+      song.title = "Mine";
+      await storage.saveInfo(song);
+      final remote = state.songs[_uid]!.remote!;
+      expect(remote.info["title"], "Mine");
+      expect(remote.info["artist"], "Other Artist");
+    },
+  );
+
+  test("writeFile uploads and commits, deleteFile removes", () async {
+    await seed();
+    final song = cloudSong();
+    await storage.writeFile(song, "notes.txt", const SongWriteData.text("hi"));
+    expect(state.songs[_uid]!.remote!.files.keys, contains("notes.txt"));
+    expect(await storage.readText(song, "notes.txt"), "hi");
+
+    await storage.deleteFile(song, "notes.txt");
+    expect(state.songs[_uid]!.remote!.files.keys, isNot(contains("notes.txt")));
+    await storage.deleteFile(song, "notes.txt"); // nothing to commit
+
+    expect(
+      storage.writeFile(song, "../escape", const SongWriteData.text("x")),
+      throwsA(isA<SongStorageException>()),
+    );
+    expect(
+      storage.writeFile(song, "info.json", const SongWriteData.text("x")),
+      throwsA(isA<SongStorageException>()),
+    );
+    expect(
+      storage.writeFile(song, "a.mp3", const SongWriteData.diskFile("/x")),
+      throwsA(isA<SongStorageException>()),
+    );
+  });
+
+  test("a full cloud is reported with the sizes", () async {
+    await seed();
+    fake.setQuota(_email, 10);
+    final song = cloudSong();
+    await expectLater(
+      storage.writeFile(song, "big.bin", SongWriteData.bytes(Uint8List(100))),
+      throwsA(
+        isA<SongStorageException>().having(
+          (error) => error.message,
+          "message",
+          contains("storage is full"),
+        ),
+      ),
+    );
+  });
+
+  test("deleteSong tombstones the track", () async {
+    await seed();
+    final events = <SongStorageChange>[];
+    storage.changes.listen(events.add);
+    await storage.deleteSong(cloudSong());
+    expect(storage.manifestOf(_uid), isNull);
+    expect(state.songs[_uid]!.remote!.deleted, isTrue);
+    await Future<void>.delayed(Duration.zero);
+    expect(events.single.action, SongStorageAction.songDeleted);
+  });
+
+  test("an offline server is a storage error with the reason", () async {
+    await seed();
+    fake.offline = true;
+    await expectLater(
+      storage.saveInfo(cloudSong()),
+      throwsA(
+        isA<SongStorageException>().having(
+          (error) => error.message,
+          "message",
+          contains("Couldn't reach the cloud"),
+        ),
+      ),
+    );
+    await expectLater(
+      storage.audioSource(cloudSong(), "song.mp3"),
+      throwsA(isA<SongStorageException>()),
+    );
+  });
+
+  test("a cloud storage has no folders and no library files", () async {
+    expect(storage.createSongFolder("x"), throwsA(isA<SongStorageException>()));
+    expect(await storage.readLibraryText("playlists.json"), isNull);
+    expect(
+      storage.writeLibraryText("playlists.json", "[]"),
+      throwsA(isA<SongStorageException>()),
+    );
+    expect(await storage.libraryFolder.list(""), isEmpty);
+  });
+}

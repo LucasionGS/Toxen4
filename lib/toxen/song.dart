@@ -2,11 +2,13 @@ import "dart:math";
 
 import "json_x.dart";
 import "playlist_settings_keys.dart";
+import "song_location.dart";
 import "song_paths.dart";
 import "song_settings.dart";
 import "storage/song_storage.dart";
 import "toxen_exception.dart";
 
+export "song_location.dart";
 export "song_paths.dart";
 export "song_settings.dart";
 
@@ -14,8 +16,11 @@ export "song_settings.dart";
 /// Toxen3's `info.json` (`ISong`, `docs/toxen3-data.md` §3.1).
 ///
 /// [Song.fromJson] and [toJson] keep Toxen3's keys, so Toxen3 and Toxen4 can
-/// share one library folder. Toxen4-only data goes into the [SongSidecar],
-/// never into `info.json`, because Toxen3 drops unknown keys when it saves.
+/// share one library folder. Keys this class doesn't model (a newer Toxen3's,
+/// or an unknown key inside `paths`) are kept and written back unchanged, so
+/// a save never deletes them from a synced copy. Toxen4-only data goes into
+/// the [SongSidecar], never into `info.json`, because Toxen3 drops unknown
+/// keys when it saves.
 ///
 /// A song is attached to the [SongStorage] that loaded it; file access goes
 /// through [storage], never through paths built by hand.
@@ -65,6 +70,15 @@ class Song {
               : Duration(milliseconds: duration.round())
           ..hash = json.string("hash") ?? "";
 
+    final storedPaths = json.object("paths");
+    if (storedPaths != null) {
+      for (final entry in storedPaths.entries) {
+        if (!_pathKeys.contains(entry.key)) {
+          song.unknownPathKeys[entry.key] = entry.value;
+        }
+      }
+    }
+
     final stored = json.object("playlistSettings");
     if (stored != null) {
       for (final entry in stored.entries) {
@@ -111,6 +125,10 @@ class Song {
   /// The song's own overrides of the global settings.
   SongSettings settings;
 
+  /// Keys of `paths` that [SongPaths] doesn't model, kept verbatim and
+  /// written back.
+  final Map<String, Object?> unknownPathKeys = {};
+
   /// Overrides per playlist, keyed by playlist id (`B-08`). Applied over
   /// [settings] when the song plays from that playlist.
   final Map<String, SongSettings> playlistSettings = {};
@@ -124,6 +142,11 @@ class Song {
 
   /// The storage that loaded this song, or `null` before it is attached.
   SongStorage? storage;
+
+  /// Where the song exists (`SYNC-01`). [SongLibrary] sets it when it joins
+  /// the local listing with the cloud songs; a song nothing set is on this
+  /// device only.
+  SongLocation location = SongLocation.localOnly;
 
   /// Whether the song has no media file and no provider, so it can't play.
   /// Such songs are kept and listed, never deleted (`docs/PLAN.md` §6.2).
@@ -179,6 +202,9 @@ class Song {
       "paths": paths.toJson(),
       "provider": provider,
     });
+    if (unknownPathKeys.isNotEmpty) {
+      json["paths"] = {...paths.toJson(), ...unknownPathKeys};
+    }
 
     final settingsJson = settings.toJson()..remove("paths");
     json.addAll(settingsJson);
@@ -199,6 +225,14 @@ class Song {
     });
     return json;
   }
+
+  static const _pathKeys = {
+    "dirname",
+    "media",
+    "background",
+    "subtitles",
+    "storyboard",
+  };
 
   static const _idCharacters =
       "QWERTYUIOPASDFGHJKLZXCVBNMqwertyuiopasdfghjklzxcvbnm1234567890";

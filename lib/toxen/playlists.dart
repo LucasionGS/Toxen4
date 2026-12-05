@@ -139,6 +139,29 @@ abstract final class Playlists {
     }
   }
 
+  /// Whether the last [load] failed, so [all] can't be trusted to hold what
+  /// the user has (sync never reads it as "deleted everything").
+  static bool get hasLoadFailure => _loadFailure != null;
+
+  /// Adds the [added] playlists and removes the [removed] ones as sync
+  /// pulled them, then saves once. Playlists that were edited in place
+  /// ([all] already holds them) are only re-sorted and notified.
+  static Future<void> applySynced({
+    List<Playlist> added = const [],
+    List<Playlist> removed = const [],
+  }) async {
+    _checkWritable();
+    _all = [
+      for (final playlist in _all)
+        if (!removed.any((other) => identical(other, playlist))) playlist,
+      ...added,
+    ];
+    _sortByName(_all);
+    if (_active != null && !_all.contains(_active)) _active = null;
+    _signal.notify();
+    await save();
+  }
+
   /// Throws a [SongStorageException] before anything changes in memory when
   /// the library is open read-only, so a change that can't be saved isn't
   /// shown as made.

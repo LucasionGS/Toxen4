@@ -1,8 +1,10 @@
 import "dart:async";
 import "dart:convert";
 import "dart:io";
+import "dart:isolate";
 import "dart:typed_data";
 
+import "package:crypto/crypto.dart" as crypto;
 import "package:path/path.dart" as p;
 
 import "../audio/audio_engine.dart";
@@ -16,6 +18,7 @@ import "atomic_file_writer.dart";
 import "song_info_builder.dart";
 import "song_info_repair.dart";
 import "song_storage.dart";
+import "syncable_song_storage.dart";
 import "utf8_text.dart";
 
 /// [SongStorage] over a library folder on disk (Toxen3 `LocalSongStorage`).
@@ -30,7 +33,7 @@ import "utf8_text.dart";
 /// when listed. The first [saveInfo] of that song copies the original to
 /// `info.json.corrupt` before replacing it, as `Settings` does for
 /// `settings.json`; a read-only storage never copies or writes.
-final class LocalSongStorage implements SongStorage {
+final class LocalSongStorage implements SyncableSongStorage {
   /// Opens the library at [libraryPath]. With [isReadOnly], every write
   /// throws a [SongStorageException]. [newUid] makes the uid of an info that
   /// has none; it defaults to [Song.generateUid].
@@ -46,6 +49,9 @@ final class LocalSongStorage implements SongStorage {
 
   /// Folder inside a song or library folder that Toxen3 and sync ignore.
   static const _toxenFolder = ".toxen";
+
+  /// Suffix of the temp file [writeVerified] downloads into. Never listed.
+  static const partSuffix = ".toxen-part";
 
   @override
   final String libraryPath;
@@ -238,6 +244,161 @@ final class LocalSongStorage implements SongStorage {
           ),
     ];
   }
+
+  //#region Sync
+
+  @override
+  Future<Map<String, Object?>?> readInfoJson(Song song) async {
+    final path = p.join(_songDir(song), SongStorage.infoFile);
+    final bytes = await _readOrNull(path);
+    if (bytes == null) return null;
+    Object? parsed;
+    try {
+      parsed = jsonDecode(decodeUtf8WithoutBom(bytes));
+    } on FormatException {
+      parsed = null;
+    }
+    if (parsed is! Map<String, Object?>) {
+      throw SongStorageException(
+        "The info.json of \"${song.uid}\" isn't a JSON object, so it can't be "
+        "synced. Fix or delete the file and reload the library.",
+      );
+    }
+    return parsed;
+  }
+
+  @override
+  Future<void> writeInfoJson(Song song, Map<String, Object?> info) async {
+    final target = p.join(_songDir(song), SongStorage.infoFile);
+    _checkWritable("the info of \"${song.uid}\"");
+    if (!await Directory(p.dirname(target)).exists()) {
+      throw SongStorageException(
+        "The folder of \"${song.displayName}\" no longer exists, so its info "
+        "wasn't saved.",
+      );
+    }
+    await AtomicFileWriter.write(
+      target,
+      utf8.encode(jsonEncode(info)),
+      createFolders: false,
+    );
+    _changes.add(SongStorageChange(song.uid, SongStorageAction.info));
+  }
+
+  @override
+  Future<String> hashFile(Song song, String relPath) async {
+    final path = _filePath(song, relPath);
+    final result = await Isolate.run(() => _hashPath(path));
+    final hash = result.hash;
+    if (hash == null) {
+      throw SongStorageException(
+        "Couldn't read \"$path\" (${result.error}). Check that the file "
+        "exists and Toxen can read it.",
+      );
+    }
+    return hash;
+  }
+
+  @override
+  Future<SongFileStream> openRead(Song song, String relPath) async {
+    final path = _filePath(song, relPath);
+    try {
+      final length = await File(path).length();
+      return SongFileStream(length: length, open: () => File(path).openRead());
+    } on FileSystemException catch (error) {
+      throw SongStorageException(
+        "Couldn't read \"$path\" (${error.osError?.message ?? error.message}). "
+        "Check that the file exists and Toxen can read it.",
+        cause: error,
+      );
+    }
+  }
+
+  @override
+  Future<void> writeVerified(
+    Song song,
+    String relPath,
+    Stream<List<int>> data, {
+    required String sha256,
+  }) async {
+    final target = _filePath(song, relPath);
+    _checkWritable("\"$relPath\"");
+    if (!await Directory(_songDir(song)).exists()) {
+      throw SongStorageException(
+        "The folder of \"${song.displayName}\" no longer exists, so "
+        "\"$relPath\" wasn't saved.",
+      );
+    }
+    final temp = "$target$partSuffix";
+    try {
+      await Directory(p.dirname(target)).create(recursive: true);
+      final sink = File(temp).openWrite();
+      final String actual;
+      try {
+        final tee = data.map((chunk) {
+          sink.add(chunk);
+          return chunk;
+        });
+        actual = (await crypto.sha256.bind(tee).first).toString();
+        await sink.flush();
+      } finally {
+        await sink.close().catchError((Object _) {});
+      }
+      if (actual != sha256) {
+        throw SongStorageException(
+          "The downloaded \"$relPath\" doesn't match the hash the server "
+          "listed (got ${actual.substring(0, 12)}, expected "
+          "${sha256.substring(0, 12)}), so it wasn't saved. Try syncing again.",
+        );
+      }
+      await File(temp).rename(target);
+    } on FileSystemException catch (error) {
+      await _deleteQuietly(temp);
+      throw SongStorageException(
+        "Couldn't write \"$target\" (${error.osError?.message ?? error.message})."
+        " Check that Toxen can write to the folder and the disk isn't full.",
+        cause: error,
+      );
+    } catch (_) {
+      await _deleteQuietly(temp);
+      rethrow;
+    }
+    _changes.add(
+      SongStorageChange(song.uid, SongStorageAction.write, relPath: relPath),
+    );
+  }
+
+  @override
+  Future<void> moveFile(Song song, String from, String to) async {
+    final source = _filePath(song, from);
+    final target = _filePath(song, to);
+    _checkWritable("\"$to\"");
+    try {
+      await Directory(p.dirname(target)).create(recursive: true);
+      await File(source).rename(target);
+    } on FileSystemException catch (error) {
+      throw SongStorageException(
+        "Couldn't move \"$from\" to \"$to\" "
+        "(${error.osError?.message ?? error.message}).",
+        cause: error,
+      );
+    }
+    _changes
+      ..add(
+        SongStorageChange(song.uid, SongStorageAction.delete, relPath: from),
+      )
+      ..add(SongStorageChange(song.uid, SongStorageAction.write, relPath: to));
+  }
+
+  Future<void> _deleteQuietly(String path) async {
+    try {
+      await File(path).delete();
+    } on FileSystemException {
+      // A temp file that is already gone needs no cleanup
+    }
+  }
+
+  //#endregion
 
   @override
   Future<void> saveInfo(Song song) async {
@@ -491,6 +652,7 @@ final class LocalSongStorage implements SongStorage {
           if (p.basename(entity.path) != _toxenFolder) await visit(entity.path);
           continue;
         }
+        if (entity.path.endsWith(partSuffix)) continue;
         FileStat? stat;
         if (entity is Link) {
           stat = await FileStat.stat(entity.path);
@@ -538,6 +700,17 @@ final class LocalSongStorage implements SongStorage {
   }
 
   //#endregion
+}
+
+/// The sha256 of the file at [path], streamed, as lower-case hex. Runs in an
+/// isolate through [LocalSongStorage.hashFile].
+Future<({String? hash, String? error})> _hashPath(String path) async {
+  try {
+    final digest = await crypto.sha256.bind(File(path).openRead()).first;
+    return (hash: digest.toString(), error: null);
+  } on FileSystemException catch (error) {
+    return (hash: null, error: error.osError?.message ?? error.message);
+  }
 }
 
 class _FoundFile {

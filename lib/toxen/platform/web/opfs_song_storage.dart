@@ -1,6 +1,9 @@
 import "dart:async";
 import "dart:convert";
+import "dart:math";
 import "dart:typed_data";
+
+import "package:crypto/crypto.dart" as crypto;
 
 import "../../audio/audio_engine.dart";
 import "../../media_formats.dart";
@@ -9,6 +12,7 @@ import "../../song.dart";
 import "../../storage/song_info_builder.dart";
 import "../../storage/song_info_repair.dart";
 import "../../storage/song_storage.dart";
+import "../../storage/syncable_song_storage.dart";
 import "../../storage/utf8_text.dart";
 import "../../toxen_exception.dart";
 import "../folder_access.dart";
@@ -28,7 +32,7 @@ import "opfs_tree.dart";
 /// Like [LocalSongStorage], an `info.json` that exists but isn't a JSON
 /// object is rebuilt in memory when listed, and the first [saveInfo] keeps
 /// the original as `info.json.corrupt`.
-final class OpfsSongStorage implements SongStorage {
+final class OpfsSongStorage implements SyncableSongStorage {
   /// Opens the library in [tree], reported as [libraryPath]. With
   /// [isReadOnly], every write throws a [SongStorageException]. [newUid]
   /// makes the uid of an info that has none; it defaults to
@@ -45,6 +49,9 @@ final class OpfsSongStorage implements SongStorage {
 
   /// Folder inside a song or library folder that Toxen3 and sync ignore.
   static const _toxenFolder = ".toxen";
+
+  // Size of the chunks openRead streams, in bytes
+  static const _readChunk = 1 << 20;
 
   final OpfsTree _tree;
   final String Function() _newUid;
@@ -216,6 +223,159 @@ final class OpfsSongStorage implements SongStorage {
           ),
     ];
   }
+
+  //#region Sync
+
+  @override
+  Future<Map<String, Object?>?> readInfoJson(Song song) async {
+    final bytes = await _tree.readBytes([
+      ..._songDir(song),
+      SongStorage.infoFile,
+    ]);
+    if (bytes == null) return null;
+    Object? parsed;
+    try {
+      parsed = jsonDecode(decodeUtf8WithoutBom(bytes));
+    } on FormatException {
+      parsed = null;
+    }
+    if (parsed is! Map<String, Object?>) {
+      throw SongStorageException(
+        "The info.json of \"${song.uid}\" isn't a JSON object, so it can't be "
+        "synced. Fix or delete the file and reload the library.",
+      );
+    }
+    return parsed;
+  }
+
+  @override
+  Future<void> writeInfoJson(Song song, Map<String, Object?> info) async {
+    final dir = _songDir(song);
+    _checkWritable("the info of \"${song.uid}\"");
+    if (!await _tree.isDirectory(dir)) {
+      throw SongStorageException(
+        "The folder of \"${song.displayName}\" no longer exists, so its info "
+        "wasn't saved.",
+      );
+    }
+    await _tree.writeBytes(
+      [...dir, SongStorage.infoFile],
+      utf8.encode(jsonEncode(info)),
+      createParents: false,
+    );
+    _changes.add(SongStorageChange(song.uid, SongStorageAction.info));
+  }
+
+  /// Reads the whole file to hash it: the browser tree has no streaming
+  /// read, so a very large file is held in memory while it is hashed.
+  @override
+  Future<String> hashFile(Song song, String relPath) async {
+    final bytes = await _tree.readBytes(_filePath(song, relPath));
+    if (bytes == null) {
+      throw SongStorageException(
+        "\"$relPath\" of \"${song.displayName}\" doesn't exist, so it can't "
+        "be hashed.",
+      );
+    }
+    return crypto.sha256.convert(bytes).toString();
+  }
+
+  @override
+  Future<SongFileStream> openRead(Song song, String relPath) async {
+    final path = _filePath(song, relPath);
+    final name = path.last;
+    final entries = await _tree.list(
+      path.sublist(0, path.length - 1),
+      withStats: true,
+    );
+    final entry = entries
+        .where((entry) => !entry.isDirectory && entry.name == name)
+        .firstOrNull;
+    if (entry == null) {
+      throw SongStorageException(
+        "\"$relPath\" of \"${song.displayName}\" doesn't exist, so it can't "
+        "be read.",
+      );
+    }
+    return SongFileStream(length: entry.sizeBytes, open: () => _chunks(path));
+  }
+
+  Stream<List<int>> _chunks(List<String> path) async* {
+    final bytes = await _tree.readBytes(path);
+    if (bytes == null) {
+      throw SongStorageException(
+        "\"${path.join("/")}\" was deleted while it was being read.",
+      );
+    }
+    for (var start = 0; start < bytes.length; start += _readChunk) {
+      yield Uint8List.sublistView(
+        bytes,
+        start,
+        min(start + _readChunk, bytes.length),
+      );
+    }
+  }
+
+  /// The browser tree writes a whole file at once, so [data] is collected in
+  /// memory, checked, then written atomically.
+  @override
+  Future<void> writeVerified(
+    Song song,
+    String relPath,
+    Stream<List<int>> data, {
+    required String sha256,
+  }) async {
+    final dir = _songDir(song);
+    final target = _filePath(song, relPath);
+    _checkWritable("\"$relPath\"");
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in data) {
+      builder.add(chunk);
+    }
+    final bytes = builder.takeBytes();
+    final actual = crypto.sha256.convert(bytes).toString();
+    if (actual != sha256) {
+      throw SongStorageException(
+        "The downloaded \"$relPath\" doesn't match the hash the server "
+        "listed (got ${actual.substring(0, 12)}, expected "
+        "${sha256.substring(0, 12)}), so it wasn't saved. Try syncing again.",
+      );
+    }
+    if (!await _tree.isDirectory(dir)) {
+      throw SongStorageException(
+        "The folder of \"${song.displayName}\" no longer exists, so "
+        "\"$relPath\" wasn't saved.",
+      );
+    }
+    await _tree.writeBytes(target, bytes, existingParents: dir.length);
+    _changes.add(
+      SongStorageChange(song.uid, SongStorageAction.write, relPath: relPath),
+    );
+  }
+
+  @override
+  Future<void> moveFile(Song song, String from, String to) async {
+    final dir = _songDir(song);
+    final source = _filePath(song, from);
+    final target = _filePath(song, to);
+    _checkWritable("\"$to\"");
+    final bytes = await _tree.readBytes(source);
+    if (bytes == null) {
+      throw SongStorageException(
+        "\"$from\" of \"${song.displayName}\" doesn't exist, so it can't be "
+        "moved to \"$to\".",
+      );
+    }
+    await _tree.writeBytes(target, bytes, existingParents: dir.length);
+    await _tree.delete(source);
+    _changes
+      ..add(
+        SongStorageChange(song.uid, SongStorageAction.delete, relPath: from),
+      )
+      ..add(SongStorageChange(song.uid, SongStorageAction.write, relPath: to));
+  }
+
+  //#endregion
 
   @override
   Future<void> saveInfo(Song song) async {

@@ -441,6 +441,167 @@ void opfsStorageSuite(String name, OpfsTree Function() newTree) {
         "order.json",
       ]);
     });
+
+    group("sync", () {
+      // sha256 of "hello"
+      const hello =
+          "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+
+      test("readInfoJson keeps unknown keys and writeInfoJson writes them "
+          "back as given", () async {
+        await seed(
+          "A/info.json",
+          jsonEncode({
+            "uid": "u",
+            "artist": null,
+            "futureKey": {
+              "deep": [1, 2],
+            },
+          }),
+        );
+        final storage = open();
+        final events = <SongStorageChange>[];
+        storage.changes.listen(events.add);
+        expect(await storage.readInfoJson(songIn("A")), {
+          "uid": "u",
+          "artist": null,
+          "futureKey": {
+            "deep": [1, 2],
+          },
+        });
+
+        await storage.writeInfoJson(songIn("A"), {"uid": "u", "x": null});
+        expect(await readBack("A/info.json"), '{"uid":"u","x":null}');
+        await Future<void>.delayed(Duration.zero);
+        expect(events.single.action, SongStorageAction.info);
+      });
+
+      test("readInfoJson is null for a missing file and throws for a "
+          "damaged one", () async {
+        await seed("Bad/info.json", "[1]");
+        await seed("Empty/a.bin", "x");
+        final storage = open();
+        expect(await storage.readInfoJson(songIn("Empty")), isNull);
+        await expectLater(
+          storage.readInfoJson(songIn("Bad")),
+          throwsA(isA<SongStorageException>()),
+        );
+      });
+
+      test(
+        "hashFile gives the sha256 and openRead length and fresh streams",
+        () async {
+          await seed("A/a.bin", "hello");
+          final storage = open();
+          expect(await storage.hashFile(songIn("A"), "a.bin"), hello);
+          await expectLater(
+            storage.hashFile(songIn("A"), "missing.bin"),
+            throwsA(isA<SongStorageException>()),
+          );
+          final stream = await storage.openRead(songIn("A"), "a.bin");
+          expect(stream.length, 5);
+          for (var i = 0; i < 2; i++) {
+            final chunks = await stream.open().toList();
+            expect(
+              utf8.decode([for (final chunk in chunks) ...chunk]),
+              "hello",
+            );
+          }
+          await expectLater(
+            storage.openRead(songIn("A"), "missing.bin"),
+            throwsA(isA<SongStorageException>()),
+          );
+        },
+      );
+
+      test(
+        "writeVerified writes a verified file and refuses a tampered one",
+        () async {
+          await seed("A/dir/a.bin", "old");
+          final storage = open();
+          final events = <SongStorageChange>[];
+          storage.changes.listen(events.add);
+          await storage.writeVerified(
+            songIn("A"),
+            "dir/a.bin",
+            Stream.fromIterable([utf8.encode("hel"), utf8.encode("lo")]),
+            sha256: hello,
+          );
+          expect(await readBack("A/dir/a.bin"), "hello");
+          await Future<void>.delayed(Duration.zero);
+          expect(events.single.action, SongStorageAction.write);
+
+          await expectLater(
+            storage.writeVerified(
+              songIn("A"),
+              "dir/a.bin",
+              Stream.value(utf8.encode("tampered")),
+              sha256: "0" * 64,
+            ),
+            throwsA(isA<SongStorageException>()),
+          );
+          expect(await readBack("A/dir/a.bin"), "hello");
+        },
+      );
+
+      test("writeVerified never creates the song folder", () async {
+        final storage = open();
+        await expectLater(
+          storage.writeVerified(
+            songIn("Gone"),
+            "a.bin",
+            Stream.value(utf8.encode("hello")),
+            sha256: hello,
+          ),
+          throwsA(isA<SongStorageException>()),
+        );
+        expect(await tree.isDirectory(["Gone"]), isFalse);
+      });
+
+      test(
+        "moveFile moves inside the song and emits delete then write",
+        () async {
+          await seed("A/old/a.bin", "hello");
+          final storage = open();
+          final events = <SongStorageChange>[];
+          storage.changes.listen(events.add);
+          await storage.moveFile(songIn("A"), "old/a.bin", "new/b.bin");
+          expect(await readBack("A/old/a.bin"), isNull);
+          expect(await readBack("A/new/b.bin"), "hello");
+          await Future<void>.delayed(Duration.zero);
+          expect(events.map((event) => event.action), [
+            SongStorageAction.delete,
+            SongStorageAction.write,
+          ]);
+          await expectLater(
+            storage.moveFile(songIn("A"), "nothing.bin", "x.bin"),
+            throwsA(isA<SongStorageException>()),
+          );
+        },
+      );
+
+      test("a read-only library refuses the sync writes", () async {
+        await seed("A/a.bin", "hello");
+        final storage = open(readOnly: true);
+        await expectLater(
+          storage.writeInfoJson(songIn("A"), {"uid": "u"}),
+          throwsA(isA<SongStorageException>()),
+        );
+        await expectLater(
+          storage.writeVerified(
+            songIn("A"),
+            "a.bin",
+            Stream.value([1]),
+            sha256: hello,
+          ),
+          throwsA(isA<SongStorageException>()),
+        );
+        await expectLater(
+          storage.moveFile(songIn("A"), "a.bin", "b.bin"),
+          throwsA(isA<SongStorageException>()),
+        );
+      });
+    });
   });
 }
 
