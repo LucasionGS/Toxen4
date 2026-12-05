@@ -698,11 +698,11 @@ Phase 7 audit: [phase7-parity.md](phase7-parity.md) counts the Phase 7 rows by s
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| DL-01 | `toxen://` registration | `toxen://` scheme registration | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 | Linux: `MimeType=x-scheme-handler/toxen;` in `packaging/linux/dev.ionnet.toxen.desktop` with `Exec=toxen %u`. Windows: installer, plus HKCU `Software\Classes\toxen` on start when missing or stale (not in debug builds). Android: `VIEW` intent filter (verified in the built APK's manifest). iOS URL scheme is the iOS builder's |
+| DL-01 | `toxen://` registration | `toxen://` scheme registration | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 | Linux: `MimeType=x-scheme-handler/toxen;` in `packaging/linux/dev.ionnet.toxen.desktop` with `Exec=toxen4 %U`. Windows: installer, plus HKCU `Software\Classes\toxen` on start when missing or stale (not in debug builds). Android: `VIEW` intent filter (verified in the built APK's manifest). macOS and iOS: `CFBundleURLSchemes` in `Info.plist`, delivered through `AppleLinks` and `AppleAppInstance` |
 | DL-02 | Delivery | `toxen/platform/DeepLinkHandler` over `AppInstance` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 | Done: launch args + forwarded launches; queued in the runner until Dart asks and in the handler until `onPremium`/`onFiles` are set; 2048 char limit kept. Unit tests with a fake channel; Linux end to end in `tool/single_instance_check` |
 | DL-03 | `toxen://open` | `toxen/platform/DeepLinkHandler` open | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 | Done: the runner focuses the window; Dart only logs. Verified on Linux |
 | DL-04 | `toxen://extension/<storeId>` | — (dropped for now) | — | — | — | — | — | — | — | Extensions dropped for now (§2.7) |
-| DL-05 | `toxen://premium` | `toxen/platform/DeepLinkHandler.onPremium` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 | §2.9. Parsed and routed (verified on Linux); the account UI still has to set `onPremium` (refresh the account, open storage and upgrade settings) |
+| DL-05 | `toxen://premium` | `toxen/platform/DeepLinkHandler.onPremium` | ✓ | ✓ | ✓ | ✓ | ✓ | — | 8 | Done: §2.9. `ShellEventsHost` sets `onPremium`: refreshes the account and opens Settings on the Sync tab (storage and upgrades). Launch files go to `ToxenPlatform.openFiles` through `onFiles` |
 
 ## Planned but not built
 
