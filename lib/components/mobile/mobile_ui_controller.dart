@@ -77,10 +77,10 @@ class MobileUiController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Opens the hero player. It is the "now playing" screen, so the panel and
-  /// the sheet close (Toxen3 `MobilePlayer.tsx:96-99`).
+  /// Opens the hero player over the open panel and closes the sheet. The
+  /// panel stays open underneath, so closing the hero (or back) returns to
+  /// the list it was opened from.
   void openHero() {
-    _shell.closePanel();
     _isSheetOpen = false;
     _isHeroOpen = true;
     notifyListeners();

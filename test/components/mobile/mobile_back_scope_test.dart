@@ -93,6 +93,25 @@ void main() {
     expect(exits, 1);
   });
 
+  testWidgets("back from the hero player returns to the open library", (
+    tester,
+  ) async {
+    await pumpScope(tester);
+    ui.selectSection("songPanel");
+    ui.openHero();
+    await tester.pump();
+    expect(shell.isPanelOpen, isTrue, reason: "the hero opens over the panel");
+
+    await back(tester);
+    expect(ui.isHeroOpen, isFalse);
+    expect(shell.isPanelOpen, isTrue);
+    expect(shell.section, "songPanel");
+
+    await back(tester);
+    expect(shell.isPanelOpen, isFalse);
+    expect(exits, 0);
+  });
+
   testWidgets("the hero player closes before anything under it", (
     tester,
   ) async {
