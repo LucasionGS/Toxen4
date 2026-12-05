@@ -376,15 +376,16 @@ void main() {
     });
 
     test("a blob over the quota is refused with the numbers", () async {
+      // Uncommitted blobs don't count towards usage, so one blob alone has
+      // to be bigger than the quota.
       final env = _Env(quota: 10);
-      await env.upload("12345678");
-      final big = _bytes("0123456789");
+      final big = _bytes("0123456789A");
       final refusal = _refusal<QuotaRefusal>(
         await env.api.putBlob(_sha(big), _stream(big)),
         413,
       );
       expect(refusal.storageQuota, 10);
-      expect(refusal.required, 10);
+      expect(refusal.required, 11);
     });
   });
 
