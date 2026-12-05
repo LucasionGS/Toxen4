@@ -1,6 +1,7 @@
 import "package:material_ui/material_ui.dart";
 
 import "../../toxen/media_formats.dart";
+import "../../toxen/platform/picked_file.dart";
 import "../../toxen/song.dart";
 import "../../toxen/storage/song_file_names.dart";
 import "../../toxen/storage/song_storage.dart";
@@ -24,11 +25,10 @@ abstract interface class BackgroundFileSource {
   /// Whether [addFile] works.
   bool get canAdd;
 
-  /// Copies the file at the absolute path [diskPath] into the folder and
-  /// returns the name it has there, which differs from the file's own name
-  /// when the folder already has another file of that name. Throws a
-  /// `ToxenException` when it can't.
-  Future<String> addFile(String diskPath);
+  /// Copies [file] into the folder and returns the name it has there, which
+  /// differs from the file's own name when the folder already has another
+  /// file of that name. Throws a `ToxenException` when it can't.
+  Future<String> addFile(PickedFile file);
 
   /// Whether [deleteFile] works.
   bool get canDelete;
@@ -81,9 +81,17 @@ final class SongImageSource implements BackgroundFileSource {
   bool get canAdd => song.storage?.isReadOnly == false;
 
   @override
-  Future<String> addFile(String diskPath) async {
-    final name = diskPath.split(RegExp(r"[/\\]")).last;
-    return SongFileNames.copyDiskFile(_storage, song, name, diskPath);
+  Future<String> addFile(PickedFile file) async {
+    final path = file.path;
+    if (path != null) {
+      return SongFileNames.copyDiskFile(_storage, song, file.name, path);
+    }
+    return SongFileNames.writeBytes(
+      _storage,
+      song,
+      file.name,
+      await file.readBytes(),
+    );
   }
 
   @override

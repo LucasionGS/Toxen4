@@ -95,7 +95,7 @@ class _BackgroundFileSelectorState extends State<BackgroundFileSelector> {
   Future<void> _browseForFile() async {
     final platform = ToxenScope.of(context).platform;
     try {
-      final picked = await platform.pickFiles(
+      final picked = await platform.pickFileData(
         kind: PickFileKind.images,
         title: "Select Background Image",
       );

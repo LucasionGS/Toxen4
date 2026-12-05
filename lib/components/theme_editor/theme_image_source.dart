@@ -1,8 +1,6 @@
 import "package:material_ui/material_ui.dart";
-import "package:path/path.dart" as p;
 
 import "../../toxen/media_formats.dart";
-import "../../toxen/platform/folder_access.dart";
 import "../../toxen/platform/toxen_platform.dart";
 import "../../toxen/theme/theme_model.dart";
 import "../../toxen/theme/themes.dart";
@@ -69,22 +67,12 @@ final class ThemeImageSource implements BackgroundFileSource {
   }
 
   @override
-  bool get canAdd => !platform.isWeb && !platform.appData.isReadOnly;
+  bool get canAdd => !platform.appData.isReadOnly;
 
   @override
-  Future<String> addFile(String diskPath) async {
-    final FolderAccess source = platform.openFolder(
-      p.dirname(diskPath),
-      readOnly: true,
-    );
-    final name = p.basename(diskPath);
-    final bytes = await source.readBytes(name);
-    if (bytes == null) {
-      throw ThemeException(
-        "Toxen couldn't read \"$diskPath\". Check that the file still exists.",
-      );
-    }
-    return Themes.stageImage(theme, kind, bytes, extensionOf(name));
+  Future<String> addFile(PickedFile file) async {
+    final bytes = await file.readBytes();
+    return Themes.stageImage(theme, kind, bytes, extensionOf(file.name));
   }
 
   @override
