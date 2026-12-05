@@ -1,0 +1,15 @@
+[package]
+name = "toxen_discord"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+discord-rich-presence = "1.1"
+thiserror = "2"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json = "1"

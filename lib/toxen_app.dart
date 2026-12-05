@@ -78,6 +78,14 @@ class _ToxenAppState extends State<ToxenApp> {
     } on Object catch (error) {
       debugPrint("Closing the media session failed: $error");
     }
+    // Clears the presence, so Discord doesn't keep showing a song that ended
+    try {
+      await widget.startup.discordPresenceBridge?.dispose().timeout(
+        const Duration(seconds: 2),
+      );
+    } on Object catch (error) {
+      debugPrint("Closing Discord presence failed: $error");
+    }
     player.dispose();
     await player.engine.dispose();
     return AppExitResponse.exit;

@@ -2,9 +2,12 @@ import "dart:async";
 
 import "package:flutter/foundation.dart";
 
+import "components/about/app_version.dart";
+import "components/notifications/notify.dart";
 import "src/rust/api/ping.dart" as native;
 import "src/rust/frb_generated.dart";
 import "toxen/audio/soloud_audio_engine.dart";
+import "toxen/discord_presence_bridge.dart";
 import "toxen/import/toxen3_importer.dart";
 import "toxen/media_session_bridge.dart";
 import "toxen/music_player_controller.dart";
@@ -45,6 +48,7 @@ class StartupResult {
     required this.platform,
     required this.player,
     required this.mediaSessionBridge,
+    required this.discordPresenceBridge,
     required this.importer,
     required this.steps,
     required this.autoplay,
@@ -59,6 +63,10 @@ class StartupResult {
   /// Mirrors [player] into the OS media controls, or `null` when the
   /// platform has none or they couldn't be connected. Disposed on exit.
   final MediaSessionBridge? mediaSessionBridge;
+
+  /// Mirrors [player] into Discord rich presence, or `null` where there is
+  /// no desktop Discord. Disposed on exit.
+  final DiscordPresenceBridge? discordPresenceBridge;
 
   /// Imports a Toxen3 installation.
   final Toxen3Importer importer;
@@ -159,6 +167,26 @@ Future<StartupResult> bootstrap() async {
     }
   }
 
+  // Connects in the background and fails quietly when Discord isn't
+  // running: the bridge gives up after a few failed attempts
+  DiscordPresenceBridge? discordPresenceBridge;
+  if (platform.discordPresence.isAvailable) {
+    final bridge = DiscordPresenceBridge(
+      player: player,
+      presence: platform.discordPresence,
+      largeText: _discordLargeText,
+      settingChanges: Settings.events.changed,
+    );
+    bridge.errors.listen(Notify.error);
+    steps.add(
+      await _runStep("Discord", () async {
+        bridge.start();
+        return Settings.get(SettingKeys.discordPresence) ? "on" : "off";
+      }),
+    );
+    discordPresenceBridge = bridge;
+  }
+
   steps.add(
     await _runStep("ffmpeg", () async {
       final path = await platform.mediaTools.findFfmpeg();
@@ -188,6 +216,7 @@ Future<StartupResult> bootstrap() async {
     platform: platform,
     player: player,
     mediaSessionBridge: mediaSessionBridge,
+    discordPresenceBridge: discordPresenceBridge,
     importer: Toxen3Importer(platform),
     steps: steps,
     autoplay:
@@ -222,6 +251,13 @@ void configureSettingsResolver({
     ),
   );
 }
+
+/// The tooltip of the large image on the Discord presence: Toxen's version,
+/// with "Developer Mode" in a build that isn't a release (Toxen3
+/// `Discord.ts`).
+const _discordLargeText = kReleaseMode
+    ? "Toxen $appVersion"
+    : "Toxen $appVersion | Developer Mode";
 
 /// How long the media session may take to connect before startup goes on
 /// without it.

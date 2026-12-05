@@ -103,3 +103,9 @@ class UnsyncedChangesException extends SyncException {
         "yet. Sync it first, or remove the download anyway to lose them.",
       );
 }
+
+/// Discord isn't running or stopped accepting the rich presence.
+class DiscordException extends ToxenException {
+  /// Creates a Discord exception.
+  const DiscordException(super.message, {super.cause});
+}

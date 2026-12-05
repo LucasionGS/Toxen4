@@ -1,5 +1,6 @@
 import "../media_formats.dart";
 import "../storage/song_storage.dart";
+import "discord_presence.dart";
 import "folder_access.dart";
 import "media_session.dart";
 import "media_tools.dart";
@@ -157,6 +158,10 @@ abstract interface class ToxenPlatform {
   /// keys), or [NoMediaSession]. Only `bootstrap.dart` starts it, so the
   /// tools never register one.
   MediaSession get mediaSession;
+
+  /// Discord rich presence (`DIS-*`), or [NoDiscordPresence] where there is
+  /// no desktop Discord. Only `bootstrap.dart` connects it.
+  DiscordPresence get discordPresence;
 }
 
 /// What [ToxenPlatform.pickFiles] lets the user choose.

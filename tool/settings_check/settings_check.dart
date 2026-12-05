@@ -21,8 +21,10 @@ import "package:toxen/theme/toxen_theme_scope.dart";
 import "package:toxen/toxen/import/toxen3_importer.dart";
 import "package:toxen/toxen/music_player_controller.dart";
 import "package:toxen/toxen/platform/desktop_window_controller.dart";
+import "package:toxen/toxen/platform/discord_presence.dart";
 import "package:toxen/toxen/platform/folder_access.dart";
 import "package:toxen/toxen/platform/memory_folder_access.dart";
+import "package:toxen/toxen/platform/no_discord_presence.dart";
 import "package:toxen/toxen/platform/no_media_tools.dart";
 import "package:toxen/toxen/platform/toxen_platform.dart";
 import "package:toxen/toxen/platform/window_controller.dart";
@@ -57,6 +59,9 @@ class _CheckPlatform implements ToxenPlatform {
 
   @override
   Stream<List<PickedFile>> get fileDrops => const Stream.empty();
+
+  @override
+  DiscordPresence get discordPresence => const NoDiscordPresence();
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>

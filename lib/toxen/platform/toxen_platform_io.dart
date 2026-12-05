@@ -12,12 +12,15 @@ import "../storage/song_storage.dart";
 import "../toxen_exception.dart";
 import "audio_service_media_session.dart";
 import "desktop_window_controller.dart";
+import "discord_presence.dart";
 import "folder_access.dart";
 import "io_folder_access.dart";
 import "media_session.dart";
 import "media_tools.dart";
+import "no_discord_presence.dart";
 import "no_media_tools.dart";
 import "process_media_tools.dart";
+import "rust_discord_presence.dart";
 import "toxen_platform.dart";
 import "window_controller.dart";
 
@@ -297,6 +300,11 @@ final class ToxenPlatformIo implements ToxenPlatform {
 
   @override
   late final MediaSession mediaSession = AudioServiceMediaSession();
+
+  @override
+  late final DiscordPresence discordPresence = isDesktop
+      ? const RustDiscordPresence()
+      : const NoDiscordPresence();
 
   /// The user's home folder from `HOME` (`USERPROFILE` on Windows), as
   /// Toxen3's `os.homedir()` reads it.

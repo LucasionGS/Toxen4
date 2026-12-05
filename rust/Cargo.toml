@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["toxen_native"]
+members = ["toxen_native", "crates/toxen_discord"]
 
 [workspace.package]
 edition = "2024"

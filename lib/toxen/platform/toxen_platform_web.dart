@@ -4,9 +4,11 @@ import "../media_session_bridge.dart";
 import "../song_library.dart";
 import "../storage/song_storage.dart";
 import "../toxen_exception.dart";
+import "discord_presence.dart";
 import "folder_access.dart";
 import "media_session.dart";
 import "media_tools.dart";
+import "no_discord_presence.dart";
 import "no_media_tools.dart";
 import "toxen_platform.dart";
 import "web/web_fetch.dart";
@@ -141,6 +143,9 @@ final class ToxenPlatformWeb implements ToxenPlatform {
 
   @override
   MediaTools get mediaTools => const NoMediaTools();
+
+  @override
+  DiscordPresence get discordPresence => const NoDiscordPresence();
 
   @override
   late final MediaSession mediaSession = createWebMediaSession(

@@ -10,5 +10,8 @@ crate-type = ["cdylib", "staticlib"]
 [dependencies]
 flutter_rust_bridge = "=2.13.0"
 
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+toxen_discord = { path = "../crates/toxen_discord" }
+
 [lints]
 workspace = true

@@ -4,6 +4,7 @@ import "dart:math" as math;
 import "package:flutter/foundation.dart";
 
 import "audio/audio_engine.dart";
+import "discord_presence_bridge.dart";
 import "media_formats.dart";
 import "media_session_bridge.dart";
 import "platform/media_tools.dart";
@@ -31,7 +32,7 @@ import "toxen_exception.dart";
 /// Never shows UI: failures go out on [events] as sentences, and the UI
 /// notifies.
 class MusicPlayerController extends ChangeNotifier
-    implements MediaSessionPlayer {
+    implements MediaSessionPlayer, DiscordPresencePlayer {
   /// Creates a controller that plays through [engine] and transcodes with
   /// [mediaTools]. Call [init] before use.
   MusicPlayerController({

@@ -2,12 +2,14 @@ import "package:material_ui/material_ui.dart";
 
 import "../../../theme/kit/toxen_checkbox.dart";
 import "../../../toxen/settings.dart";
+import "../../shell/toxen_scope.dart";
 import "../setting_actions.dart";
 import "../settings_page.dart";
 
-/// Settings > Advanced (Toxen3 `SettingsPanel.tsx`; SET-32, SET-34, SET-72).
+/// Settings > Advanced (Toxen3 `SettingsPanel.tsx`; SET-32, SET-34, SET-35,
+/// SET-36, SET-72, DIS-06).
 ///
-/// Discord presence joins in Phase 7.
+/// The Discord checkboxes show only where Discord presence is available.
 ///
 /// Reads services with `ToxenScope.of(context)`.
 class AdvancedTab extends StatelessWidget {
@@ -16,6 +18,10 @@ class AdvancedTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasDiscord = ToxenScope.of(context)
+        .platform
+        .discordPresence
+        .isAvailable;
     return ListenableBuilder(
       listenable: Settings.listenable,
       builder: (context, child) => SettingsPage(
@@ -49,6 +55,27 @@ class AdvancedTab extends StatelessWidget {
             label: "Progress Bar: Show milliseconds",
             help: "Enables showing the milliseconds in the progress bar.",
           ),
+          if (hasDiscord) ...[
+            ToxenCheckbox(
+              value: Settings.get(SettingKeys.discordPresence),
+              onChanged: (value) =>
+                  applySetting(SettingKeys.discordPresence, value),
+              label: "Discord Presence",
+              help:
+                  "Enables Discord presence integration. It will show you "
+                  "are using Toxen in your status.",
+            ),
+            ToxenCheckbox(
+              value: Settings.get(SettingKeys.discordPresenceDetailed),
+              onChanged: (value) =>
+                  applySetting(SettingKeys.discordPresenceDetailed, value),
+              label: "Discord Presence: Show details",
+              help:
+                  "Enables a detailed activity status in Discord presence. "
+                  "It'll show what song you are listening to, and how far "
+                  "into it you are.",
+            ),
+          ],
         ],
       ),
     );
