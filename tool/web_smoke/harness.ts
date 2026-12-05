@@ -63,16 +63,32 @@ export async function serveBuild(buildDir: string, isIsolated: boolean): Promise
 }
 
 /**
- * Opens a headless, muted browser. Chromium gets a throwaway profile instead of an incognito context, because
- * apps can't be installed from incognito. `close` also deletes that profile.
+ * Whether this process runs on a display that `xvfb-run` made. `xvfb-run` points `XAUTHORITY` at a file in its
+ * own temporary folder, which a desktop session never does.
+ */
+export function isOnXvfb(): boolean {
+  return (Deno.env.get("XAUTHORITY") ?? "").includes("xvfb-run");
+}
+
+/**
+ * Opens a muted browser: headless, or with `onXvfb` a normal window on the virtual display `xvfb-run` made, which
+ * gives Firefox WebGL (headless Firefox falls back to CPU rendering, slow enough to starve the page). Chromium gets
+ * a throwaway profile instead of an incognito context, because apps can't be installed from incognito. `close`
+ * also deletes that profile.
+ *
+ * @throws When `onXvfb` is set but the process isn't running under `xvfb-run`, so no window reaches a real screen.
  */
 export async function openBrowser(
   browserName: BrowserName,
+  onXvfb = false,
 ): Promise<{ context: BrowserContext; close: () => Promise<void> }> {
+  if (onXvfb && !isOnXvfb()) {
+    throw new Error("--xvfb opens a browser window, so it only runs under xvfb-run: xvfb-run -a <command>.");
+  }
   const viewport = { width: 1280, height: 720 };
   if (browserName === "firefox") {
     const browser = await firefox.launch({
-      headless: true,
+      headless: !onXvfb,
       firefoxUserPrefs: {
         "media.volume_scale": "0.0",
         "media.autoplay.default": 0,
@@ -85,7 +101,7 @@ export async function openBrowser(
   const profile = await Deno.makeTempDir({ prefix: "toxen-web-smoke-" });
   const context = await chromium.launchPersistentContext(profile, {
     executablePath: await findChromium(),
-    headless: true,
+    headless: !onXvfb,
     viewport,
     deviceScaleFactor: 1,
     args: [

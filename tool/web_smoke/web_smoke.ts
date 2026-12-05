@@ -15,6 +15,8 @@
  *   --no-isolation    Serve without the COOP/COEP/CORP headers, as a host that can't set them would. The Rust
  *                     step must then fail with a message naming the missing headers; the rest must pass.
  *   --firefox         Run in Playwright's Firefox (`npx playwright@1.57.0 install firefox`) instead of Chromium.
+ *   --xvfb            Open a normal browser window instead of a headless one. Only runs under `xvfb-run`; gives
+ *                     Firefox WebGL, without which it renders on the CPU and becomes very slow.
  *
  * Set `CHROME` to the Chromium binary when it isn't found on the usual paths.
  */
@@ -26,8 +28,8 @@ const TIMEOUT_MS = 60_000;
 
 const flags = new Set(Deno.args.filter((arg) => arg.startsWith("--")));
 for (const flag of flags) {
-  if (!["--probe", "--no-isolation", "--firefox"].includes(flag)) {
-    console.error(`Unknown option ${flag}. Options are --probe, --no-isolation and --firefox.`);
+  if (!["--probe", "--no-isolation", "--firefox", "--xvfb"].includes(flag)) {
+    console.error(`Unknown option ${flag}. Options are --probe, --no-isolation, --firefox and --xvfb.`);
     Deno.exit(2);
   }
 }
@@ -44,7 +46,7 @@ const results = new Map<string, string>();
 const errors: string[] = [];
 const loaded = new Set<string>();
 let installErrors: string[] | null = null;
-const browser = await openBrowser(browserName);
+const browser = await openBrowser(browserName, flags.has("--xvfb"));
 try {
   const page = await browser.context.newPage();
   page.on("pageerror", (error) => errors.push(error.message));

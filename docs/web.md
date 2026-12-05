@@ -176,6 +176,26 @@ tool/web_smoke/with_null_sink.sh deno run -A --node-modules-dir=none tool/web_sm
   `with_null_sink.sh` starts a private PipeWire with just a null sink (and WirePlumber with every device monitor
   off) in a temporary folder; without it Firefox's `AudioContext` never starts.
 - `--node-modules-dir=none` stops Deno from using a `package.json` in a parent folder.
+- Headless Firefox has no WebGL, so CanvasKit draws on the CPU and starves the page: importing two short songs
+  took about 60 s, against 1 s with WebGL. `--xvfb` opens a normal window instead, and refuses to run unless
+  `xvfb-run` made the display, so nothing shows on a real screen.
 
-`flutter test --platform chrome test/web/` runs the media session tests in headless Chrome. The normal
-`flutter test` skips them (`@TestOn("browser")`).
+## Exit check (Phase 6)
+
+```bash
+tool/build_web.sh
+deno run -A --node-modules-dir=none tool/web_smoke/web_exit.ts
+xvfb-run -a tool/web_smoke/with_null_sink.sh \
+  deno run -A --node-modules-dir=none tool/web_smoke/web_exit.ts --firefox --xvfb
+```
+
+`web_exit.ts` drops two generated sounds and a text file onto the window, waits for the songs in OPFS, reloads,
+checks the library still has them, presses next track through the browser's media session, and checks it
+plays and pauses with no console errors. Screenshots and the page's console go to `build/web_exit/`.
+
+`flutter test --platform chrome test/web/` runs the OPFS storage and media session tests in headless Chrome.
+The normal `flutter test` runs the shared storage suite on an in-memory tree and skips the rest
+(`@TestOn("browser")`).
+
+`tool/web_visualizer_check/` renders all 85 visualizer cases on CanvasKit and skwasm and compares them with the
+desktop references (see its header for the commands).

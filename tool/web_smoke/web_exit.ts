@@ -3,13 +3,16 @@
  * still in the library, then play one through the browser's media session and screenshot the visualizer.
  *
  * Needs a build from `tool/build_web.sh` and ffmpeg (to make the test tones). Firefox also needs the private
- * sound server, so run it through `with_null_sink.sh`.
+ * sound server, so run it through `with_null_sink.sh`, and `--xvfb` under `xvfb-run` for WebGL:
+ * `xvfb-run -a tool/web_smoke/with_null_sink.sh deno run -A --node-modules-dir=none tool/web_smoke/web_exit.ts --firefox --xvfb`.
  *
  * Usage: `deno run -A --node-modules-dir=none tool/web_smoke/web_exit.ts [build dir] [options]`
  *
  * Options:
  *   --firefox         Run in Playwright's Firefox instead of Chromium.
  *   --no-isolation    Serve without the COOP/COEP/CORP headers.
+ *   --xvfb            Open a normal browser window instead of a headless one. Only runs under `xvfb-run`; gives
+ *                     Firefox WebGL, without which it renders on the CPU and becomes very slow.
  *
  * Screenshots and the page's console go to `build/web_exit/<browser>-*`.
  */
@@ -29,8 +32,8 @@ const NOT_A_SONG = "notes.txt";
 
 const flags = new Set(Deno.args.filter((arg) => arg.startsWith("--")));
 for (const flag of flags) {
-  if (!["--firefox", "--no-isolation"].includes(flag)) {
-    console.error(`Unknown option ${flag}. Options are --firefox and --no-isolation.`);
+  if (!["--firefox", "--no-isolation", "--xvfb"].includes(flag)) {
+    console.error(`Unknown option ${flag}. Options are --firefox, --no-isolation and --xvfb.`);
     Deno.exit(2);
   }
 }
@@ -110,7 +113,7 @@ for (const tone of TONES) {
 files.push({ name: NOT_A_SONG, base64: btoa("not a song"), type: "text/plain" });
 
 const server = await serveBuild(buildDir, isIsolated);
-const browser = await openBrowser(browserName);
+const browser = await openBrowser(browserName, flags.has("--xvfb"));
 const errors: string[] = [];
 const consoleLines: string[] = [];
 const stamps: number[] = [];
