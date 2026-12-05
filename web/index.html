@@ -36,13 +36,18 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Toxen">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#202124">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
   <title>Toxen</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    /* The theme's background while the app loads, instead of a white flash */
+    html, body { margin: 0; background: #202124; }
+  </style>
 </head>
 <body>
   <script src="assets/packages/flutter_soloud/web/init_soloud.js" defer></script>

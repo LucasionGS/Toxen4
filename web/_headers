@@ -1,0 +1,14 @@
+# Response headers for static hosts that read a `_headers` file (Cloudflare Pages, Netlify).
+# nginx, Caddy and Apache equivalents are in docs/web.md.
+#
+# COOP and COEP make the page cross-origin isolated, which gives the threaded soloud (AudioWorklet) and Rust
+# builds SharedArrayBuffer. Without them the app still runs, single-threaded (docs/web.md).
+# Cache-Control makes browsers revalidate every file, so a deploy is picked up on the next load; unchanged
+# files answer 304.
+
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
