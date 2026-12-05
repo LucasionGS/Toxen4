@@ -72,7 +72,8 @@ final class NowPlaying {
   /// The length, or `null` while unknown.
   final Duration? duration;
 
-  /// A `file:` URI of the image shown as artwork, or `null`.
+  /// The image shown as artwork: a `file:` URI, a `toxen-song:` URI
+  /// ([SongFileUri]) for songs without files on disk, or `null`.
   final Uri? artwork;
 
   @override

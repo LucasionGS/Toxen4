@@ -4,6 +4,8 @@ import "package:flutter/foundation.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:toxen/toxen/media_session_bridge.dart";
 import "package:toxen/toxen/platform/media_session.dart";
+import "package:toxen/toxen/platform/web/opfs_song_storage.dart";
+import "package:toxen/toxen/platform/web/opfs_tree.dart";
 import "package:toxen/toxen/song.dart";
 
 /// A player that records what the bridge asked of it.
@@ -533,6 +535,29 @@ void main() {
       await settle();
       expect(session.focusRequests, 2);
       expect(player.isDucked, isFalse);
+    });
+  });
+
+  group("songBackgroundArtwork", () {
+    test("names a song file by uid when its storage has no disk paths", () {
+      final song =
+          Song(
+              uid: "abc",
+              paths: SongPaths(dirname: "Song", background: "art/bg 1.png"),
+            )
+            ..storage = OpfsSongStorage(
+              OpfsMemoryTree(),
+              libraryPath: "opfs:library",
+            );
+      final uri = songBackgroundArtwork(song)!;
+      expect(uri.scheme, SongFileUri.scheme);
+      final location = SongFileUri.parse(uri)!;
+      expect(location.uid, "abc");
+      expect(location.relPath, "art/bg 1.png");
+    });
+
+    test("parse ignores other schemes", () {
+      expect(SongFileUri.parse(Uri.file("/tmp/bg.png")), isNull);
     });
   });
 }

@@ -145,6 +145,11 @@ abstract interface class ToxenPlatform {
 
   //#endregion
 
+  /// Why the Rust library (`toxen_native`) can't load here, or `null` when it
+  /// can. On web it needs a cross-origin isolated page and would otherwise
+  /// hang while loading, so startup skips it with this message.
+  String? get nativeLibraryUnavailableReason;
+
   /// ffmpeg and the other external tools, or [NoMediaTools].
   MediaTools get mediaTools;
 

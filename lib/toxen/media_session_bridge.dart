@@ -335,8 +335,9 @@ class MediaSessionBridge {
   }
 }
 
-/// The song's own background image as a `file:` URI, or `null` when it has
-/// none, it's a video, or the song isn't in a local library.
+/// The song's own background image as a `file:` URI, or as a
+/// [SongFileUri] when its storage has no files on disk (web). `null` when it
+/// has none, it's a video, or the song isn't in a library.
 Uri? songBackgroundArtwork(Song song) {
   final background = song.paths.background;
   if (background == null) return null;
@@ -344,6 +345,37 @@ Uri? songBackgroundArtwork(Song song) {
   if (!imageExtensions.contains(extension) || extension == ".webm") {
     return null;
   }
-  final path = song.storage?.fileLocation(song, background);
-  return path == null ? null : Uri.file(path);
+  final storage = song.storage;
+  if (storage == null) return null;
+  final path = storage.fileLocation(song, background);
+  if (path == null) return SongFileUri(song.uid, background).toUri();
+  return Uri.file(path);
+}
+
+/// Names a file in a song's folder by the song's uid, for storage that has
+/// no paths on disk: `toxen-song:<uid>/<relPath>`.
+final class SongFileUri {
+  /// Creates the location of [relPath] in the song with uid [uid].
+  const SongFileUri(this.uid, this.relPath);
+
+  /// The URI scheme.
+  static const scheme = "toxen-song";
+
+  /// The song's uid.
+  final String uid;
+
+  /// The file's path in the song's folder, with `/` separators.
+  final String relPath;
+
+  /// The location in [uri], or `null` when it isn't a `toxen-song:` URI.
+  static SongFileUri? parse(Uri uri) {
+    if (uri.scheme != scheme) return null;
+    final segments = uri.pathSegments;
+    if (segments.length < 2) return null;
+    return SongFileUri(segments.first, segments.skip(1).join("/"));
+  }
+
+  /// The URI form.
+  Uri toUri() =>
+      Uri(scheme: scheme, pathSegments: [uid, ...relPath.split("/")]);
 }

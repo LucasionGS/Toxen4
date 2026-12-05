@@ -289,6 +289,9 @@ final class ToxenPlatformIo implements ToxenPlatform {
   }
 
   @override
+  String? get nativeLibraryUnavailableReason => null;
+
+  @override
   MediaTools get mediaTools =>
       _mediaTools ?? (throw StateError("ToxenPlatform.init hasn't run yet."));
 

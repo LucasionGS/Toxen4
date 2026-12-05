@@ -99,6 +99,8 @@ Future<StartupResult> bootstrap() async {
 
   steps.add(
     await _runStep("Rust", () async {
+      final unavailable = platform.nativeLibraryUnavailableReason;
+      if (unavailable != null) throw ToxenException(unavailable);
       await RustLib.init();
       return native.ping();
     }),

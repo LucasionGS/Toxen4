@@ -1,3 +1,7 @@
+import "dart:typed_data";
+
+import "../media_session_bridge.dart";
+import "../song_library.dart";
 import "../storage/song_storage.dart";
 import "../toxen_exception.dart";
 import "folder_access.dart";
@@ -7,6 +11,7 @@ import "no_media_tools.dart";
 import "toxen_platform.dart";
 import "web/web_fetch.dart";
 import "web/web_file_input.dart";
+import "web/web_isolation.dart";
 import "web/web_media_session.dart";
 import "web/web_storage.dart";
 import "window_controller.dart";
@@ -131,8 +136,24 @@ final class ToxenPlatformWeb implements ToxenPlatform {
   Future<String> fetchText(Uri uri) => webFetchText(uri);
 
   @override
+  String? get nativeLibraryUnavailableReason =>
+      webNativeLibraryUnavailableReason();
+
+  @override
   MediaTools get mediaTools => const NoMediaTools();
 
   @override
-  late final MediaSession mediaSession = createWebMediaSession();
+  late final MediaSession mediaSession = createWebMediaSession(
+    readArtwork: _readArtwork,
+  );
+
+  /// Reads the `toxen-song:` artwork URIs [songBackgroundArtwork] gives for
+  /// songs in OPFS, through the song's storage.
+  static Future<Uint8List?> _readArtwork(Uri uri) async {
+    final location = SongFileUri.parse(uri);
+    if (location == null) return readOpfsArtwork(uri);
+    final song = SongLibrary.getSong(location.uid);
+    if (song == null) return null;
+    return song.storage?.readBytes(song, location.relPath);
+  }
 }
