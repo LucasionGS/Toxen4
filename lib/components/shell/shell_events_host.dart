@@ -12,6 +12,7 @@ import "../../toxen/storage/storage_selector.dart";
 import "../../toxen/sync/sync_engine.dart";
 import "../../toxen/toxen3_import_gate.dart";
 import "../import_panel/toxen3_import_modal.dart";
+import "../mobile/mobile_ui_controller.dart";
 import "../music_controls/buffering_overlay.dart";
 import "../notifications/notify.dart";
 import "../sync/sync_notifications_host.dart";
@@ -116,6 +117,10 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
     Settings.set(SettingKeys.settingsTab, "sync");
     shell.openSection("settings");
     shell.reloadSection();
+    // The phone layout shows Settings as a list of pages, so it opens the
+    // Sync page there. This host sits above the layout scope; on desktop the
+    // page id is never read.
+    MobileUiController.of(shell).openSettingsPage("sync");
   }
 
   /// The buffering overlay over the cloud downloads, or `null` while the
