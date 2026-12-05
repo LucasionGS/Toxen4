@@ -6,6 +6,7 @@ import "tabs/audio_visualizer_tab.dart";
 import "tabs/background_tab.dart";
 import "tabs/controls_tab.dart";
 import "tabs/general_tab.dart";
+import "tabs/integrations_tab.dart";
 import "tabs/performance_tab.dart";
 import "tabs/sidepanel_tab.dart";
 import "tabs/theme_appearance_tab.dart";
@@ -80,6 +81,11 @@ final List<SettingsTab> settingsTabs = [
     id: "performance",
     title: "Performance",
     builder: (context) => const PerformanceTab(),
+  ),
+  SettingsTab(
+    id: "integrations",
+    title: "Integrations",
+    builder: (context) => const IntegrationsTab(),
   ),
   SettingsTab(
     id: "advanced",

@@ -560,12 +560,12 @@ Status of a row follows from its cells: **planned** (implemented), **dropped** (
 
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| PRV-01 | Provider framework | `toxen/integrations/providers/Provider`, `ProviderManager` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Experimental in Toxen3 |
-| PRV-02 | Provider songs | `toxen/integrations/providers/ProviderManager.addSongFromSearchResult` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Remote library needs login (§2.9) |
-| PRV-03 | SoundCloud | `toxen/integrations/providers/SoundcloudProvider` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web uses the server proxy (§2.9) |
-| PRV-04 | SoundCloud client ID | `toxen/integrations/providers/SoundcloudProvider.clientId` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web via proxy (§2.9) |
-| PRV-05 | Web proxy | `toxen/integrations/providers/SoundcloudProvider` proxy mode | — | — | — | — | — | ✓ | 7 | §2.9; server endpoints exist already |
-| PRV-06 | Integrations tab | `components/settings_panel/ProviderIntegrations` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web via proxy (§2.9) |
+| PRV-01 | Provider framework | `toxen/integrations/providers/Provider`, `ProviderManager` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Experimental in Toxen3 Done: `provider.dart`, `provider_manager.dart` (`ProviderManager.instance`); settings in `settings.providers`, tests in `test/toxen/integrations/providers_test.dart` |
+| PRV-02 | Provider songs | `toxen/integrations/providers/ProviderManager.addSongFromSearchResult` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Remote library needs login (§2.9) Done: `ProviderManager.addSongFromSearchResult` (folder "Artist - Title", artwork as `provider-artwork.<ext>`, `provider` reference); registers by reloading the library until `SongLibrary` has an add hook |
+| PRV-03 | SoundCloud | `toxen/integrations/providers/SoundcloudProvider` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web uses the server proxy (§2.9) Done: `SoundcloudProvider` (search 20, track by id or resolve, progressive mp3 stream, `stream_url` fallback, artwork `-t500x500`); marked Experimental in the tab |
+| PRV-04 | SoundCloud client ID | `toxen/integrations/providers/SoundcloudProvider.clientId` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web via proxy (§2.9) Done: `SoundcloudProvider.getClientId` (option, then script scrape, saved; retries after a failure, unlike Toxen3) |
+| PRV-05 | Web proxy | `toxen/integrations/providers/SoundcloudProvider` proxy mode | — | — | — | — | — | ✓ | 7 | §2.9; server endpoints exist already Done: `ProviderProxy` (`/providers/soundcloud/...`, Bearer header, `?token=` on stream and artwork URLs); `useProxy` defaults to `kIsWeb`, tested with a fake client |
+| PRV-06 | Integrations tab | `components/settings_panel/ProviderIntegrations` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 7 | Web via proxy (§2.9) Done: `components/settings_panel/tabs/integrations_tab.dart`, tab `integrations` before Advanced |
 
 ## Media session / OS controls
 
