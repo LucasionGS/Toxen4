@@ -36,6 +36,7 @@ class _ToxenAppState extends State<ToxenApp> {
       platform: startup.platform,
       player: startup.player,
       importer: startup.importer,
+      server: startup.server,
     );
     configureSettingsResolver(
       player: startup.player,
@@ -70,6 +71,13 @@ class _ToxenAppState extends State<ToxenApp> {
       debugPrint("Saving on exit failed: $error");
     }
     _services.background.stop();
+    // Flushes sync.json; a sync that doesn't stop in time resumes its queue
+    // on the next start
+    try {
+      await widget.startup.cloudSync.stop().timeout(const Duration(seconds: 3));
+    } on Object catch (error) {
+      debugPrint("Stopping sync failed: $error");
+    }
     // Before the player, because the bridge listens to it. A session that
     // doesn't answer mustn't keep the app open.
     try {

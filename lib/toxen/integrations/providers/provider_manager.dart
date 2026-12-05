@@ -46,7 +46,7 @@ class ProviderManager {
        _readUids =
            readUids ?? (() => {for (final song in SongLibrary.songs) song.uid}),
        _isLoggedIn = isLoggedIn ?? (() => Account.isLoggedIn),
-       _register = register ?? _reloadLibrary;
+       _register = register ?? _addToLibrary;
 
   /// The app's manager with every built-in provider, created on first use.
   static final ProviderManager instance = _create();
@@ -75,11 +75,10 @@ class ProviderManager {
     );
   }
 
-  /// There is no hook for adding one song, so the library is read again
-  /// from its storage.
-  static Future<Song> _reloadLibrary(Song song, SongStorage storage) async {
-    await SongLibrary.load(storage);
-    return SongLibrary.getSong(song.uid) ?? song;
+  /// Adds the new song to the loaded library, without reading it again.
+  static Future<Song> _addToLibrary(Song song, SongStorage storage) async {
+    song.storage ??= storage;
+    return SongLibrary.addSong(song);
   }
 
   /// The provider with [id], or `null`.

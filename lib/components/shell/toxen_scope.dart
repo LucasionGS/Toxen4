@@ -1,8 +1,11 @@
 import "package:material_ui/material_ui.dart";
 
+import "../../cloud_sync.dart";
 import "../../toxen/import/toxen3_importer.dart";
 import "../../toxen/music_player_controller.dart";
 import "../../toxen/platform/toxen_platform.dart";
+import "../../toxen/server/server_services.dart";
+import "../../toxen/server/server_socket.dart";
 import "../../toxen/storyboard/storyboard_runtime.dart";
 import "../../toxen/subtitles/subtitles_controller.dart";
 import "../background/background_scene.dart";
@@ -16,6 +19,7 @@ final class ToxenServices {
     required this.platform,
     required this.player,
     required this.importer,
+    required this.server,
     required this.subtitles,
     required this.storyboard,
     required this.shell,
@@ -23,11 +27,13 @@ final class ToxenServices {
   });
 
   /// Creates the services that don't come from startup and calls their
-  /// `init`.
+  /// `init`. Without [server] (tools and checks), the server bundle is a
+  /// fresh one without a socket that only talks to the server when called.
   factory ToxenServices.create({
     required ToxenPlatform platform,
     required MusicPlayerController player,
     required Toxen3Importer importer,
+    ServerServices? server,
   }) {
     final subtitles = SubtitlesController(player)..init();
     final storyboard = StoryboardRuntime(player)..init();
@@ -35,6 +41,7 @@ final class ToxenServices {
       platform: platform,
       player: player,
       importer: importer,
+      server: server ?? CloudSync.createServices(socket: NoServerSocket()),
       subtitles: subtitles,
       storyboard: storyboard,
       shell: ShellController(),
@@ -50,6 +57,10 @@ final class ToxenServices {
   final ToxenPlatform platform;
   final MusicPlayerController player;
   final Toxen3Importer importer;
+
+  /// The account's server: the HTTP client (billing), the friends routes
+  /// and the realtime socket. Songs sync through `SyncEngine`.
+  final ServerServices server;
   final SubtitlesController subtitles;
   final StoryboardRuntime storyboard;
   final ShellController shell;

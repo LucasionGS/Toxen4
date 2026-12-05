@@ -13,6 +13,7 @@
 // Stop it with Ctrl+C or by killing the process you started. Nothing is
 // stored on disk.
 import "dart:async";
+import "dart:convert";
 import "dart:io";
 import "dart:typed_data";
 
@@ -50,6 +51,13 @@ Future<void> _handle(FakeSyncServer fake, HttpRequest request) async {
   final response = request.response;
   try {
     final bytes = await _readAll(request);
+    if (request.uri.path.startsWith(_adminPrefix)) {
+      final (status, body) = await _admin(fake, request, bytes);
+      response.statusCode = status;
+      response.headers.contentType = ContentType.json;
+      response.write(jsonEncode(body));
+      return;
+    }
     final headers = <String, String>{};
     request.headers.forEach(
       (name, values) => headers[name] = values.join(", "),
@@ -85,6 +93,58 @@ Future<void> _handle(FakeSyncServer fake, HttpRequest request) async {
     response.statusCode = HttpStatus.internalServerError;
   } finally {
     await response.close();
+  }
+}
+
+const _adminPrefix = "/admin/";
+
+/// Test hooks for headless checks, outside `/api` so the app never calls
+/// them:
+///
+///   GET  /admin/track?email=...&uid=...
+///        the server's manifest of the track, or 404
+///   POST /admin/commit-as {device, email, uid, info}
+///        commits [info] to the track as another device (Toxen3 on another
+///        machine), on top of its current rev; answers the commit's reply
+Future<(int, Object?)> _admin(
+  FakeSyncServer fake,
+  HttpRequest request,
+  Uint8List bytes,
+) async {
+  final route = request.uri.path.substring(_adminPrefix.length);
+  final query = request.uri.queryParameters;
+  try {
+    switch ((request.method, route)) {
+      case ("GET", "track"):
+        final track = fake.trackOf(query["email"] ?? "", query["uid"] ?? "");
+        if (track == null) return (404, {"error": "No such track."});
+        return (200, track);
+      case ("POST", "commit-as"):
+        final body = jsonDecode(utf8.decode(bytes));
+        if (body is! Map<String, Object?>) {
+          return (400, {"error": "Send a JSON object."});
+        }
+        final email = body["email"];
+        final uid = body["uid"];
+        final info = body["info"];
+        if (email is! String || uid is! String || info is! Map) {
+          return (400, {"error": "email, uid and info are required."});
+        }
+        final current = fake.trackOf(email, uid);
+        final reply = await fake.commitAs(
+          "${body["device"] ?? "fake-server-admin"}",
+          email: email,
+          uid: uid,
+          baseRev: current?["rev"] as int?,
+          info: info.cast<String, Object?>(),
+        );
+        return (reply.status, reply.json);
+    }
+    return (404, {"error": "Unknown admin route."});
+  } on StateError catch (error) {
+    return (400, {"error": error.message});
+  } on FormatException catch (error) {
+    return (400, {"error": error.message});
   }
 }
 

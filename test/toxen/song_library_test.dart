@@ -4,6 +4,7 @@ import "dart:io";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:toxen/toxen/playlists.dart";
+import "package:toxen/toxen/song.dart";
 import "package:toxen/toxen/song_library.dart";
 import "package:toxen/toxen/storage/local_song_storage.dart";
 import "package:toxen/toxen/storage/song_storage.dart";
@@ -185,5 +186,56 @@ void main() {
       ).then((_) => order.add("second done")),
     ]);
     expect(order, ["first", "first done", "second", "second done"]);
+  });
+
+  group("sync hooks", () {
+    test("putDeviceCopy updates a device song in place", () async {
+      writeSong("A", "song-a");
+      await SongLibrary.load(LocalSongStorage(library));
+      final song = SongLibrary.getSong("song-a")!;
+      final hash = song.hash;
+
+      SongLibrary.putDeviceCopy("song-a", {
+        "uid": "song-a",
+        "title": "Synced",
+        "paths": {"media": "a.mp3"},
+      }, dirname: "A");
+
+      expect(identical(SongLibrary.getSong("song-a"), song), isTrue);
+      expect(song.title, "Synced");
+      expect(song.paths.dirname, "A");
+      expect(song.hash, isNot(hash));
+    });
+
+    test("putDeviceCopy adds a downloaded song, dropDeviceCopy removes "
+        "it", () async {
+      writeSong("A", "song-a");
+      await SongLibrary.load(LocalSongStorage(library));
+
+      SongLibrary.putDeviceCopy("song-b", {
+        "title": "Downloaded",
+      }, dirname: "B");
+      final added = SongLibrary.getSong("song-b")!;
+      expect(added.location.local, isTrue);
+      expect(added.paths.dirname, "B");
+      expect(added.storage, same(SongLibrary.storage));
+      expect(SongLibrary.songs, hasLength(2));
+
+      SongLibrary.dropDeviceCopy("song-b");
+      expect(SongLibrary.getSong("song-b"), isNull);
+      expect(SongLibrary.songs, hasLength(1));
+    });
+
+    test("addSong adds once and keeps the loaded song", () async {
+      writeSong("A", "song-a");
+      await SongLibrary.load(LocalSongStorage(library));
+      final loaded = SongLibrary.getSong("song-a")!;
+
+      final added = SongLibrary.addSong(Song(uid: "song-c"));
+      expect(SongLibrary.getSong("song-c"), same(added));
+      expect(added.storage, same(SongLibrary.storage));
+      expect(SongLibrary.addSong(Song(uid: "song-a")), same(loaded));
+      expect(SongLibrary.songs, hasLength(2));
+    });
   });
 }

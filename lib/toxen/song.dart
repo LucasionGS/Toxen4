@@ -154,6 +154,46 @@ class Song {
 
   //#endregion
 
+  /// Replaces this song's saved data with [other]'s, keeping this object
+  /// (and its [storage] and [location]), so everything holding it sees the
+  /// new values. Used when sync rewrote the song's `info.json`. Renews
+  /// [hash], because the files behind the paths may have changed too.
+  ///
+  /// Throws an [ArgumentError] when [other] is a different song.
+  void updateFrom(Song other) {
+    if (other.uid != uid) {
+      throw ArgumentError.value(
+        other.uid,
+        "other",
+        "Can't update the song \"$uid\" from a different song.",
+      );
+    }
+    artist = other.artist;
+    coArtists = [...other.coArtists];
+    title = other.title;
+    album = other.album;
+    genre = other.genre;
+    source = other.source;
+    url = other.url;
+    language = other.language;
+    tags = [...other.tags];
+    year = other.year;
+    paths = other.paths;
+    provider = other.provider;
+    duration = other.duration;
+    settings = other.settings;
+    hash = randomHash();
+    unknownPathKeys
+      ..clear()
+      ..addAll(other.unknownPathKeys);
+    playlistSettings
+      ..clear()
+      ..addAll(other.playlistSettings);
+    unmatchedPlaylistSettings
+      ..clear()
+      ..addAll(other.unmatchedPlaylistSettings);
+  }
+
   /// The name shown for the artist: [artist], else the first co-artist,
   /// else "Unknown Artist".
   String get displayArtist {

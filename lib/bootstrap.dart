@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:flutter/foundation.dart";
 
+import "cloud_sync.dart";
 import "components/about/app_version.dart";
 import "components/notifications/notify.dart";
 import "src/rust/api/ping.dart" as native;
@@ -14,6 +15,8 @@ import "toxen/media_session_bridge.dart";
 import "toxen/music_player_controller.dart";
 import "toxen/platform/toxen_platform.dart";
 import "toxen/playlists.dart";
+import "toxen/server/server_services.dart";
+import "toxen/server/server_socket.dart";
 import "toxen/settings.dart";
 import "toxen/settings_resolver.dart";
 import "toxen/song_library.dart";
@@ -51,6 +54,8 @@ class StartupResult {
     required this.mediaSessionBridge,
     required this.discordPresenceBridge,
     required this.importer,
+    required this.server,
+    required this.cloudSync,
     required this.steps,
     required this.autoplay,
   });
@@ -72,6 +77,13 @@ class StartupResult {
   /// Imports a Toxen3 installation.
   final Toxen3Importer importer;
 
+  /// Everything that talks to the Toxen server, for `ToxenServices.server`.
+  final ServerServices server;
+
+  /// The account and sync wiring. Stopped on exit, so `sync.json` is
+  /// flushed.
+  final CloudSync cloudSync;
+
   /// Outcome of each startup step, in the order they ran.
   final List<StartupStep> steps;
 
@@ -86,7 +98,10 @@ class StartupResult {
 /// Throws a `ToxenException` when the app data folder or `settings.json`
 /// can't be read: starting anyway would let defaults overwrite the user's
 /// settings (`SET-78`).
-Future<StartupResult> bootstrap() async {
+///
+/// [socket] replaces the server's realtime connection, for headless checks
+/// against `tool/fake_server`, which has none.
+Future<StartupResult> bootstrap({ServerSocket? socket}) async {
   final steps = <StartupStep>[];
 
   final platform = ToxenPlatform.create();
@@ -220,6 +235,13 @@ Future<StartupResult> bootstrap() async {
     await _runStep("Toxen3", () => Toxen3ImportGate.holdOnFirstRun(platform)),
   );
 
+  // Session restore and sync setup. Signed out, sync stays idle; a failure
+  // leaves the app working without sync
+  final server = CloudSync.createServices(socket: socket);
+  final cloudSync = CloudSync(platform: platform, services: server);
+  final sync = await _runStep("Sync", cloudSync.configure);
+  steps.add(sync);
+
   steps.add(
     await _runStep("Library", () async {
       final folder =
@@ -232,12 +254,25 @@ Future<StartupResult> bootstrap() async {
     }),
   );
 
+  if (sync.isSuccess) steps.add(await _runStep("Cloud", cloudSync.start));
+  for (final step in steps) {
+    if ((step.name == "Sync" || step.name == "Cloud") && !step.isSuccess) {
+      Notify.error(
+        "Cloud sync couldn't start, so this device isn't syncing. "
+        "${step.error}",
+        expiresIn: const Duration(seconds: 15),
+      );
+    }
+  }
+
   return StartupResult(
     platform: platform,
     player: player,
     mediaSessionBridge: mediaSessionBridge,
     discordPresenceBridge: discordPresenceBridge,
     importer: Toxen3Importer(platform),
+    server: server,
+    cloudSync: cloudSync,
     steps: steps,
     autoplay:
         platform.isDesktop &&

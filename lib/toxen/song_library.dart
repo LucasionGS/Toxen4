@@ -54,6 +54,7 @@ abstract final class SongLibrary {
   static Map<String, Song> _byUid = {};
   static SongStorage? _storage;
   static SongStorage? _cloud;
+  static SongStorage? _defaultCloud;
   static bool _isLoaded = false;
   static bool _isComplete = true;
   static SongSort _sortOrder = SongSort.artist;
@@ -101,7 +102,8 @@ abstract final class SongLibrary {
   /// With a [cloud] storage, the cloud's songs join the library
   /// (`SYNC-01`): a song in both places is [SongLocation.both], and one only
   /// there is added with that storage and [SongLocation.cloudOnly]. [cloud]
-  /// is remembered for [refreshCloud].
+  /// is remembered for [refreshCloud]. Without one, the storage set with
+  /// [setDefaultCloud] is used, so every reload keeps the cloud's songs.
   static Future<LibraryLoadReport> load(
     SongStorage storage, {
     void Function(int done, int total)? onProgress,
@@ -123,7 +125,7 @@ abstract final class SongLibrary {
           onProgress?.call(read, total);
         },
         persist: persistRepairs && !storage.isReadOnly,
-        cloud: cloud,
+        cloud: cloud ?? _defaultCloud,
       );
     } finally {
       _loadProgress.value = null;
@@ -170,22 +172,7 @@ abstract final class SongLibrary {
     final playlistKeys = Playlists.keys;
     for (final song in songs) {
       var changed = listedOf[song]!.repairs.isNotEmpty;
-      if (song.unmatchedPlaylistSettings.isNotEmpty) {
-        final split = splitPlaylistSettings(
-          song.unmatchedPlaylistSettings,
-          playlistKeys,
-        );
-        for (final entry in split.byId.entries) {
-          song.playlistSettings[entry.key] = SongSettings.fromJson(
-            entry.value,
-            isPlaylistLevel: true,
-          );
-        }
-        song.unmatchedPlaylistSettings
-          ..clear()
-          ..addAll(split.unmatched);
-        if (split.changed) changed = true;
-      }
+      if (_matchPlaylistSettings(song, playlistKeys)) changed = true;
       if (changed) repaired.add(song);
     }
 
@@ -293,6 +280,127 @@ abstract final class SongLibrary {
       if (!_byUid.containsKey(song.uid)) _addedAt.remove(song.uid);
     }
     _signal.notify();
+  }
+
+  /// Sets the cloud storage [load] joins when it isn't given one, or
+  /// `null` for none. `bootstrap.dart` sets it once sync is configured.
+  static void setDefaultCloud(SongStorage? cloud) {
+    _defaultCloud = cloud;
+  }
+
+  /// Adds [song], whose folder and `info.json` are already in its storage,
+  /// without reading the library again (provider songs). A song without a
+  /// storage gets the library's. Returns the library's song: [song], or the
+  /// one already loaded with the same uid.
+  ///
+  /// Throws a [SongStorageException] before the library loaded.
+  static Song addSong(Song song) {
+    final storage = _storage;
+    if (storage == null) {
+      throw const SongStorageException(
+        "The library hasn't loaded yet, so the song can't be added.",
+      );
+    }
+    final existing = _byUid[song.uid];
+    if (existing != null) return existing;
+    song.storage ??= storage;
+    if (song.storage?.kind == SongStorageKind.cloud) {
+      song.location = SongLocation.cloudOnly;
+    }
+    _matchPlaylistSettings(song, Playlists.keys);
+    _songs = _sorted([..._songs, song], _sortOrder);
+    _byUid = {..._byUid, song.uid: song};
+    _addedAt[song.uid] = DateTime.now();
+    _signal.notify();
+    return song;
+  }
+
+  /// Takes in the device copy of the song [uid] that sync wrote: the folder
+  /// [dirname] with [info] as its `info.json`. A song already on this device
+  /// is updated in place ([Song.updateFrom]), so everything holding it sees
+  /// the new info; a song that was only in the cloud is replaced by a
+  /// device song. Call [refreshCloud] afterwards to update the locations.
+  /// Does nothing before the library loaded or when [info] can't be read
+  /// as a song.
+  static void putDeviceCopy(
+    String uid,
+    Map<String, Object?> info, {
+    required String dirname,
+  }) {
+    final storage = _storage;
+    if (storage == null) return;
+    final storedPaths = info["paths"];
+    final Song parsed;
+    try {
+      parsed = Song.fromJson({
+        ...info,
+        "uid": uid,
+        "paths": {
+          if (storedPaths is Map<String, Object?>) ...storedPaths,
+          "dirname": dirname,
+        },
+      });
+    } on ToxenException catch (error) {
+      debugPrint("Sync wrote \"$dirname\", but it isn't a song: $error");
+      return;
+    }
+    parsed.storage = storage;
+    _matchPlaylistSettings(parsed, Playlists.keys);
+
+    final existing = _byUid[uid];
+    if (existing != null && existing.location.local) {
+      existing.updateFrom(parsed);
+      _signal.notify();
+      return;
+    }
+    parsed.location = SongLocation.localOnly;
+    _songs = _sorted([
+      for (final song in _songs)
+        if (song.uid != uid) song,
+      parsed,
+    ], _sortOrder);
+    _byUid = {..._byUid, uid: parsed};
+    _addedAt[uid] = DateTime.now();
+    _signal.notify();
+  }
+
+  /// Removes the device song [uid] from [songs] after sync deleted its
+  /// folder. A copy still in the cloud comes back as a cloud-only song on
+  /// the next [refreshCloud]. Cloud-only songs are left alone.
+  static void dropDeviceCopy(String uid) {
+    final existing = _byUid[uid];
+    if (existing == null || !existing.location.local) return;
+    _songs = [
+      for (final song in _songs)
+        if (!identical(song, existing)) song,
+    ];
+    _byUid = {..._byUid}..remove(uid);
+    _addedAt.remove(uid);
+    _signal.notify();
+  }
+
+  /// Moves [song]'s Toxen3 name-keyed playlist settings that name one of
+  /// [playlistKeys] to [Song.playlistSettings]. Returns whether anything
+  /// moved, so the song's info should be saved.
+  static bool _matchPlaylistSettings(
+    Song song,
+    List<PlaylistKey> playlistKeys,
+  ) {
+    if (song.unmatchedPlaylistSettings.isEmpty) return false;
+    final split = splitPlaylistSettings(
+      song.unmatchedPlaylistSettings,
+      playlistKeys,
+    );
+    for (final entry in split.byId.entries) {
+      song.playlistSettings[entry.key] = SongSettings.fromJson(
+        entry.value,
+        isPlaylistLevel: true,
+      );
+    }
+    song.unmatchedPlaylistSettings
+      ..clear()
+      ..addAll(split.unmatched);
+    return split.changed;
   }
 
   /// Loads the playlists and returns the problem message when the file
