@@ -41,7 +41,10 @@ class MobileNavRail extends StatelessWidget {
         bool isActive(String id) => shell.isPanelOpen && shell.section == id;
         final moreActive = MobileMoreItems.of(services.platform)
             .any((item) => isActive(item.section.id));
-        Widget tab(Widget child) => SizedBox(height: tabHeight, child: child);
+        // The whole width of the rail, as a bar tab fills its quarter: the
+        // highlight runs from the accent edge to the rail's border
+        Widget tab(Widget child) =>
+            SizedBox(width: width, height: tabHeight, child: child);
         return MobileBlurBox(
           decoration: BoxDecoration(
             color: colors.primaryBg.withValues(alpha: 0.96),

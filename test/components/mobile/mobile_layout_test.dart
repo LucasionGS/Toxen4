@@ -146,6 +146,15 @@ void main() {
       final panel = tester.getRect(find.byType(SidepanelContent));
       expect(panel.left, rail.right);
       expect(panel.bottom, lessThanOrEqualTo(mini.top));
+
+      // Every tab, short label or long, fills the rail's width
+      for (final label in ["Music", "Playlist", "More"]) {
+        final tab = find.ancestor(
+          of: find.text(label),
+          matching: find.byType(MobileNavTab),
+        );
+        expect(tester.getSize(tab).width, MobileNavRail.width, reason: label);
+      }
     });
 
     testWidgets("Now playing on its side puts the cover left of the controls", (
