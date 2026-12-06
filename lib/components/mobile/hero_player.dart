@@ -1,19 +1,24 @@
+import "package:flutter/scheduler.dart";
 import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_interactive.dart";
+import "../../theme/kit/toxen_press_focus.dart";
 import "../../theme/kit/toxen_segmented.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
+import "../../theme/toxen_motion_scope.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/music_player_controller.dart";
 import "../../toxen/playlists.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/song.dart";
+import "../shell/shell_controller.dart";
 import "../shell/toxen_scope.dart";
 import "../song_panel/song_action_sheet.dart";
 import "../song_panel/song_menu_actions.dart";
 import "fold_posture.dart";
+import "mobile_haptics.dart";
 import "mobile_queue_sheet.dart";
 import "now_playing_backdrop.dart";
 import "now_playing_controls.dart";
@@ -35,6 +40,11 @@ import "now_playing_mode.dart";
 /// only while it is on screen, so the seek bar reports its rectangle to the
 /// Progress Bar visualizer style only then. [onClose] is the chevron, and a
 /// swipe down on the top bar or the cover. Fills its parent.
+///
+/// A swipe follows the finger, down from the top bar or the cover and up
+/// from the mini player ([HeroPlayerPull]), and settles open or closed on
+/// release by how far it went or how fast. Under reduced motion it neither
+/// follows nor slides: the release decides and the player jumps.
 class HeroPlayer extends StatefulWidget {
   /// Creates the player.
   const HeroPlayer({super.key, required this.isOpen, required this.onClose});
@@ -45,33 +55,148 @@ class HeroPlayer extends StatefulWidget {
   /// Called when the chevron is tapped or the screen is swiped down.
   final VoidCallback onClose;
 
+  /// Pixels per second a swipe needs to open or close whatever the distance.
+  static const flingVelocity = 400.0;
+
+  /// Share of the screen a slow swipe must travel to open or close.
+  static const settleDistance = 1 / 3;
+
   @override
   State<HeroPlayer> createState() => _HeroPlayerState();
 }
 
+/// The link between the mini player's swipe up and the [HeroPlayer] of the
+/// same shell, so the player rises under the finger. One per shell, found
+/// with [HeroPlayerPull.of]; the hero attaches itself while it is built.
+class HeroPlayerPull {
+  HeroPlayerPull._();
+
+  static final _instances = Expando<HeroPlayerPull>("HeroPlayerPull");
+
+  /// The pull of [shell], created on first use.
+  static HeroPlayerPull of(ShellController shell) =>
+      _instances[shell] ??= HeroPlayerPull._();
+
+  _HeroPlayerState? _player;
+
+  /// Whether a [HeroPlayer] is there to follow the drag.
+  bool get isAttached => _player != null;
+
+  /// Starts a drag of the closed player.
+  void start() => _player?._dragStart();
+
+  /// Moves the player by [dy] pixels of the drag (negative = up).
+  void update(double dy) => _player?._dragUpdate(dy);
+
+  /// Ends the drag at [velocity] pixels per second (negative = up) and
+  /// returns whether the player should open. When it should, the caller
+  /// opens it (`onOpen`); otherwise it falls back down on its own.
+  bool end(double velocity) => _player?._dragEnd(velocity) ?? false;
+}
+
 class _HeroPlayerState extends State<HeroPlayer>
     with SingleTickerProviderStateMixin {
+  // 1 = open. Linear, so a drag follows the finger; the settle animations
+  // take the curve
   late final AnimationController _slide = AnimationController(
     vsync: this,
     duration: ToxenMetrics.panelClose,
     value: widget.isOpen ? 1 : 0,
   );
-  late final Animation<Offset> _offset = Tween(
-    begin: const Offset(0, 1),
-    end: Offset.zero,
-  ).animate(CurvedAnimation(parent: _slide, curve: ToxenMetrics.spring));
+  late final Animation<Offset> _offset = _slide.drive(
+    Tween(begin: const Offset(0, 1), end: Offset.zero),
+  );
+
+  HeroPlayerPull? _pull;
+  bool _isDragging = false;
+  double _dragStartValue = 0;
+  // Where the drag would put the player, also tracked under reduced motion
+  // when the player doesn't move
+  double _dragValue = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final shell = context
+        .getInheritedWidgetOfExactType<ToxenScope>()
+        ?.services
+        .shell;
+    final pull = shell == null ? null : HeroPlayerPull.of(shell);
+    if (identical(pull, _pull)) return;
+    _detach();
+    _pull = pull?.._player = this;
+  }
 
   @override
   void didUpdateWidget(HeroPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isOpen == oldWidget.isOpen) return;
-    widget.isOpen ? _slide.forward() : _slide.reverse();
+    _isDragging = false;
+    _settle(widget.isOpen);
   }
 
   @override
   void dispose() {
+    _detach();
     _slide.dispose();
     super.dispose();
+  }
+
+  void _detach() {
+    if (identical(_pull?._player, this)) _pull!._player = null;
+    _pull = null;
+  }
+
+  bool get _isReduced => ToxenMotionScope.reducedOf(context);
+
+  void _settle(bool open) {
+    if (_isReduced) {
+      _slide.value = open ? 1 : 0;
+    } else if (open) {
+      _slide.animateTo(1, curve: ToxenMetrics.spring);
+    } else {
+      _slide.animateBack(0, curve: ToxenMetrics.spring);
+    }
+  }
+
+  void _dragStart() {
+    _slide.stop();
+    _isDragging = true;
+    _dragStartValue = _slide.value;
+    _dragValue = _slide.value;
+  }
+
+  void _dragUpdate(double dy) {
+    if (!_isDragging) return;
+    final height = context.size?.height ?? 0;
+    if (height <= 0) return;
+    _dragValue = (_dragValue - dy / height).clamp(0.0, 1.0);
+    if (!_isReduced) _slide.value = _dragValue;
+  }
+
+  // Settles the drag and returns whether the player ends up open. When that
+  // differs from `isOpen` the caller tells the owner; should the owner not
+  // follow, the player goes back to where `isOpen` says.
+  bool _dragEnd(double velocity) {
+    if (!_isDragging) return widget.isOpen;
+    _isDragging = false;
+    final bool open;
+    if (velocity > HeroPlayer.flingVelocity) {
+      open = false;
+    } else if (velocity < -HeroPlayer.flingVelocity) {
+      open = true;
+    } else {
+      final moved = (_dragValue - _dragStartValue).abs();
+      final wasOpen = _dragStartValue >= 0.5;
+      open = moved > HeroPlayer.settleDistance ? !wasOpen : wasOpen;
+    }
+    _settle(open);
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_isDragging && open != widget.isOpen) {
+        _settle(widget.isOpen);
+      }
+    });
+    return open;
   }
 
   @override
@@ -427,8 +552,10 @@ class NowPlayingView extends StatelessWidget {
   }
 }
 
-/// Calls [onClose] when [child] is flung downwards. Only vertical drags are
-/// claimed, so the seek bar and horizontal swipes under it keep working.
+/// Drags the [HeroPlayer] above it down with the finger and calls [onClose]
+/// when the release settles it closed (see [HeroPlayer]); outside a hero
+/// player only a downward fling closes. Only vertical drags are claimed, so
+/// the seek bar and horizontal swipes under it keep working.
 class SwipeDownToClose extends StatelessWidget {
   /// Wraps [child].
   const SwipeDownToClose({
@@ -438,7 +565,7 @@ class SwipeDownToClose extends StatelessWidget {
   });
 
   /// Pixels per second a downward swipe needs to close.
-  static const velocity = 400.0;
+  static const velocity = HeroPlayer.flingVelocity;
 
   /// Called by the swipe.
   final VoidCallback onClose;
@@ -448,11 +575,21 @@ class SwipeDownToClose extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    _HeroPlayerState? hero() =>
+        context.findAncestorStateOfType<_HeroPlayerState>();
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
+      onVerticalDragStart: (_) => hero()?._dragStart(),
+      onVerticalDragUpdate: (details) => hero()?._dragUpdate(details.delta.dy),
       onVerticalDragEnd: (details) {
-        if ((details.primaryVelocity ?? 0) > velocity) onClose();
+        final speed = details.primaryVelocity ?? 0;
+        final player = hero();
+        final isOpen = player == null
+            ? speed <= velocity
+            : player._dragEnd(speed);
+        if (!isOpen) onClose();
       },
+      onVerticalDragCancel: () => hero()?._dragEnd(0),
       child: child,
     );
   }
@@ -493,7 +630,10 @@ class _Top extends StatelessWidget {
                 expand: true,
                 minSegmentHeight: 48,
                 value: mode,
-                onChanged: (mode) => mode.save(),
+                onChanged: (mode) {
+                  MobileHaptics.selection(context);
+                  mode.save();
+                },
                 segments: const [
                   ToxenSegment(value: NowPlayingMode.cover, label: "Cover"),
                   ToxenSegment(
@@ -542,16 +682,20 @@ class _RoundButton extends StatelessWidget {
       onTap: onTap,
       canRequestFocus: false,
       semanticsLabel: label,
-      builder: (context, state) => Container(
-        width: _size,
-        height: _size,
-        decoration: BoxDecoration(
-          color: colors.shadowHeavy,
-          shape: BoxShape.circle,
-          border: Border.all(color: colors.borderSecondary),
-        ),
-        child: Center(
-          child: ToxenIcon(icon, size: 22, color: colors.textSecondary),
+      builder: (context, state) => ToxenPressEffect(
+        pressed: state.pressed,
+        borderRadius: BorderRadius.circular(_size / 2),
+        child: Container(
+          width: _size,
+          height: _size,
+          decoration: BoxDecoration(
+            color: colors.shadowHeavy,
+            shape: BoxShape.circle,
+            border: Border.all(color: colors.borderSecondary),
+          ),
+          child: Center(
+            child: ToxenIcon(icon, size: 22, color: colors.textSecondary),
+          ),
         ),
       ),
     );
@@ -587,7 +731,8 @@ class _SongMenuButton extends StatelessWidget {
   }
 }
 
-/// The artist over the large title of the visualizer mode.
+/// The large title over the artist in the visualizer mode, in the order of
+/// `NowPlayingHeading`, shadowed so it reads over a bright visualizer.
 class _VisualizerHeading extends StatelessWidget {
   const _VisualizerHeading({required this.song});
 
@@ -602,15 +747,6 @@ class _VisualizerHeading extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text(
-            song?.displayArtist ?? "",
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: text.copyWith(fontSize: 15, color: colors.textMuted),
-          ),
-        ),
         Text(
           song == null ? "" : song.title ?? "Unknown Title",
           maxLines: 2,
@@ -620,6 +756,20 @@ class _VisualizerHeading extends StatelessWidget {
             fontWeight: FontWeight.w700,
             height: 1.15,
             letterSpacing: -0.4,
+            shadows: ToxenTextStyles.overMedia,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            song?.displayArtist ?? "",
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: text.copyWith(
+              fontSize: 15,
+              color: colors.textMuted,
+              shadows: ToxenTextStyles.overMedia,
+            ),
           ),
         ),
       ],
@@ -771,27 +921,31 @@ class _QueueButton extends StatelessWidget {
           onTap: () => showMobileQueueSheet(context),
           canRequestFocus: false,
           semanticsLabel: "Queue",
-          builder: (context, state) => Container(
-            height: 48,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            decoration: BoxDecoration(
-              color: colors.shadowHeavy,
-              borderRadius: BorderRadius.circular(ToxenMetrics.radiusPill),
-              border: Border.all(color: colors.borderSecondary),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ToxenIcon("list", size: 20, color: colors.textSecondary),
-                const SizedBox(width: 8),
-                Text(
-                  "Queue",
-                  style: context.toxenText.body.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: colors.textSecondary,
+          builder: (context, state) => ToxenPressEffect(
+            pressed: state.pressed,
+            borderRadius: BorderRadius.circular(ToxenMetrics.radiusPill),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              decoration: BoxDecoration(
+                color: colors.shadowHeavy,
+                borderRadius: BorderRadius.circular(ToxenMetrics.radiusPill),
+                border: Border.all(color: colors.borderSecondary),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ToxenIcon("list", size: 20, color: colors.textSecondary),
+                  const SizedBox(width: 8),
+                  Text(
+                    "Queue",
+                    style: context.toxenText.body.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colors.textSecondary,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:ui" as ui;
 
 import "package:flutter/foundation.dart";
@@ -5,7 +6,9 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_interactive.dart";
+import "../../theme/kit/toxen_press_focus.dart";
 import "../../theme/toxen_colors.dart";
+import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/settings.dart";
 import "../background/background_scene.dart";
@@ -29,6 +32,13 @@ class NowPlayingTransport extends StatelessWidget {
   /// spreads it over the whole width.
   final double? controlsMaxWidth;
 
+  /// Largest system text scale the time labels follow, so they stay inside
+  /// the seek bar's grab area.
+  static const maxTextScale = 1.3;
+
+  // The time labels start just under the seek bar's track
+  static const _timesTop = ProgressBar.touchTrackBand - 4;
+
   @override
   Widget build(BuildContext context) {
     final services = ToxenScope.of(context);
@@ -51,38 +61,52 @@ class NowPlayingTransport extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            _SeekBar(
-              position: player.position,
-              duration: player.duration,
-              onSeek: player.seek,
-              fill: services.background.progressFill,
-              rect: services.background.progressBarRect,
-              bufferedEnd: player.transcodeProgress ?? 0,
-              showMs: showMs,
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 6),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  ValueListenableBuilder<Duration>(
-                    valueListenable: player.position,
-                    builder: (context, position, _) => Text(
-                      formatTimestamp(position, showMs: showMs),
-                      style: timeStyle,
+            // The times sit inside the bottom of the seek bar's grab area,
+            // so a finger landing on them still seeks
+            Stack(
+              children: [
+                _SeekBar(
+                  position: player.position,
+                  duration: player.duration,
+                  onSeek: player.seek,
+                  onDragStart: () => MobileHaptics.light(context),
+                  fill: services.background.progressFill,
+                  rect: services.background.progressBarRect,
+                  bufferedEnd: player.transcodeProgress ?? 0,
+                  showMs: showMs,
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: _timesTop,
+                  child: IgnorePointer(
+                    child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: maxTextScale,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          ValueListenableBuilder<Duration>(
+                            valueListenable: player.position,
+                            builder: (context, position, _) => Text(
+                              formatTimestamp(position, showMs: showMs),
+                              style: timeStyle,
+                            ),
+                          ),
+                          Text(
+                            formatTimestamp(player.duration, showMs: showMs),
+                            style: timeStyle,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  Text(
-                    formatTimestamp(player.duration, showMs: showMs),
-                    style: timeStyle,
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
             _centred(
               controlsMaxWidth,
               Padding(
-                padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -91,13 +115,20 @@ class NowPlayingTransport extends StatelessWidget {
                       label: "Shuffle",
                       size: 24,
                       isOn: player.shuffle,
-                      onTap: () => player.shuffle = !player.shuffle,
+                      isToggle: true,
+                      onTap: () {
+                        MobileHaptics.selection(context);
+                        player.shuffle = !player.shuffle;
+                      },
                     ),
                     _Control(
                       icon: "chevrons-left",
                       label: "Previous",
                       size: 28,
-                      onTap: player.playPrev,
+                      onTap: () {
+                        MobileHaptics.selection(context);
+                        unawaited(player.playPrev());
+                      },
                     ),
                     _PlayButton(
                       isPlaying: player.isPlaying,
@@ -110,14 +141,21 @@ class NowPlayingTransport extends StatelessWidget {
                       icon: "chevrons-right",
                       label: "Next",
                       size: 28,
-                      onTap: player.playNext,
+                      onTap: () {
+                        MobileHaptics.selection(context);
+                        unawaited(player.playNext());
+                      },
                     ),
                     _Control(
                       icon: "refresh",
                       label: "Repeat",
                       size: 24,
                       isOn: player.repeat,
-                      onTap: () => player.repeat = !player.repeat,
+                      isToggle: true,
+                      onTap: () {
+                        MobileHaptics.selection(context);
+                        player.repeat = !player.repeat;
+                      },
                     ),
                   ],
                 ),
@@ -165,13 +203,14 @@ class NowPlayingVolume extends StatelessWidget {
   }
 }
 
-/// The shared [ProgressBar] at the full width of the player, in its touch
-/// look (the knob always shows).
+/// The shared [ProgressBar] at the full width of the player, in its slim
+/// touch look.
 class _SeekBar extends StatelessWidget {
   const _SeekBar({
     required this.position,
     required this.duration,
     required this.onSeek,
+    required this.onDragStart,
     required this.fill,
     required this.rect,
     required this.bufferedEnd,
@@ -181,6 +220,7 @@ class _SeekBar extends StatelessWidget {
   final ValueListenable<Duration> position;
   final Duration duration;
   final Future<void> Function(Duration target) onSeek;
+  final VoidCallback onDragStart;
   final ValueListenable<ProgressFill> fill;
   final ValueNotifier<Rect?> rect;
   final double bufferedEnd;
@@ -195,7 +235,7 @@ class _SeekBar extends StatelessWidget {
         // An overflow box takes the biggest size it is given, so the column
         // above can't hand it an unbounded height
         return SizedBox(
-          height: ProgressBar.restHeight,
+          height: ProgressBar.touchHeight,
           child: OverflowBox(
             minWidth: width,
             maxWidth: width,
@@ -203,6 +243,7 @@ class _SeekBar extends StatelessWidget {
               position: position,
               duration: duration,
               onSeek: onSeek,
+              onDragStart: onDragStart,
               fill: fill,
               bufferedEnd: bufferedEnd,
               showMs: showMs,
@@ -224,6 +265,7 @@ class _Control extends StatelessWidget {
     required this.size,
     required this.onTap,
     this.isOn = false,
+    this.isToggle = false,
   });
 
   final String icon;
@@ -231,6 +273,8 @@ class _Control extends StatelessWidget {
   final double size;
   final VoidCallback onTap;
   final bool isOn;
+  // Shuffle and repeat: read out as on or off
+  final bool isToggle;
 
   static const _box = 52.0;
 
@@ -249,19 +293,24 @@ class _Control extends StatelessWidget {
       onTap: onTap,
       canRequestFocus: false,
       semanticsLabel: label,
-      builder: (context, state) => SizedBox(
-        width: _box,
-        height: _box,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            if (isOn)
-              ImageFiltered(
-                imageFilter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-                child: ToxenIcon(icon, size: size, color: color),
-              ),
-            ToxenIcon(icon, size: size, color: color),
-          ],
+      semanticsToggled: isToggle ? isOn : null,
+      builder: (context, state) => ToxenPressEffect(
+        pressed: state.pressed,
+        borderRadius: BorderRadius.circular(ToxenMetrics.radiusPill),
+        child: SizedBox(
+          width: _box,
+          height: _box,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (isOn)
+                ImageFiltered(
+                  imageFilter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+                  child: ToxenIcon(icon, size: size, color: color),
+                ),
+              ToxenIcon(icon, size: size, color: color),
+            ],
+          ),
         ),
       ),
     );
@@ -284,24 +333,28 @@ class _PlayButton extends StatelessWidget {
       onTap: onTap,
       canRequestFocus: false,
       semanticsLabel: isPlaying ? "Pause" : "Play",
-      builder: (context, state) => Container(
-        width: _diameter,
-        height: _diameter,
-        decoration: BoxDecoration(
-          color: colors.accentColor,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: colors.accentColor.withValues(alpha: 0.35),
-              blurRadius: 28,
+      builder: (context, state) => ToxenPressEffect(
+        pressed: state.pressed,
+        borderRadius: BorderRadius.circular(_diameter / 2),
+        child: Container(
+          width: _diameter,
+          height: _diameter,
+          decoration: BoxDecoration(
+            color: colors.accentColor,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: colors.accentColor.withValues(alpha: 0.35),
+                blurRadius: 28,
+              ),
+            ],
+          ),
+          child: Center(
+            child: ToxenIcon(
+              isPlaying ? "player-pause" : "player-play",
+              size: 30,
+              color: colors.textInverse,
             ),
-          ],
-        ),
-        child: Center(
-          child: ToxenIcon(
-            isPlaying ? "player-pause" : "player-play",
-            size: 30,
-            color: colors.textInverse,
           ),
         ),
       ),

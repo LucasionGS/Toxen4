@@ -8,6 +8,7 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
+import "../../theme/toxen_motion_scope.dart";
 import "../background/background_scene.dart";
 import "time_format.dart";
 
@@ -19,6 +20,13 @@ import "time_format.dart";
 /// [isHidden] it slides down with the idle controls. The bar's rectangle in
 /// window coordinates goes to [rect] after every frame it moves in, for the
 /// Progress Bar visualizer style.
+///
+/// The touch look ([isTouch]) is slimmer: a [touchRestHeight] track with a
+/// small knob that grows to [touchDragHeight] and glows only while a finger
+/// drags it, with the time in a bubble above the knob. Its box is
+/// [touchHeight] tall for an easy grab, the track centred in the top
+/// [touchTrackBand]; the rest of the box reaches over whatever the caller
+/// lays under the track (the time labels).
 ///
 /// Rebuilds on [position] only; seeking goes through [onSeek], one call at a
 /// time, with the last target sent when the pointer is released.
@@ -36,6 +44,7 @@ class ProgressBar extends StatefulWidget {
     this.isTouch = false,
     this.isHidden = false,
     this.rect,
+    this.onDragStart,
   });
 
   /// Where the song is. Listened to by the bar alone.
@@ -60,8 +69,8 @@ class ProgressBar extends StatefulWidget {
   /// Whether the tooltip shows milliseconds (`progressBarShowMs`).
   final bool showMs;
 
-  /// Whether the bar is always grown with the knob visible, as on a touch
-  /// screen (design §4.20, mobile).
+  /// Whether the bar has the slim touch look with a tall grab area and the
+  /// knob always visible (design §4.20, mobile).
   final bool isTouch;
 
   /// Whether the bar slides down and out of the way (idle, `NAV-11`).
@@ -70,6 +79,10 @@ class ProgressBar extends StatefulWidget {
   /// Receives the bar's rectangle in window coordinates (`progressBarRect`),
   /// and null when the bar is removed.
   final ValueNotifier<Rect?>? rect;
+
+  /// Called when a press on the bar starts a seek, before the first one is
+  /// sent (a haptic tick on a phone).
+  final VoidCallback? onDragStart;
 
   /// Width of the bar as a fraction of the space it is given.
   static const widthFactor = 0.9;
@@ -85,6 +98,22 @@ class ProgressBar extends StatefulWidget {
 
   /// Diameter of the knob, `0.95em` of 18 px.
   static const knobSize = 17.1;
+
+  /// Height of the touch look's box, the area a finger can grab.
+  static const touchHeight = 48.0;
+
+  /// Band at the top of [touchHeight] the touch track is centred in.
+  static const touchTrackBand = 24.0;
+
+  /// Height of the touch track at rest.
+  static const touchRestHeight = 6.0;
+
+  /// Height of the touch track while it is dragged or hovered.
+  static const touchDragHeight = 12.0;
+
+  /// Diameter of the touch knob at rest; it grows to [knobSize] while
+  /// dragged.
+  static const touchKnobSize = 12.0;
 
   @override
   State<ProgressBar> createState() => _ProgressBarState();
@@ -180,6 +209,7 @@ class _ProgressBarState extends State<ProgressBar>
   void _onDown(PointerDownEvent event, double width) {
     if (event.buttons != kPrimaryButton) return;
     _isDragging = true;
+    if (_canSeek) widget.onDragStart?.call();
     _seek(event.localPosition.dx, width);
   }
 
@@ -235,9 +265,13 @@ class _ProgressBarState extends State<ProgressBar>
             child: _MoveReporter(
               onMoved: _reportRect,
               child: SizedBox(
-                key: _trackKey,
+                // The touch box is taller than its track, so the rectangle
+                // the visualizer stands on comes from the track's slot
+                key: widget.isTouch ? null : _trackKey,
                 width: width,
-                height: ProgressBar.restHeight,
+                height: widget.isTouch
+                    ? ProgressBar.touchHeight
+                    : ProgressBar.restHeight,
                 child: _buildBar(colors, width),
               ),
             ),
@@ -248,10 +282,35 @@ class _ProgressBarState extends State<ProgressBar>
   }
 
   Widget _buildBar(ToxenColors colors, double width) {
-    final isExpanded = widget.isTouch || _isHovering || _isDragging;
+    final isTouch = widget.isTouch;
+    final isExpanded = _isHovering || _isDragging;
+    final grow = ToxenMotionScope.reducedOf(context) ? Duration.zero : _grow;
+    // Where the track's slot sits in the box: the whole box on a desktop,
+    // centred in the top band on touch
+    final slotHeight = isTouch
+        ? ProgressBar.touchRestHeight
+        : ProgressBar.restHeight;
+    final slotTop = isTouch
+        ? (ProgressBar.touchTrackBand - slotHeight) / 2
+        : 0.0;
+    final boxHeight = isTouch ? ProgressBar.touchHeight : slotHeight;
+    // The time under the pointer on hover; a finger dragging shows its own
+    // target over the knob
+    final double? tooltipX;
+    if (!_canSeek) {
+      tooltipX = null;
+    } else if (isTouch && _isDragging && _dragFraction != null) {
+      tooltipX = _dragFraction! * width;
+    } else if (_isHovering) {
+      tooltipX = _pointerX.clamp(0.0, width);
+    } else {
+      tooltipX = null;
+    }
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _isHovering = true),
+      // A finger reports an enter too; only a hovering pointer grows the bar
+      onEnter: (event) =>
+          setState(() => _isHovering = event.kind != PointerDeviceKind.touch),
       onExit: (_) => setState(() => _isHovering = false),
       onHover: (event) => setState(() => _pointerX = event.localPosition.dx),
       child: Listener(
@@ -263,35 +322,53 @@ class _ProgressBarState extends State<ProgressBar>
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned.fill(
-              child: OverflowBox(
-                maxHeight: ProgressBar.hoverHeight,
-                child: ValueListenableBuilder<Duration>(
-                  valueListenable: widget.position,
-                  builder: (context, position, _) {
-                    final total = widget.duration.inMicroseconds;
-                    final played = total == 0
-                        ? 0.0
-                        : (position.inMicroseconds / total).clamp(0.0, 1.0);
-                    return _buildTrack(
-                      isExpanded: isExpanded,
-                      fraction: _dragFraction ?? played,
-                      width: width,
-                    );
-                  },
+            Positioned(
+              left: 0,
+              right: 0,
+              top: slotTop,
+              height: slotHeight,
+              child: SizedBox(
+                key: isTouch ? _trackKey : null,
+                child: OverflowBox(
+                  maxHeight: isTouch
+                      ? ProgressBar.touchDragHeight
+                      : ProgressBar.hoverHeight,
+                  child: ValueListenableBuilder<Duration>(
+                    valueListenable: widget.position,
+                    builder: (context, position, _) {
+                      final total = widget.duration.inMicroseconds;
+                      final played = total == 0
+                          ? 0.0
+                          : (position.inMicroseconds / total).clamp(0.0, 1.0);
+                      final fraction = _dragFraction ?? played;
+                      return isTouch
+                          ? _buildTouchTrack(
+                              isExpanded: isExpanded,
+                              fraction: fraction,
+                              width: width,
+                              grow: grow,
+                            )
+                          : _buildTrack(
+                              isExpanded: isExpanded,
+                              fraction: fraction,
+                              width: width,
+                              grow: grow,
+                            );
+                    },
+                  ),
                 ),
               ),
             ),
-            if (_isHovering && _canSeek)
+            if (tooltipX != null)
               Positioned(
-                left: _pointerX.clamp(0.0, width),
-                bottom: ProgressBar.restHeight + 12,
+                left: tooltipX,
+                bottom: boxHeight - slotTop + (isTouch ? 10 : 12),
                 child: FractionalTranslation(
                   translation: const Offset(-0.5, 0),
                   child: IgnorePointer(
                     child: _TimeTooltip(
                       text: formatTimestamp(
-                        _timeAt(_fractionAt(_pointerX, width)),
+                        _timeAt(_fractionAt(tooltipX, width)),
                         showMs: widget.showMs,
                       ),
                       color: colors.primaryBg,
@@ -305,14 +382,26 @@ class _ProgressBarState extends State<ProgressBar>
     );
   }
 
+  // The fill colour from [ProgressBar.fill], white without one
+  Widget _withFill(Widget Function(ProgressFill look) track) {
+    final fill = widget.fill;
+    if (fill == null) return track(_defaultFill);
+    return ValueListenableBuilder<ProgressFill>(
+      valueListenable: fill,
+      builder: (context, look, _) => track(look),
+    );
+  }
+
+  /// The desktop track: Toxen3's bordered grey bar that grows and glows under
+  /// the pointer.
   Widget _buildTrack({
     required bool isExpanded,
     required double fraction,
     required double width,
+    required Duration grow,
   }) {
-    final fill = widget.fill;
     final knob = ProgressBar.knobSize;
-    Widget track(ProgressFill look) {
+    return _withFill((look) {
       final glow = look.color;
       // Inside the 1 px border
       final inner = max(0.0, width - 2);
@@ -320,7 +409,7 @@ class _ProgressBarState extends State<ProgressBar>
       final bufferedStart = widget.bufferedStart.clamp(0.0, 1.0);
       final bufferedEnd = widget.bufferedEnd.clamp(bufferedStart, 1.0);
       return AnimatedContainer(
-        duration: _grow,
+        duration: grow,
         curve: ToxenMetrics.progressCurve,
         height: isExpanded ? ProgressBar.hoverHeight : ProgressBar.restHeight,
         decoration: BoxDecoration(
@@ -331,9 +420,7 @@ class _ProgressBarState extends State<ProgressBar>
           color: Color(isExpanded ? 0xC1737373 : 0xC1646464),
           borderRadius: BorderRadius.circular(ToxenMetrics.radiusXs),
           border: Border.all(
-            color: widget.isTouch || !isExpanded
-                ? const Color(0xFFFFFFFF)
-                : glow,
+            color: !isExpanded ? const Color(0xFFFFFFFF) : glow,
           ),
           // A BoxShadow is also painted under the box, so the drop shadow
           // only goes outside it
@@ -392,11 +479,11 @@ class _ProgressBarState extends State<ProgressBar>
               width: knob,
               child: Center(
                 child: AnimatedScale(
-                  duration: _grow,
+                  duration: grow,
                   curve: ToxenMetrics.progressCurve,
                   scale: !isExpanded ? 0 : (_isDragging ? 0.88 : 1),
                   child: AnimatedOpacity(
-                    duration: _grow,
+                    duration: grow,
                     opacity: isExpanded ? 1 : 0,
                     child: Container(
                       width: knob,
@@ -421,13 +508,116 @@ class _ProgressBarState extends State<ProgressBar>
           ],
         ),
       );
-    }
+    });
+  }
 
-    if (fill == null) return track(_defaultFill);
-    return ValueListenableBuilder<ProgressFill>(
-      valueListenable: fill,
-      builder: (context, look, _) => track(look),
-    );
+  /// The touch track: a slim pill with a small knob that grows and glows
+  /// while it is dragged, so at rest it stays quieter than the play button.
+  Widget _buildTouchTrack({
+    required bool isExpanded,
+    required double fraction,
+    required double width,
+    required Duration grow,
+  }) {
+    final knob = isExpanded ? ProgressBar.knobSize : ProgressBar.touchKnobSize;
+    final radius = BorderRadius.circular(ToxenMetrics.radiusPill);
+    return _withFill((look) {
+      final glow = look.color;
+      final fillWidth = width * fraction;
+      final bufferedStart = widget.bufferedStart.clamp(0.0, 1.0);
+      final bufferedEnd = widget.bufferedEnd.clamp(bufferedStart, 1.0);
+      return AnimatedContainer(
+        duration: grow,
+        curve: ToxenMetrics.progressCurve,
+        height: isExpanded
+            ? ProgressBar.touchDragHeight
+            : ProgressBar.touchRestHeight,
+        decoration: BoxDecoration(
+          // The desktop track's grey, without its white rim
+          color: const Color(0xC1646464),
+          borderRadius: radius,
+          boxShadow: [
+            const BoxShadow(
+              color: Color(0x99000000),
+              offset: Offset(0, 1),
+              blurRadius: 2,
+              blurStyle: BlurStyle.outer,
+            ),
+            if (isExpanded)
+              BoxShadow(
+                color: glow.withValues(alpha: 0.6),
+                blurRadius: 12,
+                spreadRadius: -2,
+                blurStyle: BlurStyle.outer,
+              ),
+          ],
+        ),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            if (bufferedEnd > bufferedStart)
+              Positioned(
+                left: width * bufferedStart,
+                top: 0,
+                bottom: 0,
+                width: width * (bufferedEnd - bufferedStart),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: glow.withValues(alpha: 0.2),
+                    borderRadius: radius,
+                  ),
+                ),
+              ),
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: fillWidth,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: look.isRainbow ? null : look.color,
+                  gradient: look.gradient,
+                  borderRadius: radius,
+                  boxShadow: [
+                    if (isExpanded)
+                      BoxShadow(color: glow, blurRadius: 10, spreadRadius: -2),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(
+              left: fillWidth - ProgressBar.knobSize / 2,
+              top: 0,
+              bottom: 0,
+              width: ProgressBar.knobSize,
+              child: OverflowBox(
+                maxHeight: ProgressBar.knobSize,
+                child: Center(
+                  child: AnimatedContainer(
+                    duration: grow,
+                    curve: ToxenMetrics.progressCurve,
+                    width: knob,
+                    height: knob,
+                    decoration: BoxDecoration(
+                      color: glow,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        if (isExpanded) BoxShadow(color: glow, blurRadius: 8),
+                        const BoxShadow(
+                          color: Color(0x99000000),
+                          offset: Offset(0, 1),
+                          blurRadius: 3,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    });
   }
 }
 
