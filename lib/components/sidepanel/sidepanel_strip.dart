@@ -1,6 +1,7 @@
 import "package:flutter/rendering.dart" show OverflowBoxFit;
 import "package:material_ui/material_ui.dart";
 
+import "../../theme/kit/ambient_motion.dart";
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_interactive.dart";
 import "../../theme/kit/toxen_press_focus.dart";
@@ -602,8 +603,17 @@ class _PulseRingState extends State<_PulseRing>
   static const _period = Duration(seconds: 2);
   static const _spread = 8.0;
 
-  late final _controller = AnimationController(vsync: this, duration: _period)
-    ..repeat();
+  late final _controller = AnimationController(vsync: this, duration: _period);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AmbientMotion.isOn(context)) {
+      if (!_controller.isAnimating) _controller.repeat();
+    } else {
+      _controller.stop();
+    }
+  }
 
   @override
   void dispose() {

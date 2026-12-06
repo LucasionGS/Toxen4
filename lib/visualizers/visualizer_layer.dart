@@ -31,6 +31,10 @@ final class VisualizerLayer {
       _rainfall = Rainfall(random: random ?? systemParticleRandom());
 
   final VisualizerFrame _frame = VisualizerFrame();
+
+  /// Whether the last draw read the animation clock: its style moves on
+  /// its own, so the frame changes even when the spectrum doesn't.
+  bool get usesTime => _frame.isTimeRead;
   final StarRush _starRush;
   final Rainfall _rainfall;
   final Paint _dimPaint = Paint();
@@ -190,6 +194,7 @@ final class VisualizerLayer {
       canvas.clipRect(cutout, clipOp: ClipOp.difference);
     }
 
+    frame.isTimeRead = false;
     final ctx = frame.ctx..begin(canvas);
     try {
       ctx.setFillAndStrokeColor(settings.color);

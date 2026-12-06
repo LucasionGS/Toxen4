@@ -4,6 +4,7 @@ import "package:flutter/foundation.dart";
 import "package:flutter/painting.dart";
 
 import "../../toxen/backgrounds.dart";
+import "../../toxen/change_signal.dart";
 import "../../toxen/music_player_controller.dart";
 import "../../toxen/platform/toxen_platform.dart";
 import "../../toxen/playlist.dart";
@@ -164,6 +165,26 @@ class BackgroundScene extends ChangeNotifier {
   Object? _lastStaticKey;
   bool _isStopped = false;
 
+  // Frames in a row in which nothing moved, and the spectrum they compare to
+  int _stillFrames = 0;
+  Uint8List _lastSpectrum = Uint8List(0);
+  final ChangeSignal _wakes = ChangeSignal();
+
+  /// How many frames in a row nothing may move before [isSettled]: long
+  /// enough for a style's own smoothing to come to rest.
+  static const settleFrames = 30;
+
+  /// Whether nothing has moved for [settleFrames] frames: the song is paused
+  /// or stopped, the spectrum stands still, and no style, particle or
+  /// overlay moves on its own. A settled scene draws the same frame every
+  /// tick, so its driver may stop ticking until [wakes] fires.
+  bool get isSettled => _stillFrames >= settleFrames;
+
+  /// Fires when something the scene shows may have changed: settings, the
+  /// song, the player, the library, the storyboard, the progress bar's
+  /// place. A driver that stopped ticking a settled scene starts again.
+  Listenable get wakes => _wakes;
+
   /// Whether low performance mode is on: only the image and the static dim
   /// are drawn (`PERF-01`, design §6.8).
   bool get isLowPerformance => _isLowPerformance;
@@ -258,14 +279,48 @@ class BackgroundScene extends ChangeNotifier {
         _extras.rainfall != null ||
         (_titleOptions?.reactive ?? false) ||
         _frameOverlays.isNotEmpty;
+    _countStill(song, isActive);
     if (!isAnimated) {
       final key = (_extras.dimColor, size, origin, _titleOptions, _settings);
       if (key == _lastStaticKey) return;
       _lastStaticKey = key;
+      _stillFrames = 0;
     } else {
       _lastStaticKey = null;
     }
     notifyListeners();
+  }
+
+  /// Counts this frame towards [isSettled], or starts over when something
+  /// in it moves. Particles stop with the song, so playback covers them; a
+  /// storyboard overlay always counts as moving.
+  void _countStill(Song? song, bool isActive) {
+    final isPlaying = song != null && !_isPaused;
+    final hasStyle = isActive && _settings.styleId != "none";
+    final isMoving =
+        isPlaying ||
+        _frameOverlays.isNotEmpty ||
+        (isActive && _spectrumMoved()) ||
+        (hasStyle && _layer.usesTime);
+    _stillFrames = isMoving ? 0 : _stillFrames + 1;
+  }
+
+  /// Whether this frame's spectrum differs from the last one compared.
+  bool _spectrumMoved() {
+    final spectrum = _spectrum;
+    var moved = spectrum.length != _lastSpectrum.length;
+    if (moved) {
+      _lastSpectrum = Uint8List(spectrum.length);
+    } else {
+      for (var i = 0; i < spectrum.length; i++) {
+        if (spectrum[i] != _lastSpectrum[i]) {
+          moved = true;
+          break;
+        }
+      }
+    }
+    if (moved) _lastSpectrum.setAll(0, spectrum);
+    return moved;
   }
 
   /// Draws the dim, particles, style, floating title and storyboard
@@ -638,10 +693,14 @@ class BackgroundScene extends ChangeNotifier {
     ].join();
   }
 
-  void _markDirty() => _isDirty = true;
+  void _markDirty() {
+    _isDirty = true;
+    _stillFrames = 0;
+    _wakes.notify();
+  }
 
   void _onStoryboardChanged() {
-    _isDirty = true;
+    _markDirty();
     final loaded = storyboard.storyboard;
     final song = player.current;
     if (loaded != null && song != null) {
@@ -655,6 +714,7 @@ class BackgroundScene extends ChangeNotifier {
     _changes.removeListener(_markDirty);
     storyboard.removeListener(_onStoryboardChanged);
     progressBarRect.removeListener(_markDirty);
+    _wakes.dispose();
     _title.dispose();
     _overlays.dispose();
     images.dispose();

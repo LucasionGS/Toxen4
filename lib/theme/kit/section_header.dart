@@ -3,6 +3,7 @@ import "package:material_ui/material_ui.dart";
 import "../toxen_colors.dart";
 import "../toxen_layout_scope.dart";
 import "../toxen_metrics.dart";
+import "ambient_motion.dart";
 
 /// Dark gradient of the sticky header and footer (`rgba(15,15,15,.95)` to
 /// `rgba(37,37,37,.95)`, `docs/toxen3-design.md` §3.4).
@@ -291,8 +292,8 @@ class _ShimmerState extends State<_Shimmer>
   );
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _sync();
   }
 
@@ -303,7 +304,7 @@ class _ShimmerState extends State<_Shimmer>
   }
 
   void _sync() {
-    if (widget.animate) {
+    if (widget.animate && AmbientMotion.isOn(context)) {
       if (!_controller.isAnimating) _controller.repeat(reverse: true);
     } else {
       _controller.stop();

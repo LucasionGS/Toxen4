@@ -1,5 +1,6 @@
 import "package:material_ui/material_ui.dart";
 
+import "../../theme/kit/ambient_motion.dart";
 import "../../theme/kit/toxen_badge.dart";
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_interactive.dart";
@@ -67,6 +68,11 @@ class _PlaylistCardState extends State<PlaylistCard>
   void initState() {
     super.initState();
     Settings.listenable.addListener(_syncPulse);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _syncPulse();
   }
 
@@ -84,10 +90,12 @@ class _PlaylistCardState extends State<PlaylistCard>
   }
 
   // The pulse is an infinite decorative animation, so low performance mode
-  // stops it (design §6.8)
+  // stops it (design §6.8), and it rests while the app is idle
   void _syncPulse() {
     final shouldPulse =
-        widget.isCurrent && !Settings.get(SettingKeys.lowPerformanceMode);
+        widget.isCurrent &&
+        !Settings.get(SettingKeys.lowPerformanceMode) &&
+        AmbientMotion.isOn(context);
     if (shouldPulse) {
       if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
     } else if (_pulse.isAnimating || _pulse.value != 0) {

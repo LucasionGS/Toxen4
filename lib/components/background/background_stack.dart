@@ -23,6 +23,10 @@ import "video_layer.dart";
 /// A `TickerMode` that turns off above it (a screen covers the background)
 /// stops the frames; the scene then only ticks [coveredTick] apart, so the
 /// subtitles, the storyboard and the song's accent colour stay current.
+///
+/// A scene that settles (paused, nothing moving) stops the ticker as well,
+/// so an idle app draws no frames. [BackgroundScene.wakes] starts it again,
+/// and a check every [restTick] catches what the scene doesn't hear about.
 class BackgroundStack extends StatefulWidget {
   /// Creates the stack.
   const BackgroundStack({
@@ -42,6 +46,9 @@ class BackgroundStack extends StatefulWidget {
   /// How often the scene ticks while the tickers are muted.
   static const coveredTick = Duration(milliseconds: 250);
 
+  /// How often a settled scene is checked for change while the ticker rests.
+  static const restTick = Duration(milliseconds: 250);
+
   /// Whether a click toggles playback and a right click opens the panel.
   /// The storyboard editor's preview turns it off: there the panel is
   /// hidden and the editor has its own transport.
@@ -53,21 +60,28 @@ class BackgroundStack extends StatefulWidget {
 
 class _BackgroundStackState extends State<BackgroundStack>
     with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_onTick);
+  late final Ticker _ticker = createTicker(_onFrame);
   BackgroundScene? _ownedScene;
+  BackgroundScene? _wakingScene;
 
-  // The ticker's last time and the clock since, to go on from while muted
+  // The scene's clock at the last tick and the time since, to go on from
+  // while muted or resting. A restarted ticker counts from zero again, so
+  // its time is added to where the scene's clock was.
   Duration _elapsed = Duration.zero;
+  Duration _tickerStart = Duration.zero;
   final _sinceTick = Stopwatch();
   Timer? _coveredTimer;
+  Timer? _restTimer;
 
   BackgroundScene get _scene => widget.scene ?? _ownedScene!;
+
+  Duration get _now => _elapsed + _sinceTick.elapsed;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _ensureScene();
-    if (!_ticker.isActive) _ticker.start();
+    _wake();
     if (TickerMode.valuesOf(context).enabled) {
       _coveredTimer?.cancel();
       _coveredTimer = null;
@@ -83,6 +97,10 @@ class _BackgroundStackState extends State<BackgroundStack>
   void didUpdateWidget(BackgroundStack oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.scene != null && _ownedScene != null) {
+      if (identical(_wakingScene, _ownedScene)) {
+        _ownedScene!.wakes.removeListener(_wake);
+        _wakingScene = null;
+      }
       _ownedScene!.dispose();
       _ownedScene = null;
     }
@@ -90,22 +108,54 @@ class _BackgroundStackState extends State<BackgroundStack>
   }
 
   void _ensureScene() {
-    if (widget.scene != null || _ownedScene != null) return;
-    final services = ToxenScope.of(context);
-    _ownedScene = BackgroundScene(
-      player: services.player,
-      storyboard: services.storyboard,
-      subtitles: services.subtitles,
-      platform: services.platform,
-    );
+    if (widget.scene == null && _ownedScene == null) {
+      final services = ToxenScope.of(context);
+      _ownedScene = BackgroundScene(
+        player: services.player,
+        storyboard: services.storyboard,
+        subtitles: services.subtitles,
+        platform: services.platform,
+      );
+    }
+    final scene = _scene;
+    if (identical(scene, _wakingScene)) return;
+    _wakingScene?.wakes.removeListener(_wake);
+    scene.wakes.addListener(_wake);
+    _wakingScene = scene;
+    _wake();
   }
 
   @override
   void dispose() {
     _coveredTimer?.cancel();
+    _restTimer?.cancel();
+    _wakingScene?.wakes.removeListener(_wake);
     _ticker.dispose();
     _ownedScene?.dispose();
     super.dispose();
+  }
+
+  /// Starts the ticker if it rests, going on from the scene's clock.
+  void _wake() {
+    _restTimer?.cancel();
+    _restTimer = null;
+    if (_ticker.isActive) return;
+    _tickerStart = _now;
+    _ticker.start();
+  }
+
+  /// Stops the ticker while the scene stays settled.
+  void _rest() {
+    _ticker.stop();
+    _restTimer ??= Timer.periodic(BackgroundStack.restTick, (_) {
+      _onTick(_now, isCovered: true);
+      if (!_scene.isSettled) _wake();
+    });
+  }
+
+  void _onFrame(Duration elapsed) {
+    _onTick(_tickerStart + elapsed);
+    if (_scene.isSettled) _rest();
   }
 
   void _onTick(Duration elapsed, {bool isCovered = false}) {

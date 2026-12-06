@@ -36,7 +36,20 @@ final class VisualizerFrame {
 
   /// Animation clock in milliseconds. Only differences matter, as with the
   /// `requestAnimationFrame` timestamp Toxen3 passes.
-  double time = 0;
+  ///
+  /// Reading it sets [isTimeRead]: a style that reads the clock moves on its
+  /// own, even while the song is paused.
+  double get time {
+    isTimeRead = true;
+    return _time;
+  }
+
+  set time(double value) => _time = value;
+  double _time = 0;
+
+  /// Whether [time] was read since this was last set to `false`. The layer
+  /// clears it before each style draws (`VisualizerLayer.usesTime`).
+  bool isTimeRead = false;
 
   /// Playback position of the current song in seconds.
   double songTime = 0;
