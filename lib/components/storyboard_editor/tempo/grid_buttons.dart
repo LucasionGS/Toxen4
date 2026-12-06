@@ -89,7 +89,7 @@ class SnapButton extends StatelessWidget {
           const ToxenMenuDivider(),
           ToxenMenuItem(
             label: state.isSnapping ? "Snap is on" : "Snap is off",
-            icon: "layout-grid",
+            icon: state.isSnapping ? "magnet" : "magnet-off",
             onPressed: () => state.isSnapping = !state.isSnapping,
           ),
         ];
@@ -166,7 +166,7 @@ class _SnapChip extends StatelessWidget {
               spacing: 4,
               children: [
                 ToxenIcon(
-                  "layout-grid",
+                  isOn ? "magnet" : "magnet-off",
                   size: 14,
                   color: isOn ? colors.accentColor : colors.textMuted,
                 ),

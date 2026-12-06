@@ -5,18 +5,8 @@ import "../../../theme/kit/toxen_icon_button.dart";
 import "../../../theme/toxen_colors.dart";
 import "../model/component_catalog.dart";
 
-// Category icons whose Tabler file isn't bundled yet, and what stands in for
-// them. Entries go when the icons are added to `assets/icons/tabler/`.
-const _iconFallbacks = {
-  "activity": "heartbeat",
-  "sparkles": "star",
-  "help": "info-circle",
-};
-
-/// The Tabler icon of [category], or a bundled stand-in while its own icon
-/// isn't in the assets.
-String categoryIconName(ComponentCategory category) =>
-    _iconFallbacks[category.icon] ?? category.icon;
+/// The Tabler icon of [category].
+String categoryIconName(ComponentCategory category) => category.icon;
 
 /// A rounded square in the colour of [category] with its icon, which marks a
 /// component in the picker, the inspector header and the clips.
