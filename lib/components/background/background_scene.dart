@@ -242,6 +242,7 @@ class BackgroundScene extends ChangeNotifier {
       ..top = origin.dy
       ..progressBarTop = rect?.top ?? origin.dy + size.height
       ..progressBarLeft = rect?.left ?? origin.dx
+      ..progressBarWidth = rect?.width
       ..logo = isActive ? images.logo : null
       ..starRush = isActive ? _starRush : null
       ..rainfall = _isLowPerformance ? null : _rainfallParams(song)

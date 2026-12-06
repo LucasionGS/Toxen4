@@ -172,6 +172,7 @@ final class VisualizerLayer {
       ..barHeightMode = settings.barHeightMode
       ..progressBarTop = extras?.progressBarTop ?? 0
       ..progressBarLeft = extras?.progressBarLeft ?? 0
+      ..progressBarWidth = extras?.progressBarWidth
       ..logo = extras?.logo
       ..imageResolver = extras?.imageResolver
       ..options = settings.options;
@@ -257,6 +258,9 @@ final class VisualizerLayerExtras {
 
   /// Left of the progress bar in drawing-area pixels.
   double progressBarLeft = 0;
+
+  /// Width of the progress bar in pixels; null = centred.
+  double? progressBarWidth;
 
   /// The Toxen logo for the "With Logo" styles, once decoded.
   Image? logo;

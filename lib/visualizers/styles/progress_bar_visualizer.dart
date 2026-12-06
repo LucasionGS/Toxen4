@@ -40,8 +40,10 @@ final class ProgressBarVisualizer implements VisualizerStyle {
     final vLeft = frame.vLeft;
     final vTop = frame.vTop;
     final maxHeight = frame.getMaxHeight(0.30);
+    // Beside an open panel the bar isn't centred, so its width is given
+    final span = frame.progressBarWidth ?? frame.vWidth - vLeft * 2;
     // 20 px is the progress bar's curve.
-    final unitW = (frame.vWidth - 20 - vLeft * 2) / len;
+    final unitW = (span - 20) / len;
     final unitH = maxHeight / VisualizerFrame.dataSize;
 
     final oldAlpha = ctx.globalAlpha;

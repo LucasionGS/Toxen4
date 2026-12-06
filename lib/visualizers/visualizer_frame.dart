@@ -91,6 +91,10 @@ final class VisualizerFrame {
   /// Left of the progress bar in drawing-area pixels.
   double progressBarLeft = 0;
 
+  /// Width of the progress bar in pixels. null = centred in the drawing
+  /// area, as wide as it leaves beside [progressBarLeft] on both sides.
+  double? progressBarWidth;
+
   /// The Toxen logo, once loaded, for the "With Logo" styles. Null until
   /// then; styles skip it.
   Image? logo;
