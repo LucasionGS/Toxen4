@@ -1,11 +1,15 @@
 import "package:material_ui/material_ui.dart";
 
+import "../../../theme/kit/toxen_checkbox.dart";
+import "../../../theme/kit/toxen_text_input.dart";
 import "../../../toxen/storyboard/storyboard_component.dart";
 import "../../edit_song/background_file_source.dart";
+import "../model/component_catalog.dart";
 import "editors/choice_argument_editor.dart";
 import "editors/color_argument_editor.dart";
 import "editors/image_argument_editor.dart";
 import "editors/number_argument_editor.dart";
+import "inspector_widgets.dart";
 
 /// One argument's input: the spec, the current value and where changes go.
 /// Every per-type editor takes one.
@@ -75,9 +79,12 @@ class ArgumentEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // TODO(builder): switch over field.argument.type
-    return switch (field.argument.type) {
-      ComponentArgumentType.number => NumberArgumentEditor(field, range: null),
+    final argument = field.argument;
+    return switch (argument.type) {
+      ComponentArgumentType.number => NumberArgumentEditor(
+        field,
+        range: ComponentCatalog.range(componentId, argument.identifier),
+      ),
       ComponentArgumentType.color => ColorArgumentEditor(field),
       ComponentArgumentType.select ||
       ComponentArgumentType.visualizerStyle => ChoiceArgumentEditor(field),
@@ -85,8 +92,66 @@ class ArgumentEditor extends StatelessWidget {
         field,
         source: imageSource,
       ),
-      ComponentArgumentType.string ||
-      ComponentArgumentType.boolean => const SizedBox.shrink(),
+      ComponentArgumentType.string => _StringEditor(field),
+      ComponentArgumentType.boolean => ToxenCheckbox(
+        label: field.isMixed ? "${field.label} (Mixed)" : field.label,
+        help: argument.description,
+        value: field.value == true,
+        onChanged: field.onChanged,
+      ),
     };
+  }
+}
+
+/// A text argument. Clearing the field removes the argument. The `text`
+/// argument of the Text component is multi-line.
+class _StringEditor extends StatefulWidget {
+  const _StringEditor(this.field);
+
+  final ArgumentField field;
+
+  @override
+  State<_StringEditor> createState() => _StringEditorState();
+}
+
+class _StringEditorState extends State<_StringEditor> {
+  late final _controller = TextEditingController(text: _shown());
+
+  ArgumentField get _field => widget.field;
+
+  String _shown() {
+    final value = _field.value;
+    return _field.isMixed || value == null ? "" : "$value";
+  }
+
+  @override
+  void didUpdateWidget(_StringEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // An edit made elsewhere (undo, the timeline) reaches the field
+    if (_controller.text != _shown()) _controller.text = _shown();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final argument = _field.argument;
+    final isMultiline = argument.identifier == "text";
+    return InspectorFrame(
+      label: _field.label,
+      description: argument.description,
+      isMixed: _field.isMixed,
+      child: ToxenTextInput(
+        controller: _controller,
+        hint: _field.isMixed ? "Mixed" : argument.placeholder,
+        minLines: isMultiline ? 2 : 1,
+        maxLines: isMultiline ? 6 : 1,
+        onChanged: (text) => _field.onChanged(text.isEmpty ? null : text),
+      ),
+    );
   }
 }

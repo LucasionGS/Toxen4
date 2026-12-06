@@ -61,7 +61,10 @@ class _ToxenPopoverState extends State<ToxenPopover> {
     super.didUpdateWidget(oldWidget);
     if (widget.open == oldWidget.open) return;
     if (widget.open) {
-      _portal.show();
+      // Showing during build asserts, so it waits for the end of the frame
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.open) _portal.show();
+      });
     } else {
       _portal.hide();
     }
