@@ -3,10 +3,14 @@ import "dart:async";
 import "package:flutter/foundation.dart";
 import "package:material_ui/material_ui.dart";
 
+import "../../theme/kit/section_header.dart";
 import "../../theme/kit/toxen_button.dart";
 import "../../theme/kit/toxen_tabs.dart";
 import "../../theme/toxen_colors.dart";
+import "../../theme/toxen_layout_scope.dart";
+import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
+import "../../toxen/settings.dart";
 import "../../toxen/song_library.dart";
 import "../../toxen/statistics.dart";
 import "../notifications/notify.dart";
@@ -43,31 +47,37 @@ class _AboutSectionState extends State<AboutSection> {
 
   @override
   Widget build(BuildContext context) {
-    final text = context.toxenText;
-    return SingleChildScrollView(
-      padding: SidepanelSection.paddingOf(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text("Toxen About & Statistics", style: text.h1),
-          const SizedBox(height: 16),
-          ToxenTabs(
-            wrap: true,
-            tabs: [
-              for (final tab in _AboutTab.values) ToxenTab(label: tab.title),
+    return CustomScrollView(
+      slivers: [
+        SliverSectionHeader(
+          title: "Toxen About & Statistics",
+          animate: !Settings.get(SettingKeys.lowPerformanceMode),
+        ),
+        SliverPadding(
+          padding: SidepanelSection.paddingOf(context),
+          sliver: SliverList.list(
+            children: [
+              ToxenTabs(
+                wrap: true,
+                dense: true,
+                tabs: [
+                  for (final tab in _AboutTab.values)
+                    ToxenTab(label: tab.title),
+                ],
+                selectedIndex: _tab.index,
+                onChanged: (index) =>
+                    setState(() => _tab = _AboutTab.values[index]),
+              ),
+              switch (_tab) {
+                _AboutTab.statistics => const _StatisticsTab(),
+                _AboutTab.technical => const _TechnicalTab(),
+                _AboutTab.credits => const _CreditsTab(),
+                _AboutTab.dependencies => const _DependenciesTab(),
+              },
             ],
-            selectedIndex: _tab.index,
-            onChanged: (index) =>
-                setState(() => _tab = _AboutTab.values[index]),
           ),
-          switch (_tab) {
-            _AboutTab.statistics => const _StatisticsTab(),
-            _AboutTab.technical => const _TechnicalTab(),
-            _AboutTab.credits => const _CreditsTab(),
-            _AboutTab.dependencies => const _DependenciesTab(),
-          },
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -179,17 +189,16 @@ class _StatisticsTabState extends State<_StatisticsTab> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const _Heading("Statistics"),
-            _Line([
-              TextSpan(text: "Toxen launched ${Statistics.timesOpened} times"),
-            ]),
-            _Line([TextSpan(text: "${songs.length} total tracks")]),
-            _Line([TextSpan(text: "${Statistics.songsPlayed} tracks played")]),
-            _Line([
-              TextSpan(
-                text: "${_timestamp(Statistics.timePlayed)} time played",
-              ),
-            ]),
-            _Line([TextSpan(text: "${_literal(total)} total track duration")]),
+            _StatGrid(
+              stats: [
+                _Stat("${Statistics.timesOpened}", "Times launched"),
+                _Stat("${songs.length}", "Total tracks"),
+                _Stat("${Statistics.songsPlayed}", "Tracks played"),
+                _Stat(_timestamp(Statistics.timePlayed), "Time played"),
+                _Stat(_literal(total), "Total track duration", isWide: true),
+              ],
+            ),
+            const SizedBox(height: 16),
             ValueListenableBuilder<String?>(
               valueListenable: DurationLoadJob.progress,
               builder: (context, progress, _) {
@@ -241,6 +250,84 @@ class _StatisticsTabState extends State<_StatisticsTab> {
 }
 
 //#endregion
+
+/// One figure of the Statistics tab and its label.
+@immutable
+class _Stat {
+  const _Stat(this.value, this.label, {this.isWide = false});
+
+  final String value;
+  final String label;
+
+  /// Whether the card takes a whole row, for a long value.
+  final bool isWide;
+}
+
+/// The statistics as small cards, two to a row.
+class _StatGrid extends StatelessWidget {
+  const _StatGrid({required this.stats});
+
+  static const _gap = 12.0;
+
+  final List<_Stat> stats;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final half = (constraints.maxWidth - _gap) / 2;
+        return Wrap(
+          spacing: _gap,
+          runSpacing: _gap,
+          children: [
+            for (final stat in stats)
+              SizedBox(
+                width: stat.isWide ? constraints.maxWidth : half,
+                child: _StatCard(stat),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard(this.stat);
+
+  final _Stat stat;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.toxenColors;
+    final text = context.toxenText;
+    return MergeSemantics(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.secondaryBg,
+          borderRadius: BorderRadius.circular(ToxenMetrics.radiusSm),
+          border: Border.all(color: colors.borderPrimary),
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(
+            ToxenLayoutScope.isMobileOf(context) ? 12 : 16,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                stat.value,
+                style: text.h3.copyWith(color: colors.accentColor),
+              ),
+              const SizedBox(height: 4),
+              Text(stat.label, style: text.caption),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _TechnicalTab extends StatelessWidget {
   const _TechnicalTab();

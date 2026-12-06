@@ -259,12 +259,10 @@ class _ResetButton extends StatelessWidget {
             child: Center(
               child: Text(
                 "Reset",
-                style: TextStyle(
+                style: context.toxenText.h6.copyWith(
                   color: state.pressed
                       ? colors.accentColorHover
                       : colors.accentColor,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),

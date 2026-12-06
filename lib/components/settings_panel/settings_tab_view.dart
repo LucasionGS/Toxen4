@@ -15,6 +15,7 @@ class SettingsTabView extends StatelessWidget {
     required this.tabs,
     required this.selectedId,
     required this.onSelected,
+    this.dense = false,
   });
 
   /// The tabs to show, left to right.
@@ -25,6 +26,9 @@ class SettingsTabView extends StatelessWidget {
 
   /// Called with the id of the tab the user chose.
   final ValueChanged<String> onSelected;
+
+  /// Whether the strip uses tight tabs, to fit in fewer rows.
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +43,7 @@ class SettingsTabView extends StatelessWidget {
           ],
           selectedIndex: index,
           wrap: true,
+          dense: dense,
           onChanged: (chosen) => onSelected(tabs[chosen].id),
         ),
         KeyedSubtree(

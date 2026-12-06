@@ -74,6 +74,15 @@ abstract final class ChangeNotes {
     }
   }
 
+  /// [markdown] without its first line when that is a level 1 heading, as
+  /// the panel's header already carries the title.
+  static String withoutTitle(String markdown) {
+    final text = markdown.replaceAll("\r\n", "\n").trimLeft();
+    if (!text.startsWith("# ")) return markdown;
+    final end = text.indexOf("\n");
+    return end < 0 ? "" : text.substring(end + 1).trimLeft();
+  }
+
   /// The part of [markdown] that belongs to [version]: what follows its
   /// `<!-- VERSION: x.y.z -->` marker, up to the next marker (Toxen3
   /// `WhatsNewModal.tsx`), or `null` when the version has no section.

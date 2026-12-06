@@ -498,8 +498,8 @@ void main() {
     ) async {
       await pumpPanel(tester, isMobile: false, size: const Size(480, 900));
       expect(find.text("Change Playlist"), findsOneWidget);
-      expect(find.text("Reload Library"), findsOneWidget);
-      expect(find.text("Show playing track"), findsOneWidget);
+      expect(find.text("Reload"), findsOneWidget);
+      expect(find.text("Show playing"), findsOneWidget);
       expect(
         find.byWidgetPredicate(
           (widget) => widget is ToxenButton && widget.icon == "layout-grid",

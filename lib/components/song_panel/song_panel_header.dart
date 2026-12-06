@@ -127,7 +127,8 @@ class SongPanelHeader extends StatelessWidget {
               const SizedBox(width: 4),
               Expanded(
                 child: ToxenButton(
-                  label: "Reload Library",
+                  label: "Reload",
+                  tooltip: "Reload Library",
                   icon: "refresh",
                   expand: true,
                   compact: true,
@@ -137,7 +138,8 @@ class SongPanelHeader extends StatelessWidget {
               const SizedBox(width: 4),
               Expanded(
                 child: ToxenButton(
-                  label: "Show playing track",
+                  label: "Show playing",
+                  tooltip: "Show playing track",
                   icon: "search",
                   expand: true,
                   compact: true,

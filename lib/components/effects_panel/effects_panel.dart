@@ -1,5 +1,6 @@
 import "package:material_ui/material_ui.dart";
 
+import "../../theme/kit/section_header.dart";
 import "../../theme/kit/toxen_alert.dart";
 import "../../theme/kit/toxen_checkbox.dart";
 import "../../theme/kit/toxen_slider.dart";
@@ -28,7 +29,6 @@ class EffectsPanel extends StatelessWidget {
   static const _cardPadding = EdgeInsets.all(16);
   static const _cardRadius = ToxenMetrics.radiusSm;
   static const _cardMargin = 8.0;
-  static const _headingSize = 24.0; // `h1` at 1.5rem
   static const _disabledOpacity = 0.5;
   static const _gap = 16.0;
   static const _sliderGap = 12.0;
@@ -38,6 +38,10 @@ class EffectsPanel extends StatelessWidget {
     if (ToxenLayoutScope.isMobileOf(context)) return const MobileEffectsPage();
     return CustomScrollView(
       slivers: [
+        SliverSectionHeader(
+          title: "Audio Effects",
+          animate: !Settings.get(SettingKeys.lowPerformanceMode),
+        ),
         SliverPadding(
           padding: SidepanelSection.paddingOf(context),
           sliver: SliverToBoxAdapter(
@@ -69,11 +73,6 @@ class EffectsPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              "Audio Effects",
-              style: context.toxenText.h1.copyWith(fontSize: _headingSize),
-            ),
-            const SizedBox(height: _gap),
             if (isRaw) ...[
               const ToxenAlert(
                 kind: ToxenAlertKind.warning,
@@ -137,14 +136,7 @@ class EffectsPanel extends StatelessWidget {
               ),
               child: const SizedBox(height: _gap),
             ),
-            Text(
-              "Crossfade",
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            Text("Crossfade", style: context.toxenText.h5),
             const SizedBox(height: 12),
             ToxenCheckbox(
               label: "Enable Crossfade",
@@ -173,7 +165,7 @@ class EffectsPanel extends StatelessWidget {
   }
 }
 
-/// A small heading above a slider that applies its setting while it moves and
+/// A titled slider, with its value at the right of the title, that applies its setting while it moves and
 /// saves when it is let go.
 class _EffectSlider extends StatelessWidget {
   const _EffectSlider({
@@ -200,24 +192,15 @@ class _EffectSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.toxenColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          title,
-          style: TextStyle(color: colors.textSecondary, fontSize: 14),
-        ),
-        ToxenSlider(
-          value: Settings.get(settingKey),
-          min: min,
-          max: max,
-          label: label,
-          enabled: enabled,
-          onChanged: (value) => previewSetting(settingKey, _snap(value)),
-          onChangeEnd: (value) => applySetting(settingKey, _snap(value)),
-        ),
-      ],
+    return ToxenSlider(
+      title: title,
+      value: Settings.get(settingKey),
+      min: min,
+      max: max,
+      label: label,
+      enabled: enabled,
+      onChanged: (value) => previewSetting(settingKey, _snap(value)),
+      onChangeEnd: (value) => applySetting(settingKey, _snap(value)),
     );
   }
 }

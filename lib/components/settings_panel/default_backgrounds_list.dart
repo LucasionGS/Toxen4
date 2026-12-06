@@ -9,6 +9,7 @@ import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_icon_button.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
+import "../../theme/toxen_text_styles.dart";
 import "../../toxen/platform/folder_access.dart";
 import "../../toxen/platform/toxen_platform.dart";
 import "../../toxen/settings.dart";
@@ -77,7 +78,6 @@ class _DefaultBackgroundsListState extends State<DefaultBackgroundsList> {
   @override
   Widget build(BuildContext context) {
     final platform = ToxenScope.of(context).platform;
-    final colors = context.toxenColors;
     return ListenableBuilder(
       listenable: Settings.listenable,
       builder: (context, child) {
@@ -120,12 +120,12 @@ class _DefaultBackgroundsListState extends State<DefaultBackgroundsList> {
             if (backgrounds.isEmpty)
               Text(
                 "No default backgrounds added yet.",
-                style: TextStyle(color: colors.textMuted, fontSize: 14),
+                style: context.toxenText.hint,
               )
             else ...[
               Text(
                 "${backgrounds.length} background(s) configured",
-                style: TextStyle(color: colors.textPrimary, fontSize: 14),
+                style: context.toxenText.input,
               ),
               const SizedBox(height: 8),
               Wrap(

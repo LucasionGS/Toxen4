@@ -51,14 +51,9 @@ class _PlaylistPanelState extends State<PlaylistPanel> {
           slivers: [
             SliverSectionHeader(
               title: "Playlist Manager",
-              // Toxen3 puts the badge at the right of the title; the kit
-              // header only has a line under it
-              actions: Align(
-                alignment: Alignment.centerRight,
-                child: ToxenBadge(
-                  "${playlists.length}",
-                  color: colors.infoColor,
-                ),
+              trailing: ToxenBadge(
+                "${playlists.length}",
+                color: colors.infoColor,
               ),
             ),
             SliverPadding(

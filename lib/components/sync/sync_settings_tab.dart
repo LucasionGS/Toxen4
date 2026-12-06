@@ -301,7 +301,7 @@ class _Status extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
-    final muted = TextStyle(color: colors.textMuted, fontSize: 12);
+    final muted = context.toxenText.help;
     final reason = summary.disabledReason;
     final lastSync = summary.lastSyncAt;
     final pending = summary.pending;
@@ -319,11 +319,7 @@ class _Status extends StatelessWidget {
                 children: [
                   Text(
                     syncStateText(summary.state),
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: context.toxenText.h6,
                   ),
                   if (reason != null) Text(reason, style: muted),
                   Text(
@@ -339,7 +335,9 @@ class _Status extends StatelessWidget {
                   if (summary.errors > 0)
                     Text(
                       "${summary.errors} ${summary.errors == 1 ? "song" : "songs"} failed. Toxen will try again automatically.",
-                      style: TextStyle(color: colors.errorColor, fontSize: 12),
+                      style: context.toxenText.help.copyWith(
+                        color: colors.errorColor,
+                      ),
                     ),
                 ],
               ),
@@ -375,7 +373,7 @@ class _ConflictList extends StatelessWidget {
         if (records.isEmpty)
           Text(
             "No conflicts. Nothing needs your attention.",
-            style: TextStyle(color: colors.textMuted, fontSize: 14),
+            style: context.toxenText.hint,
           )
         else ...[
           for (final record in records) ...[
@@ -400,20 +398,13 @@ class _ConflictList extends StatelessWidget {
                             record.songName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: colors.textPrimary,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: context.toxenText.h6,
                           ),
                           Text(
                             "${countConflictItems(record)} "
                             "${countConflictItems(record) == 1 ? "conflict" : "conflicts"}"
                             " · ${formatAgo(record.createdAt)}",
-                            style: TextStyle(
-                              color: colors.textMuted,
-                              fontSize: 12,
-                            ),
+                            style: context.toxenText.help,
                           ),
                         ],
                       ),

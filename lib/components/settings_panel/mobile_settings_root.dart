@@ -58,7 +58,7 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
-    final text = context.toxenText.body;
+    final text = context.toxenText;
     return ToxenInteractive(
       onTap: onTap,
       canRequestFocus: false,
@@ -80,15 +80,9 @@ class _Row extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tab.title, style: text.copyWith(fontSize: 16)),
+                  Text(tab.title, style: text.h5),
                   if (tab.summary.isNotEmpty)
-                    Text(
-                      tab.summary,
-                      style: text.copyWith(
-                        fontSize: 12.5,
-                        color: colors.textMuted,
-                      ),
-                    ),
+                    Text(tab.summary, style: text.help),
                 ],
               ),
             ),

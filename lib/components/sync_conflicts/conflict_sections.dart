@@ -86,7 +86,6 @@ class _InfoSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.toxenColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -101,7 +100,7 @@ class _InfoSection extends StatelessWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (isTable) _tableHead(colors),
+                if (isTable) _tableHead(context),
                 for (final field in item.fields)
                   _InfoRow(
                     field: field,
@@ -122,10 +121,8 @@ class _InfoSection extends StatelessWidget {
     return choice is InfoChoice ? choice.keep : field.winner;
   }
 
-  Widget _tableHead(ToxenColors colors) {
-    final style = TextStyle(
-      color: colors.textSecondary,
-      fontSize: 12,
+  Widget _tableHead(BuildContext context) {
+    final style = context.toxenText.caption.copyWith(
       fontWeight: FontWeight.w600,
     );
     return Padding(
@@ -183,10 +180,7 @@ class _InfoRow extends StatelessWidget {
       value: keep,
       onChanged: onChoose,
     );
-    final label = Text(
-      fieldLabel(field.field),
-      style: context.toxenText.body.copyWith(fontSize: 14),
-    );
+    final label = Text(fieldLabel(field.field), style: context.toxenText.input);
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: colors.borderSecondary)),
@@ -272,12 +266,16 @@ class _ValueCell extends StatelessWidget {
         Flexible(
           child: Text(
             shown,
-            style: TextStyle(
-              color: described.isMuted ? colors.textMuted : colors.textPrimary,
-              fontSize: 13,
-              fontStyle: described.isMuted ? FontStyle.italic : null,
-              fontFamily: swatchColor == null ? null : "monospace",
-            ),
+            style:
+                (swatchColor == null
+                        ? context.toxenText.caption
+                        : context.toxenText.mono)
+                    .copyWith(
+                      color: described.isMuted
+                          ? colors.textMuted
+                          : colors.textPrimary,
+                      fontStyle: described.isMuted ? FontStyle.italic : null,
+                    ),
           ),
         ),
       ],
@@ -340,10 +338,7 @@ class _FileSection extends StatelessWidget {
           child: Text(
             item.path,
             overflow: TextOverflow.ellipsis,
-            style: context.toxenText.body.copyWith(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
+            style: context.toxenText.h6,
           ),
         ),
         const SizedBox(width: 8),
@@ -431,7 +426,7 @@ class _SideCard extends StatelessWidget {
     final colors = context.toxenColors;
     final isWinner = item.winner == side;
     final version = side == MergeSide.local ? item.local : item.remote;
-    final muted = TextStyle(color: colors.textSecondary, fontSize: 12);
+    final muted = context.toxenText.caption;
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
@@ -499,7 +494,7 @@ class _VersionFacts extends StatelessWidget {
           showName ? path.split("/").last : "",
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: colors.textPrimary, fontSize: 13),
+          style: context.toxenText.caption.copyWith(color: colors.textPrimary),
         ),
       );
     }
@@ -558,8 +553,7 @@ class _TextDiffState extends State<_TextDiff> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.toxenColors;
-    final dim = TextStyle(color: colors.textSecondary, fontSize: 13);
+    final dim = context.toxenText.caption;
     return FutureBuilder<List<DiffRow>>(
       future: _rows,
       builder: (context, snapshot) {
@@ -596,10 +590,8 @@ class _DiffTable extends StatelessWidget {
     final colors = context.toxenColors;
     String head(MergeSide side) =>
         "${_sideLabel(side)}${item.winner == side ? " (kept)" : ""}";
-    final headStyle = TextStyle(
+    final headStyle = context.toxenText.mono.copyWith(
       color: colors.textSecondary,
-      fontSize: 12,
-      fontFamily: "monospace",
     );
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -668,11 +660,7 @@ class _DiffRowView extends StatelessWidget {
         child: Text(
           line?.toString() ?? "",
           textAlign: TextAlign.right,
-          style: TextStyle(
-            color: colors.textMuted,
-            fontSize: 12,
-            fontFamily: "monospace",
-          ),
+          style: context.toxenText.mono.copyWith(color: colors.textMuted),
         ),
       ),
     );
@@ -681,14 +669,7 @@ class _DiffRowView extends StatelessWidget {
         color: line == null ? empty : (tint ?? const Color(0x00000000)),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Text(
-            line ?? "",
-            style: TextStyle(
-              color: colors.textPrimary,
-              fontSize: 12,
-              fontFamily: "monospace",
-            ),
-          ),
+          child: Text(line ?? "", style: context.toxenText.mono),
         ),
       ),
     );
@@ -748,7 +729,7 @@ class _ImageCompareState extends State<_ImageCompare> {
               snapshot.connectionState == ConnectionState.done
                   ? "No preview."
                   : "Loading…",
-              style: TextStyle(color: colors.textSecondary, fontSize: 13),
+              style: context.toxenText.caption,
             );
           }
           return ConstrainedBox(
@@ -761,10 +742,8 @@ class _ImageCompareState extends State<_ImageCompare> {
               child: Image.memory(
                 bytes,
                 fit: BoxFit.contain,
-                errorBuilder: (context, error, stack) => Text(
-                  "No preview.",
-                  style: TextStyle(color: colors.textSecondary, fontSize: 13),
-                ),
+                errorBuilder: (context, error, stack) =>
+                    Text("No preview.", style: context.toxenText.caption),
               ),
             ),
           );

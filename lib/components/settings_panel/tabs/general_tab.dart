@@ -2,7 +2,7 @@ import "package:material_ui/material_ui.dart";
 
 import "../../../theme/kit/toxen_alert.dart";
 import "../../../theme/kit/toxen_button.dart";
-import "../../../theme/toxen_colors.dart";
+import "../../../theme/toxen_text_styles.dart";
 import "../../../toxen/platform/toxen_platform.dart";
 import "../../../toxen/settings.dart";
 import "../../../toxen/toxen3_import_gate.dart";
@@ -49,7 +49,6 @@ class _LibraryFolder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.toxenColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -73,7 +72,7 @@ class _LibraryFolder extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           "Music Library to fetch songs from.",
-          style: TextStyle(color: colors.textMuted, fontSize: 12, height: 1.4),
+          style: context.toxenText.help,
         ),
       ],
     );

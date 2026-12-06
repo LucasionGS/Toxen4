@@ -1,20 +1,22 @@
 import "package:flutter/services.dart";
 import "package:material_ui/material_ui.dart";
 
+import "../../theme/kit/section_header.dart";
 import "../../theme/kit/toxen_alert.dart";
 import "../../theme/kit/toxen_badge.dart";
 import "../../theme/kit/toxen_button.dart";
 import "../../theme/kit/toxen_icon_button.dart";
 import "../../theme/kit/toxen_text_input.dart";
-import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/interaction_mode.dart";
+import "../../toxen/settings.dart";
 import "../../toxen/song.dart";
 import "../../toxen/song_library.dart";
 import "../../toxen/toxen_exception.dart";
 import "../notifications/notify.dart";
 import "../shell/toxen_scope.dart";
+import "../sidepanel/sidepanel_section.dart";
 
 /// The Subtitles section for the playing song: file, offset and the button
 /// that opens the subtitle editor (Toxen3 `SubtitleEditorPanel.tsx`; SUB-09,
@@ -34,25 +36,27 @@ class SubtitlePanel extends StatelessWidget {
         final song = player.current;
         // Scrolls with the panel's controller, so a short screen (a phone in
         // landscape) can still reach the offset field
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(ToxenMetrics.space16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text("Subtitles", style: context.toxenText.h4),
-              const SizedBox(height: ToxenMetrics.space16),
-              if (song == null)
-                const ToxenAlert(
-                  kind: ToxenAlertKind.warning,
-                  icon: "file-text",
-                  message:
-                      "No song is currently playing. Play a song to edit its "
-                      "subtitles.",
-                )
-              else
-                _SongSubtitles(key: ValueKey(song.uid), song: song),
-            ],
-          ),
+        return CustomScrollView(
+          slivers: [
+            SliverSectionHeader(
+              title: "Subtitles",
+              animate: !Settings.get(SettingKeys.lowPerformanceMode),
+            ),
+            SliverPadding(
+              padding: SidepanelSection.paddingOf(context),
+              sliver: SliverToBoxAdapter(
+                child: song == null
+                    ? const ToxenAlert(
+                        kind: ToxenAlertKind.warning,
+                        icon: "file-text",
+                        message:
+                            "No song is currently playing. Play a song to "
+                            "edit its subtitles.",
+                      )
+                    : _SongSubtitles(key: ValueKey(song.uid), song: song),
+              ),
+            ),
+          ],
         );
       },
     );
@@ -144,11 +148,10 @@ class _SongSubtitlesState extends State<_SongSubtitles> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.toxenColors;
     final text = context.toxenText;
     final file = _song.paths.subtitles;
     final isReadOnly = SongLibrary.isReadOnly;
-    final dimmed = text.body.copyWith(color: colors.textMuted, fontSize: 14);
+    final dimmed = text.hint;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -171,7 +174,7 @@ class _SongSubtitlesState extends State<_SongSubtitles> {
               Expanded(
                 child: Text(
                   file,
-                  style: text.body.copyWith(fontSize: 14),
+                  style: text.input,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

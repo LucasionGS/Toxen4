@@ -8,12 +8,14 @@ import "../../theme/kit/section_header.dart";
 import "../../theme/kit/toxen_alert.dart";
 import "../../theme/kit/toxen_badge.dart";
 import "../../theme/kit/toxen_button.dart";
+import "../../theme/kit/toxen_button_group.dart";
 import "../../theme/kit/toxen_color_input.dart";
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_modal.dart";
 import "../../theme/kit/toxen_text_input.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
+import "../../theme/toxen_text_styles.dart";
 import "../../toxen/interaction_mode.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/theme/theme_model.dart";
@@ -30,7 +32,7 @@ import "theme_image_source.dart";
 /// `ThemeEditorPanel.tsx`; THM-04).
 ///
 /// Edits a copy of the selected theme, or a new one when none is selected.
-/// Every change is shown at once through `Themes.setPreview`; Save & Apply
+/// Every change is shown at once through `Themes.setPreview`; Save
 /// writes the theme to Toxen4's own themes folder, makes it the active theme
 /// and leaves the editor mode, Cancel drops the preview.
 ///
@@ -205,43 +207,47 @@ class _ThemeEditorPanelState extends State<ThemeEditorPanel> {
         SliverSectionHeader(
           title: "Theme Editor",
           animate: !Settings.get(SettingKeys.lowPerformanceMode),
-          actions: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          trailing: _isEditingExisting ? null : const ToxenBadge("New Theme"),
+          actions: Row(
             children: [
-              if (!_isEditingExisting) ...[
-                const ToxenBadge("New Theme"),
-                const SizedBox(height: 12),
-              ],
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  ToxenButton(
-                    icon: "arrow-left",
-                    label: "Cancel",
-                    variant: ToxenButtonVariant.outline,
-                    compact: true,
-                    onPressed: _cancel,
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: ToxenButtonGroup(
+                    children: [
+                      ToxenButton(
+                        icon: "arrow-left",
+                        label: "Cancel",
+                        variant: ToxenButtonVariant.outline,
+                        compact: true,
+                        onPressed: _cancel,
+                      ),
+                      ToxenButton(
+                        label: "New",
+                        tooltip: "New Theme",
+                        variant: ToxenButtonVariant.outline,
+                        compact: true,
+                        onPressed: _newTheme_,
+                      ),
+                      ToxenButton(
+                        label: "Reset",
+                        tooltip: "Reset to Defaults",
+                        variant: ToxenButtonVariant.outline,
+                        compact: true,
+                        onPressed: _resetToDefaults,
+                      ),
+                    ],
                   ),
-                  ToxenButton(
-                    label: "New Theme",
-                    variant: ToxenButtonVariant.outline,
-                    compact: true,
-                    onPressed: _newTheme_,
-                  ),
-                  ToxenButton(
-                    label: "Reset to Defaults",
-                    variant: ToxenButtonVariant.outline,
-                    compact: true,
-                    onPressed: _resetToDefaults,
-                  ),
-                  ToxenButton(
-                    icon: "device-floppy",
-                    label: "Save & Apply",
-                    compact: true,
-                    onPressed: () => unawaited(_save()),
-                  ),
-                ],
+                ),
+              ),
+              const SizedBox(width: ToxenMetrics.space12),
+              ToxenButton(
+                icon: "device-floppy",
+                label: "Save",
+                tooltip: "Save and apply the theme",
+                variant: ToxenButtonVariant.filled,
+                compact: true,
+                onPressed: () => unawaited(_save()),
               ),
             ],
           ),
@@ -344,7 +350,6 @@ class _ThemeEditorPanelState extends State<ThemeEditorPanel> {
   }
 
   Widget _information(ThemeModel theme) {
-    final colors = context.toxenColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
@@ -375,14 +380,7 @@ class _ThemeEditorPanelState extends State<ThemeEditorPanel> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              "Load Preset Colors",
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            Text("Load Preset Colors", style: context.toxenText.h6),
             const SizedBox(height: 8),
             Wrap(
               spacing: 12,
@@ -401,7 +399,7 @@ class _ThemeEditorPanelState extends State<ThemeEditorPanel> {
             Text(
               "Load a preset color scheme while keeping your theme name and "
               "description",
-              style: TextStyle(color: colors.textMuted, fontSize: 12),
+              style: context.toxenText.help,
             ),
           ],
         ),
@@ -457,20 +455,10 @@ class _ThemeEditorPanelState extends State<ThemeEditorPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              field.title,
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            Text(field.title, style: context.toxenText.h6),
             if (field.description.isNotEmpty) ...[
               const SizedBox(height: 4),
-              Text(
-                field.description,
-                style: TextStyle(color: colors.textMuted, fontSize: 12),
-              ),
+              Text(field.description, style: context.toxenText.help),
             ],
             const SizedBox(height: 6),
             Align(

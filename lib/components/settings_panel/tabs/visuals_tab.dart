@@ -1,5 +1,6 @@
 import "package:material_ui/material_ui.dart";
 
+import "../../../theme/toxen_layout_scope.dart";
 import "../../../theme/toxen_text_styles.dart";
 import "../../../toxen/settings.dart";
 import "../mobile_settings_page.dart";
@@ -33,6 +34,7 @@ class VisualsTab extends StatelessWidget {
             selectedId: Settings.get(SettingKeys.settingsVisualsTab),
             onSelected: (id) =>
                 applySetting(SettingKeys.settingsVisualsTab, id),
+            dense: !ToxenLayoutScope.isMobileOf(context),
           ),
         ),
       ],

@@ -8,6 +8,7 @@ import "../../../theme/kit/toxen_text_input.dart";
 import "../../../theme/toxen_colors.dart";
 import "../../../theme/toxen_layout_scope.dart";
 import "../../../theme/toxen_metrics.dart";
+import "../../../theme/toxen_text_styles.dart";
 import "../../../toxen/storyboard/storyboard_component.dart";
 import "../../../toxen/storyboard/storyboard_components.dart";
 import "../model/component_catalog.dart";
@@ -63,7 +64,6 @@ class _ComponentPickerState extends State<ComponentPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.toxenColors;
     final query = _query.trim().toLowerCase();
     final groups = [
       for (final category in ComponentCategory.values)
@@ -93,7 +93,7 @@ class _ComponentPickerState extends State<ComponentPicker> {
               ? Center(
                   child: Text(
                     "No component matches \"${_query.trim()}\".",
-                    style: TextStyle(color: colors.textMuted, fontSize: 14),
+                    style: context.toxenText.hint,
                   ),
                 )
               : ListView(
@@ -133,12 +133,7 @@ class _GroupHeader extends StatelessWidget {
           ToxenIcon(categoryIconName(category), size: 14, color: color),
           Text(
             category.label.toUpperCase(),
-            style: TextStyle(
-              color: color,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1,
-            ),
+            style: context.toxenText.overline.copyWith(color: color),
           ),
         ],
       ),
@@ -195,17 +190,13 @@ class _ComponentRow extends StatelessWidget {
                   Text(
                     component.name,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: context.toxenText.h6,
                   ),
                   if (hint.isNotEmpty)
                     Text(
                       hint,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: colors.textMuted, fontSize: 12),
+                      style: context.toxenText.help,
                     ),
                 ],
               ),
@@ -286,14 +277,7 @@ Future<String?> showComponentPickerSheet(
               children: [
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  child: Text(title, style: context.toxenText.h4),
                 ),
                 Expanded(
                   child: ComponentPicker(
@@ -367,11 +351,7 @@ class ComponentSelectField extends StatelessWidget {
                     ? ComponentCatalog.name(value)
                     : "$value (unknown)",
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: context.toxenText.h5,
               ),
             ),
             ToxenIcon("chevron-down", size: 16, color: colors.textMuted),

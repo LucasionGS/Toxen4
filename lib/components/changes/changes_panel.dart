@@ -104,7 +104,7 @@ class _ChangesPanelState extends State<ChangesPanel> {
           ),
           const SizedBox(height: 20),
         ],
-        MarkdownLiteView.fromText(notes.text),
+        MarkdownLiteView.fromText(ChangeNotes.withoutTitle(notes.text)),
       ],
     );
   }

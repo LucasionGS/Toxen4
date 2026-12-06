@@ -3,6 +3,7 @@ import "package:material_ui/material_ui.dart";
 import "../../../theme/kit/toxen_icon.dart";
 import "../../../theme/kit/toxen_icon_button.dart";
 import "../../../theme/toxen_colors.dart";
+import "../../../theme/toxen_text_styles.dart";
 import "../model/component_catalog.dart";
 
 /// The Tabler icon of [category].
@@ -73,7 +74,6 @@ class InspectorFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.toxenColors;
     final help = description;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -91,11 +91,7 @@ class InspectorFrame extends StatelessWidget {
                       child: Text(
                         label,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colors.accentColor,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: context.toxenText.inputLabel,
                       ),
                     ),
                     if (isMixed) const MixedTag(),
@@ -110,10 +106,7 @@ class InspectorFrame extends StatelessWidget {
         if (help != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              help,
-              style: TextStyle(color: colors.textMuted, fontSize: 12),
-            ),
+            child: Text(help, style: context.toxenText.help),
           ),
       ],
     );
@@ -137,10 +130,9 @@ class MixedTag extends StatelessWidget {
       ),
       child: Text(
         "Mixed",
-        style: TextStyle(
+        style: context.toxenText.overline.copyWith(
           color: colors.textSecondary,
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
+          letterSpacing: 0,
         ),
       ),
     );
@@ -157,15 +149,7 @@ class InspectorHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text.toUpperCase(),
-      style: TextStyle(
-        color: context.toxenColors.textMuted,
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 1,
-      ),
-    );
+    return Text(text.toUpperCase(), style: context.toxenText.overline);
   }
 }
 
