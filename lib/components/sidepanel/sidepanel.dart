@@ -152,7 +152,11 @@ class _SidepanelState extends State<Sidepanel>
                     onTap: shell.closePanel,
                   ),
                 ),
+              // Keyed, so the barrier coming and going doesn't make the
+              // panel take its slot and rebuild: the section would lose its
+              // state and vanish instead of sliding away
               Positioned(
+                key: const ValueKey("panel"),
                 left: layout.isRight ? null : 0,
                 right: layout.isRight ? 0 : null,
                 bottom: 0,

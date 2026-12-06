@@ -1,11 +1,13 @@
 import "dart:typed_data";
 
+import "package:flutter/rendering.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
 import "package:toxen/components/shell/toxen_root.dart";
 import "package:toxen/components/shell/toxen_scope.dart";
 import "package:toxen/components/shell/toxen_shell.dart";
 import "package:toxen/components/sidepanel/sidepanel.dart";
+import "package:toxen/components/sidepanel/sidepanel_content.dart";
 import "package:toxen/toxen/import/toxen3_importer.dart";
 import "package:toxen/toxen/music_player_controller.dart";
 import "package:toxen/toxen/platform/folder_access.dart";
@@ -107,6 +109,8 @@ void main() {
       ToxenRoot(services: services, layout: ShellLayout.desktop),
     );
     services.shell.openSection("settings");
+    // The first frame starts the slide, the second ends it
+    await tester.pump();
     await tester.pump(const Duration(seconds: 1));
   }
 
@@ -141,5 +145,53 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
     expect(panelImages(), findsNothing);
+  });
+
+  testWidgets("closing and reopening the panel keeps the section's state", (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    final before = tester.state(
+      find.byType(SidepanelContent, skipOffstage: false),
+    );
+    services.shell.closePanel();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // Still there and still drawn while the panel slides away
+    expect(
+      tester.state(find.byType(SidepanelContent, skipOffstage: false)),
+      same(before),
+    );
+    final opacity = tester.widget<AnimatedOpacity>(
+      find
+          .ancestor(
+            of: find.byType(SidepanelContent, skipOffstage: false),
+            matching: find.byType(AnimatedOpacity, skipOffstage: false),
+          )
+          .first,
+    );
+    expect(opacity.opacity, 0);
+    final fading = tester.renderObject<RenderAnimatedOpacity>(
+      find
+          .ancestor(
+            of: find.byType(SidepanelContent, skipOffstage: false),
+            matching: find.byType(AnimatedOpacity, skipOffstage: false),
+          )
+          .first,
+    );
+    expect(fading.opacity.value, greaterThan(0));
+    expect(
+      find.byType(SidepanelContent),
+      findsOneWidget,
+      reason: "the content is offstage while the panel still slides",
+    );
+    await tester.pump(const Duration(seconds: 1));
+    services.shell.openPanel();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      tester.state(find.byType(SidepanelContent, skipOffstage: false)),
+      same(before),
+    );
   });
 }
