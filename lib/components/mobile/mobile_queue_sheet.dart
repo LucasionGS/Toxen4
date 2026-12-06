@@ -47,9 +47,16 @@ class MobileQueueSheet extends StatelessWidget {
   /// How long the "Undo" toast stays.
   static const undoDuration = Duration(seconds: 6);
 
-  /// Shows [message] with an "Undo" button that puts the queue back to
-  /// [before].
-  static void _offerUndo(PlayQueue queue, List<Song> before, String message) {
+  /// Shows [message] with an "Undo" button that puts [removed] back into
+  /// [queue] from index [at] on, in order. Only those songs return: songs
+  /// queued since stay after them, a song queued again meanwhile keeps its
+  /// place, and a song deleted from the library stays out.
+  static void _offerUndo(
+    PlayQueue queue,
+    List<Song> removed,
+    int at,
+    String message,
+  ) {
     Notify.notify(
       message: message,
       expiresIn: undoDuration,
@@ -57,8 +64,18 @@ class MobileQueueSheet extends StatelessWidget {
         ToastAction(
           label: "Undo",
           onPressed: () {
-            queue.clear();
-            queue.enqueueAll(before);
+            var index = at;
+            for (final removedSong in removed) {
+              // The library's current object, after a reload or an edit
+              final song = SongLibrary.isLoaded
+                  ? SongLibrary.getSong(removedSong.uid)
+                  : removedSong;
+              if (song == null || queue.isQueued(song)) continue;
+              queue
+                ..enqueue(song)
+                ..move(queue.queue.length - 1, index);
+              index++;
+            }
           },
         ),
       ],
@@ -127,9 +144,14 @@ class MobileQueueSheet extends StatelessWidget {
                 return Dismissible(
                   key: ValueKey(song.uid),
                   onDismissed: (_) {
-                    final before = player.queue.queue;
+                    final at = player.queue.queue.indexOf(song);
                     player.queue.remove(song);
-                    _offerUndo(player.queue, before, "Removed from the queue.");
+                    _offerUndo(
+                      player.queue,
+                      [song],
+                      at < 0 ? 0 : at,
+                      "Removed from the queue.",
+                    );
                   },
                   background: const _RemoveBackground(isStart: true),
                   secondaryBackground: const _RemoveBackground(isStart: false),
@@ -190,6 +212,7 @@ class _Header extends StatelessWidget {
                     MobileQueueSheet._offerUndo(
                       player.queue,
                       before,
+                      0,
                       "Queue cleared.",
                     );
                   },

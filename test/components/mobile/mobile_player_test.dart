@@ -311,6 +311,41 @@ void main() {
       Notify.dismissAll();
     });
 
+    testWidgets("Undo after Clear keeps songs queued since", (tester) async {
+      await openQueue(tester);
+      await tester.tap(find.text("Clear"));
+      await tester.pump(const Duration(milliseconds: 500));
+      player.queue.enqueue(testSong("q3", title: "Queued 3"));
+      Notify.notifications.value.single.actions.single.onPressed();
+      await tester.pump();
+      expect(player.queue.queue.map((song) => song.uid), [
+        "q0",
+        "q1",
+        "q2",
+        "q3",
+      ]);
+      Notify.dismissAll();
+    });
+
+    testWidgets("each removal's Undo puts back only its own song", (
+      tester,
+    ) async {
+      await openQueue(tester);
+      for (final title in ["Queued 0", "Queued 2"]) {
+        await tester.fling(find.text(title), const Offset(-500, 0), 1500);
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+      }
+      expect(player.queue.queue.map((song) => song.uid), ["q1"]);
+      final toasts = Notify.notifications.value;
+      expect(toasts, hasLength(2));
+      toasts.first.actions.single.onPressed();
+      await tester.pump();
+      expect(player.queue.queue.map((song) => song.uid), ["q0", "q1"]);
+      Notify.dismissAll();
+    });
+
     testWidgets("the sheet snaps to a height when let go", (tester) async {
       await openQueue(tester);
       final sheet = tester.widget<DraggableScrollableSheet>(
