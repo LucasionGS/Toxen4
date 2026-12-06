@@ -3,6 +3,7 @@ import "dart:ui" as ui;
 import "package:material_ui/material_ui.dart";
 
 import "../../theme/toxen_metrics.dart";
+import "../../theme/toxen_motion_scope.dart";
 
 /// The blur behind the mobile bars and the panel overlay (design §4.36):
 /// `blur(24px) saturate(1.3)`.
@@ -27,6 +28,10 @@ List<double> _saturation(double s) {
 
 /// A box with the mobile backdrop blur behind [decoration] (the tab bar, the
 /// mini-player and the panel overlay).
+///
+/// The blur is skipped where it would hardly show but still cost a full
+/// redraw of the backdrop on every background frame: under a fill at least
+/// [opaqueAlpha] opaque, and in low performance mode.
 class MobileBlurBox extends StatelessWidget {
   /// Creates the box.
   const MobileBlurBox({
@@ -45,11 +50,28 @@ class MobileBlurBox extends StatelessWidget {
   /// Content of the box.
   final Widget child;
 
+  /// Fill alpha from which the blur is skipped: what shows through it is
+  /// too faint for the blur to matter.
+  static const opaqueAlpha = 0.9;
+
+  /// Whether a box with [decoration] draws the blur in [context].
+  static bool isBlurredFor(BuildContext context, BoxDecoration decoration) {
+    final isLowPerformance =
+        context
+            .dependOnInheritedWidgetOfExactType<ToxenMotionScope>()
+            ?.reduced ??
+        false;
+    final alpha = decoration.color?.a ?? 0;
+    return !isLowPerformance && alpha < opaqueAlpha;
+  }
+
   @override
   Widget build(BuildContext context) {
+    // The same tree either way, so switching keeps the content's state
     return ClipRect(
       child: BackdropFilter(
         filter: mobileBackdropFilter,
+        enabled: isBlurredFor(context, decoration),
         child: DecoratedBox(
           decoration: decoration,
           child: Padding(padding: padding, child: child),

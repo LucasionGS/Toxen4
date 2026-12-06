@@ -2,12 +2,14 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_interactive.dart";
+import "../../theme/kit/toxen_press_focus.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../shell/toxen_scope.dart";
 import "../sidepanel/sidepanel_section.dart";
 import "../sidepanel/sidepanel_sections.dart";
+import "mobile_haptics.dart";
 import "mobile_more_sheet.dart";
 import "mobile_surfaces.dart";
 import "mobile_ui_controller.dart";
@@ -34,6 +36,9 @@ class MobileNavBar extends StatelessWidget {
   static const _labelSize = 11.5;
   static const _tabGap = 4.0;
   static const _activeBorder = 2.0;
+  // The bars keep their height, so the labels stop growing here with large
+  // system text and shrink to fit what is left
+  static const _maxTextScale = 1.3;
 
   /// The sections that get a tab of their own, in strip order.
   static List<SidepanelSection> get tabSections => [
@@ -98,7 +103,9 @@ class MobileNavBar extends StatelessWidget {
 
 /// One tab of the tab bar or the rail: icon over label, in the accent colour
 /// with a 2 px border while active, on the top edge in the bar and on the
-/// left edge in the rail ([isVertical]).
+/// left edge in the rail ([isVertical]). It dips under the finger with the
+/// kit's press effect and ticks the haptics on a tap; its label grows with
+/// the system text up to 1.3 times, then scales down to fit the tab.
 class MobileNavTab extends StatelessWidget {
   /// Creates the tab.
   const MobileNavTab({
@@ -134,30 +141,48 @@ class MobileNavTab extends StatelessWidget {
       color: isActive ? colors.accentColor : const Color(0x00000000),
     );
     return ToxenInteractive(
-      onTap: onTap,
+      onTap: () {
+        MobileHaptics.selection(context);
+        onTap();
+      },
       canRequestFocus: false,
       semanticsLabel: label,
-      builder: (context, state) => AnimatedContainer(
-        duration: ToxenMetrics.fast,
-        decoration: BoxDecoration(
-          color: isActive ? colors.accentColorDim : const Color(0x00000000),
-          border: isVertical ? Border(left: edge) : Border(top: edge),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ToxenIcon(icon, size: MobileNavBar._iconSize, color: color),
-            const SizedBox(height: MobileNavBar._tabGap),
-            Text(
-              label,
-              style: context.toxenText.body.copyWith(
-                color: color,
-                fontSize: MobileNavBar._labelSize,
-                fontWeight: FontWeight.w600,
-                height: 1,
+      semanticsSelected: isActive,
+      builder: (context, state) => ToxenPressEffect(
+        pressed: state.pressed,
+        child: AnimatedContainer(
+          duration: ToxenMetrics.fast,
+          decoration: BoxDecoration(
+            color: isActive ? colors.accentColorDim : const Color(0x00000000),
+            border: isVertical ? Border(left: edge) : Border(top: edge),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ToxenIcon(icon, size: MobileNavBar._iconSize, color: color),
+              const SizedBox(height: MobileNavBar._tabGap),
+              MediaQuery.withClampedTextScaling(
+                maxScaleFactor: MobileNavBar._maxTextScale,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: context.toxenText.body.copyWith(
+                        color: color,
+                        fontSize: MobileNavBar._labelSize,
+                        fontWeight: FontWeight.w600,
+                        height: 1,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

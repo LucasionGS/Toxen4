@@ -1,3 +1,7 @@
+import "dart:math" as math;
+
+import "package:flutter/rendering.dart";
+import "package:flutter/scheduler.dart";
 import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_icon.dart";
@@ -12,6 +16,7 @@ import "../background/background_stack.dart";
 import "../loading_screen/loading_screen.dart";
 import "../mobile/mobile_shell.dart";
 import "../music_controls/music_controls.dart";
+import "../notifications/notify.dart";
 import "../sidepanel/sidepanel.dart";
 import "../storyboard_editor/storyboard_editor.dart";
 import "../subtitle_editor/subtitle_editor.dart";
@@ -73,9 +78,11 @@ enum ShellLayout {
 }
 
 /// The desktop layer stack (design §1.2): [ToxenAppBar] on top, and the body
-/// under it holds the background, music controls, Menu toggle, sidepanel
-/// and loading screen, back to front. The bar takes no space in fullscreen
-/// and the mini-player, so the body grows to the whole window there.
+/// under it holds the background, Menu toggle, sidepanel, music controls
+/// and loading screen, back to front. The controls sit beside the open
+/// panel, above its click-to-close backdrop, so playback stays in reach
+/// while a section is open. The bar takes no space in fullscreen and the
+/// mini-player, so the body grows to the whole window there.
 class _DesktopShell extends StatelessWidget {
   const _DesktopShell();
 
@@ -86,14 +93,6 @@ class _DesktopShell extends StatelessWidget {
     final body = LayoutBuilder(
       builder: (context, constraints) {
         final body = constraints.biggest;
-        final window = MediaQuery.sizeOf(context);
-        final controlsWidth =
-            body.width * _controlsWidthFactor - _controlsWidthInset;
-        final controls = MusicControls(
-          player: services.player,
-          fill: services.background.progressFill,
-          barRect: services.background.progressBarRect,
-        );
         return Stack(
           children: [
             // The storyboard editor previews in its own stack, and only one
@@ -108,33 +107,6 @@ class _DesktopShell extends StatelessWidget {
               ),
             ),
             const Positioned.fill(child: StoryboardEditor()),
-            // The mini-player docks the controls full width at the bottom
-            Positioned.fill(
-              child: ListenableBuilder(
-                listenable: Listenable.merge([shell, services.platform.window]),
-                builder: (context, _) => Stack(
-                  children: [
-                    // The editor has its own transport
-                    if (shell.mode != InteractionMode.storyboardEditor) ...[
-                      if (services.platform.window.isMiniplayer)
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: controls,
-                        )
-                      else
-                        Positioned(
-                          left: (body.width - controlsWidth) / 2,
-                          width: controlsWidth,
-                          bottom: window.height * _controlsBottomFactor,
-                          child: controls,
-                        ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
             Positioned.fill(
               child: ListenableBuilder(
                 listenable: Listenable.merge([
@@ -156,6 +128,7 @@ class _DesktopShell extends StatelessWidget {
                 ),
               ),
             ),
+            Positioned.fill(child: _DesktopControls(body: body)),
             // Above the panel too (`z-index: 1` over the panel's `auto`)
             const Positioned.fill(child: LoadingScreen()),
           ],
@@ -170,11 +143,183 @@ class _DesktopShell extends StatelessWidget {
       ],
     );
   }
+}
 
+/// The music controls of the desktop body: `calc(95% - 128px)` of the area
+/// the sidepanel leaves free, centred in it and 3 vh from the bottom, or the
+/// full width at the bottom in the mini-player. They follow the panel's
+/// slide and resize frame by frame (`ShellController.panelOpenFraction`),
+/// fade out when the open panel leaves them too little room, and step aside
+/// for the editors, which have their own transport.
+///
+/// Toasts sit above them: their top goes to `Notify.bottomInset`.
+class _DesktopControls extends StatefulWidget {
+  const _DesktopControls({required this.body});
+
+  /// Size of the body the controls are laid out in.
+  final Size body;
+
+  @override
+  State<_DesktopControls> createState() => _DesktopControlsState();
+}
+
+class _DesktopControlsState extends State<_DesktopControls> {
   // `.toxen-music-controls`: `calc(95% - 128px)` wide, `bottom: 3vh`
-  static const _controlsWidthFactor = 0.95;
-  static const _controlsWidthInset = 128.0;
-  static const _controlsBottomFactor = 0.03;
+  static const _widthFactor = 0.95;
+  static const _widthInset = 128.0;
+  static const _bottomFactor = 0.03;
+
+  // Narrowest the controls get beside the panel: the button row and the
+  // times with the volume between them. With less room they fade out, as
+  // the panel all but fills the body
+  static const _minWidth = 360.0;
+
+  // Only the panel settings the free area depends on
+  final _panelSettings = Settings.listenableFor(const [
+    SettingKeys.panelWidth,
+    SettingKeys.panelDirection,
+  ]);
+
+  Widget? _controls;
+  double _height = 0;
+  double _bottom = 0;
+  bool _isShown = false;
+
+  @override
+  void dispose() {
+    Notify.bottomInset.value = 0;
+    super.dispose();
+  }
+
+  void _onHeight(double height) {
+    _height = height;
+    _publishInset();
+  }
+
+  // Set after the frame, as the controls are laid out in it
+  void _publishInset() {
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Notify.bottomInset.value = _isShown ? _bottom + _height : 0;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final services = ToxenScope.of(context);
+    final shell = services.shell;
+    final window = services.platform.window;
+    final windowHeight = MediaQuery.sizeOf(context).height;
+    // One instance, so the panel's slide moves the controls without
+    // rebuilding them
+    final controls = _controls ??= _HeightReporter(
+      onHeight: _onHeight,
+      child: MusicControls(
+        player: services.player,
+        fill: services.background.progressFill,
+        barRect: services.background.progressBarRect,
+      ),
+    );
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        shell,
+        window,
+        _panelSettings,
+        shell.panelOpenFraction,
+        shell.panelDragWidth,
+      ]),
+      builder: (context, _) {
+        final isShown =
+            shell.mode != InteractionMode.storyboardEditor &&
+            shell.mode != InteractionMode.subtitlesEditor;
+        final bottom = window.isMiniplayer ? 0.0 : windowHeight * _bottomFactor;
+        if (isShown != _isShown || bottom != _bottom) {
+          _isShown = isShown;
+          _bottom = bottom;
+          _publishInset();
+        }
+        if (!isShown) return const SizedBox.shrink();
+        if (window.isMiniplayer) {
+          return Stack(
+            children: [
+              Positioned(left: 0, right: 0, bottom: 0, child: controls),
+            ],
+          );
+        }
+        final body = widget.body;
+        final cover = shell.isPanelHidden
+            ? 0.0
+            : Sidepanel.openWidthFor(
+                    body,
+                    shell.panelDragWidth.value ??
+                        Settings.get(SettingKeys.panelWidth),
+                  ) *
+                  shell.panelOpenFraction.value.clamp(0.0, 1.0);
+        final isRight = Settings.get(SettingKeys.panelDirection) == "right";
+        final free = body.width - cover;
+        final width = math.max(
+          free * _widthFactor - _widthInset,
+          math.min(_minWidth, body.width),
+        );
+        final start = isRight ? 0.0 : cover;
+        final left = (start + (free - width) / 2)
+            .clamp(0.0, math.max(0.0, body.width - width))
+            .toDouble();
+        final fits = cover == 0 || free >= _minWidth;
+        return Stack(
+          children: [
+            Positioned(
+              left: left,
+              width: width,
+              bottom: bottom,
+              child: IgnorePointer(
+                ignoring: !fits,
+                child: AnimatedOpacity(
+                  opacity: fits ? 1 : 0,
+                  duration: ToxenMetrics.fast,
+                  child: controls,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Reports its child's height after each layout that changes it.
+class _HeightReporter extends SingleChildRenderObjectWidget {
+  const _HeightReporter({required this.onHeight, required super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderHeightReporter(onHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderHeightReporter renderObject,
+  ) {
+    renderObject.onHeight = onHeight;
+  }
+}
+
+class _RenderHeightReporter extends RenderProxyBox {
+  _RenderHeightReporter(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _height;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (size.height == _height) return;
+    _height = size.height;
+    onHeight(size.height);
+  }
 }
 
 /// "☰ Menu" in the top-left corner when the strip isn't exposed

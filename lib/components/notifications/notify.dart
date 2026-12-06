@@ -37,7 +37,8 @@ abstract final class Notify {
 
   /// Space kept free under the toasts, in logical pixels (`MOB-06`). The
   /// mobile shell sets it to the height of its tab bar and mini-player while
-  /// they show, and back to 0 when it leaves.
+  /// they show, the desktop shell to the top of its music controls, and
+  /// each back to 0 when it leaves.
   static final bottomInset = ValueNotifier<double>(0);
 
   /// The messages currently shown, newest last. [NotificationHost] listens.

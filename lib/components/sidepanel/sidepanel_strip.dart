@@ -2,6 +2,7 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_interactive.dart";
+import "../../theme/kit/toxen_press_focus.dart";
 import "../../theme/kit/toxen_tooltip.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
@@ -311,6 +312,7 @@ class _StripItem extends StatelessWidget {
         item: this,
         hovered: state.hovered && isEnabled,
         pressed: state.pressed && isEnabled,
+        focused: state.focused,
       ),
     );
     final body = Opacity(
@@ -350,11 +352,13 @@ class _ItemBody extends StatelessWidget {
     required this.item,
     required this.hovered,
     required this.pressed,
+    required this.focused,
   });
 
   final _StripItem item;
   final bool hovered;
   final bool pressed;
+  final bool focused;
 
   @override
   Widget build(BuildContext context) {
@@ -465,23 +469,27 @@ class _ItemBody extends StatelessWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        AnimatedContainer(
-          duration: duration,
-          curve: ToxenMetrics.spring,
-          transform: transform,
-          transformAlignment: Alignment.center,
-          decoration: decoration,
-          padding: isOpen
-              ? _StripItem._paddingOpen
-              : _StripItem._paddingCollapsed,
-          child: item.pulse && isActive
-              ? _PulseRing(color: colors.accentColor, child: row)
-              : SizedBox(
-                  height: isOpen
-                      ? _StripItem._labelLineHeight
-                      : _StripItem._iconSize,
-                  child: row,
-                ),
+        ToxenFocusRing(
+          focused: focused,
+          borderRadius: BorderRadius.circular(_StripItem._radius),
+          child: AnimatedContainer(
+            duration: duration,
+            curve: ToxenMetrics.spring,
+            transform: transform,
+            transformAlignment: Alignment.center,
+            decoration: decoration,
+            padding: isOpen
+                ? _StripItem._paddingOpen
+                : _StripItem._paddingCollapsed,
+            child: item.pulse && isActive
+                ? _PulseRing(color: colors.accentColor, child: row)
+                : SizedBox(
+                    height: isOpen
+                        ? _StripItem._labelLineHeight
+                        : _StripItem._iconSize,
+                    child: row,
+                  ),
+          ),
         ),
         if (isActive)
           Positioned(

@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:math" as math;
 import "dart:typed_data";
 
+import "package:flutter/scheduler.dart";
 import "package:material_ui/material_ui.dart";
 import "package:path/path.dart" as p;
 
@@ -34,6 +35,12 @@ class Sidepanel extends StatefulWidget {
   /// Creates the panel.
   const Sidepanel({super.key});
 
+  /// The panel's width while open in a body of [body]: [width] (the
+  /// `panelWidth` setting or a drag) or else half the body, at least 200 px
+  /// and at most the body.
+  static double openWidthFor(Size body, double? width) =>
+      _SidepanelState._clampWidth(width ?? body.width / 2, body.width);
+
   @override
   State<Sidepanel> createState() => _SidepanelState();
 }
@@ -60,19 +67,31 @@ class _SidepanelState extends State<Sidepanel>
   late ShellController _shell;
   bool _isListening = false;
   double? _dragWidth; // while resizing; null = the saved width
-  bool _hovered = false;
+  // Only the shadow and the opacity follow the pointer, not the content
+  final _hovered = ValueNotifier<bool>(false);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final shell = ToxenScope.of(context).shell;
     if (_isListening && identical(shell, _shell)) return;
-    if (_isListening) _shell.removeListener(_onShellChanged);
+    if (_isListening) {
+      _shell.removeListener(_onShellChanged);
+      _openCurve.removeListener(_publishOpen);
+    }
     _shell = shell;
     _shell.addListener(_onShellChanged);
     _isListening = true;
     _open.value = _shell.isPanelOpen ? 1 : 0;
+    // Listened to after the jump, and published after the frame: this runs
+    // in the build, and the shell lays the controls out from the value
+    _openCurve.addListener(_publishOpen);
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _publishOpen();
+    });
   }
+
+  void _publishOpen() => _shell.panelOpenFraction.value = _openCurve.value;
 
   void _onShellChanged() {
     if (_shell.isPanelOpen) {
@@ -85,7 +104,11 @@ class _SidepanelState extends State<Sidepanel>
 
   @override
   void dispose() {
-    if (_isListening) _shell.removeListener(_onShellChanged);
+    if (_isListening) {
+      _shell.removeListener(_onShellChanged);
+      _openCurve.removeListener(_publishOpen);
+    }
+    _hovered.dispose();
     _openCurve.dispose();
     _open.dispose();
     super.dispose();
@@ -103,6 +126,7 @@ class _SidepanelState extends State<Sidepanel>
         ? body.width - x + ToxenMetrics.resizerWidth
         : x + ToxenMetrics.resizerWidth;
     setState(() => _dragWidth = _clampWidth(width, body.width));
+    _shell.panelDragWidth.value = _dragWidth;
   }
 
   void _endResize() {
@@ -111,6 +135,7 @@ class _SidepanelState extends State<Sidepanel>
     Settings.set(SettingKeys.panelWidth, width);
     Settings.scheduleSave();
     setState(() => _dragWidth = null);
+    _shell.panelDragWidth.value = null;
   }
 
   void _resetWidth(Size body) {
@@ -229,43 +254,48 @@ class _SidepanelState extends State<Sidepanel>
           Expanded(child: content),
           if (!layout.isRight) SizedBox(width: resizerWidth, child: resizer),
         ];
-        return _PanelOpacity(
-          isOpen: isOpen,
-          hovered: _hovered,
-          child: CustomPaint(
-            painter: PanelShadowPainter(
-              radius: radius,
-              shadows: _hovered
-                  ? ToxenMetrics.shadowSidepanelHover
-                  : ToxenMetrics.shadowSidepanel,
+        return ValueListenableBuilder<bool>(
+          valueListenable: _hovered,
+          builder: (context, hovered, panel) => _PanelOpacity(
+            isOpen: isOpen,
+            hovered: hovered,
+            child: CustomPaint(
+              painter: PanelShadowPainter(
+                radius: radius,
+                shadows: hovered
+                    ? ToxenMetrics.shadowSidepanelHover
+                    : ToxenMetrics.shadowSidepanel,
+              ),
+              foregroundPainter: isOpen
+                  ? PanelEdgePainter(
+                      radius: radius,
+                      color: colors.accentColor,
+                      edge: layout.innerEdge,
+                    )
+                  : null,
+              child: panel,
             ),
-            foregroundPainter: isOpen
-                ? PanelEdgePainter(
-                    radius: radius,
-                    color: colors.accentColor,
-                    edge: layout.innerEdge,
-                  )
-                : null,
-            child: MouseRegion(
-              onEnter: (_) => setState(() => _hovered = true),
-              onExit: (_) => setState(() => _hovered = false),
-              child: SizedBox.fromSize(
-                size: size,
-                child: ClipRRect(
-                  borderRadius: radius,
-                  child: _PanelSurface(
-                    child: Padding(
-                      padding: inner,
-                      // Laid out at full height and clipped, so a vertical
-                      // slide reveals the panel top first
-                      child: OverflowBox(
-                        alignment: Alignment.topLeft,
-                        minHeight: layout.body.height - inner.vertical,
-                        maxHeight: layout.body.height - inner.vertical,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: row,
-                        ),
+          ),
+          child: MouseRegion(
+            onEnter: (_) => _hovered.value = true,
+            onExit: (_) => _hovered.value = false,
+            child: SizedBox.fromSize(
+              size: size,
+              child: ClipRRect(
+                borderRadius: radius,
+                child: _PanelSurface(
+                  isBlurred: !lowPerformance,
+                  child: Padding(
+                    padding: inner,
+                    // Laid out at full height and clipped, so a vertical
+                    // slide reveals the panel top first
+                    child: OverflowBox(
+                      alignment: Alignment.topLeft,
+                      minHeight: layout.body.height - inner.vertical,
+                      maxHeight: layout.body.height - inner.vertical,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: row,
                       ),
                     ),
                   ),
@@ -365,10 +395,14 @@ class _ContentArea extends StatelessWidget {
 
 /// The panel background: blurred backdrop, the theme's sidepanel image
 /// under an 80 % black veil or the secondary/tertiary gradient, and the
-/// white gloss (`Sidepanel.scss:28-57`, `Sidepanel.tsx:212-227`).
+/// white gloss (`Sidepanel.scss:28-57`, `Sidepanel.tsx:212-227`). Without
+/// [isBlurred] (low performance mode) the fills go straight over the
+/// background: they are nearly opaque, and the blur would be redrawn under
+/// every visualizer frame.
 class _PanelSurface extends StatelessWidget {
-  const _PanelSurface({required this.child});
+  const _PanelSurface({required this.isBlurred, required this.child});
 
+  final bool isBlurred;
   final Widget child;
 
   static const _gloss = LinearGradient(
@@ -381,30 +415,33 @@ class _PanelSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
-    return BackdropFilter(
-      filter: panelBackdropFilter,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  colors.secondaryBg,
-                  colors.tertiaryBg,
-                  colors.secondaryBg,
-                ],
-                stops: const [0, 0.5, 1],
-              ),
+    final surface = Stack(
+      fit: StackFit.expand,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                colors.secondaryBg,
+                colors.tertiaryBg,
+                colors.secondaryBg,
+              ],
+              stops: const [0, 0.5, 1],
             ),
           ),
-          const _SidepanelImage(),
-          const DecoratedBox(decoration: BoxDecoration(gradient: _gloss)),
-          child,
-        ],
-      ),
+        ),
+        const _SidepanelImage(),
+        const DecoratedBox(decoration: BoxDecoration(gradient: _gloss)),
+        child,
+      ],
+    );
+    // The same tree either way, so switching keeps the section's state
+    return BackdropFilter(
+      filter: panelBackdropFilter,
+      enabled: isBlurred,
+      child: surface,
     );
   }
 }

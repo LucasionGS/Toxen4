@@ -6,7 +6,9 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
+import "../../theme/toxen_motion_scope.dart";
 import "../../toxen/interaction_mode.dart";
+import "../../toxen/settings.dart";
 import "../app_bar/toxen_app_bar.dart";
 import "../background/background_stack.dart";
 import "../loading_screen/loading_screen.dart";
@@ -27,6 +29,7 @@ import "mobile_nav_bar.dart";
 import "mobile_nav_rail.dart";
 import "mobile_surfaces.dart";
 import "mobile_ui_controller.dart";
+import "now_playing_mode.dart";
 import "now_playing_pane.dart";
 
 /// The mobile layout: tab bar, More sheet, mini player and hero player (Toxen3 `MobileUI/*`; MOB-01-MOB-06, B-16).
@@ -68,6 +71,11 @@ class _MobileShellState extends State<MobileShell> {
   final _panelKey = GlobalKey(debugLabel: "mobile panel");
 
   double _notifyInset = 0;
+
+  // Whether the hero covers the background depends on its mode
+  final _modeSetting = Settings.listenableFor(const [
+    SettingKeys.nowPlayingMode,
+  ]);
 
   @override
   void initState() {
@@ -164,7 +172,12 @@ class _MobileShellState extends State<MobileShell> {
                 // Folds are reported from here down in the body's coordinates
                 child: FoldLocalizer(
                   child: ListenableBuilder(
-                    listenable: Listenable.merge([shell, ui, services.player]),
+                    listenable: Listenable.merge([
+                      shell,
+                      ui,
+                      services.player,
+                      _modeSetting,
+                    ]),
                     builder: (context, _) => _buildBody(context, services, ui),
                   ),
                 ),
@@ -238,6 +251,14 @@ class _MobileShellState extends State<MobileShell> {
     );
   }
 
+  /// Whether the background is out of sight on a phone or the rail: under
+  /// the hero player, unless its visualizer mode shows the background through,
+  /// or under the open section, which spans the background down to the mini
+  /// player.
+  bool _isBackgroundCovered(bool isHeroOpen, bool isPanelShown) =>
+      (isHeroOpen && NowPlayingMode.saved != NowPlayingMode.visualizer) ||
+      isPanelShown;
+
   /// An upright phone: the tab bar at the bottom, the mini player above it.
   Widget _buildPhone(
     BuildContext context,
@@ -257,20 +278,34 @@ class _MobileShellState extends State<MobileShell> {
     );
     // A side cutout can reach an upright phone's edges too
     final sides = EdgeInsets.only(left: safe.left, right: safe.right);
+    final isPanelShown = shell.isPanelOpen && !shell.isPanelHidden;
     return Stack(
       children: [
-        // The background stops above the tab bar
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: navHeight,
-          child: BackgroundStack(
-            scene: services.background,
-            bottomInset: ToxenMetrics.mobileMiniPlayerHeight,
+        // The background stops above the tab bar, and reaches the bottom
+        // under the hero player, which hides the bar; the subtitles keep
+        // their place
+        TweenAnimationBuilder<double>(
+          tween: Tween(end: isHeroOpen ? 0 : navHeight),
+          duration: ToxenMotionScope.reducedOf(context)
+              ? Duration.zero
+              : ToxenMetrics.panelClose,
+          curve: ToxenMetrics.spring,
+          builder: (context, bottom, _) => Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: bottom,
+            child: _PausableBackground(
+              isCovered: _isBackgroundCovered(isHeroOpen, isPanelShown),
+              child: BackgroundStack(
+                scene: services.background,
+                bottomInset:
+                    ToxenMetrics.mobileMiniPlayerHeight + navHeight - bottom,
+              ),
+            ),
           ),
         ),
-        if (shell.isPanelOpen && !shell.isPanelHidden)
+        if (isPanelShown)
           Positioned(
             left: 0,
             right: 0,
@@ -333,6 +368,7 @@ class _MobileShellState extends State<MobileShell> {
     final safe = MediaQuery.viewPaddingOf(context);
     final railWidth = MobileNavRail.width + safe.left;
     final miniHeight = showMini ? ToxenMetrics.mobileMiniPlayerHeight : 0.0;
+    final isPanelShown = shell.isPanelOpen && !shell.isPanelHidden;
     _setNotifyInset(miniHeight);
     return Stack(
       children: [
@@ -342,12 +378,15 @@ class _MobileShellState extends State<MobileShell> {
           right: 0,
           top: 0,
           bottom: 0,
-          child: BackgroundStack(
-            scene: services.background,
-            bottomInset: ToxenMetrics.mobileMiniPlayerHeight + safe.bottom,
+          child: _PausableBackground(
+            isCovered: _isBackgroundCovered(isHeroOpen, isPanelShown),
+            child: BackgroundStack(
+              scene: services.background,
+              bottomInset: ToxenMetrics.mobileMiniPlayerHeight + safe.bottom,
+            ),
           ),
         ),
-        if (shell.isPanelOpen && !shell.isPanelHidden)
+        if (isPanelShown)
           Positioned(
             left: railWidth,
             right: safe.right,
@@ -507,8 +546,58 @@ class _FadeOut extends StatelessWidget {
   }
 }
 
+/// Mutes the tickers of [child] (the background scene) while [isCovered],
+/// once whatever covers it has had [_coverDelay] to slide or fade over it,
+/// and unmutes them at once when it is uncovered.
+class _PausableBackground extends StatefulWidget {
+  const _PausableBackground({required this.isCovered, required this.child});
+
+  final bool isCovered;
+  final Widget child;
+
+  // The hero player's slide
+  static const _coverDelay = ToxenMetrics.panelClose;
+
+  @override
+  State<_PausableBackground> createState() => _PausableBackgroundState();
+}
+
+class _PausableBackgroundState extends State<_PausableBackground> {
+  // Covered from the start (a rotation rebuilt the layout): nothing slides
+  late bool _isPaused = widget.isCovered;
+  Timer? _pause;
+
+  @override
+  void didUpdateWidget(_PausableBackground oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isCovered == oldWidget.isCovered) return;
+    _pause?.cancel();
+    _pause = null;
+    if (!widget.isCovered) {
+      _isPaused = false;
+      return;
+    }
+    _pause = Timer(_PausableBackground._coverDelay, () {
+      if (mounted) setState(() => _isPaused = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _pause?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TickerMode(enabled: !_isPaused, child: widget.child);
+  }
+}
+
 /// The open section as a full-width overlay: `primary-bg` at 92 % over the
-/// mobile blur, no resizer and no backdrop (design §1.6).
+/// mobile blur, no resizer and no backdrop (design §1.6). It fades in when
+/// it opens, and one section fades and slides into the next, in
+/// `ToxenMetrics.fast` (at once when motion is reduced).
 class _PanelOverlay extends StatelessWidget {
   const _PanelOverlay({
     super.key,
@@ -525,23 +614,55 @@ class _PanelOverlay extends StatelessWidget {
   // The section pane of two panes ends in a line against Now playing
   final bool hasDivider;
 
+  // How far the incoming section slides up
+  static const _slide = 8.0;
+
   @override
   Widget build(BuildContext context) {
     final section = sidepanelSection(shell.section);
     if (section == null) return const SizedBox.shrink();
     final colors = context.toxenColors;
-    return MobileBlurBox(
-      decoration: BoxDecoration(
-        color: colors.primaryBg.withValues(alpha: 0.92),
-        border: hasDivider
-            ? Border(right: BorderSide(color: colors.accentColorDim))
-            : null,
-      ),
-      padding: EdgeInsets.only(bottom: bottomPadding),
-      child: SidepanelContent(
-        key: ValueKey((section.id, shell.sectionGeneration)),
-        section: section,
-        animate: false,
+    final duration = ToxenMotionScope.reducedOf(context)
+        ? Duration.zero
+        : ToxenMetrics.fast;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: duration,
+      curve: Curves.easeOut,
+      builder: (context, opacity, child) =>
+          Opacity(opacity: opacity, alwaysIncludeSemantics: true, child: child),
+      child: MobileBlurBox(
+        decoration: BoxDecoration(
+          color: colors.primaryBg.withValues(alpha: 0.92),
+          border: hasDivider
+              ? Border(right: BorderSide(color: colors.accentColorDim))
+              : null,
+        ),
+        padding: EdgeInsets.only(bottom: bottomPadding),
+        child: AnimatedSwitcher(
+          duration: duration,
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          layoutBuilder: (current, previous) =>
+              Stack(fit: StackFit.expand, children: [...previous, ?current]),
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            alwaysIncludeSemantics: true,
+            child: AnimatedBuilder(
+              animation: animation,
+              builder: (context, child) => Transform.translate(
+                offset: Offset(0, _slide * (1 - animation.value)),
+                child: child,
+              ),
+              child: child,
+            ),
+          ),
+          child: SidepanelContent(
+            key: ValueKey((section.id, shell.sectionGeneration)),
+            section: section,
+            animate: false,
+          ),
+        ),
       ),
     );
   }

@@ -19,6 +19,10 @@ import "video_layer.dart";
 /// Drives [scene] with one ticker. Right click (secondary tap) opens the
 /// sidepanel when it's closed; a click toggles playback when
 /// `pauseWithClick` is on, unless [isInteractive] is off. Fills its parent.
+///
+/// A `TickerMode` that turns off above it (a screen covers the background)
+/// stops the frames; the scene then only ticks [coveredTick] apart, so the
+/// subtitles, the storyboard and the song's accent colour stay current.
 class BackgroundStack extends StatefulWidget {
   /// Creates the stack.
   const BackgroundStack({
@@ -35,6 +39,9 @@ class BackgroundStack extends StatefulWidget {
   /// Space under the subtitles, px (the mobile tab bar's height).
   final double bottomInset;
 
+  /// How often the scene ticks while the tickers are muted.
+  static const coveredTick = Duration(milliseconds: 250);
+
   /// Whether a click toggles playback and a right click opens the panel.
   /// The storyboard editor's preview turns it off: there the panel is
   /// hidden and the editor has its own transport.
@@ -49,6 +56,11 @@ class _BackgroundStackState extends State<BackgroundStack>
   late final Ticker _ticker = createTicker(_onTick);
   BackgroundScene? _ownedScene;
 
+  // The ticker's last time and the clock since, to go on from while muted
+  Duration _elapsed = Duration.zero;
+  final _sinceTick = Stopwatch();
+  Timer? _coveredTimer;
+
   BackgroundScene get _scene => widget.scene ?? _ownedScene!;
 
   @override
@@ -56,6 +68,15 @@ class _BackgroundStackState extends State<BackgroundStack>
     super.didChangeDependencies();
     _ensureScene();
     if (!_ticker.isActive) _ticker.start();
+    if (TickerMode.valuesOf(context).enabled) {
+      _coveredTimer?.cancel();
+      _coveredTimer = null;
+    } else {
+      _coveredTimer ??= Timer.periodic(
+        BackgroundStack.coveredTick,
+        (_) => _onTick(_elapsed + _sinceTick.elapsed, isCovered: true),
+      );
+    }
   }
 
   @override
@@ -81,12 +102,19 @@ class _BackgroundStackState extends State<BackgroundStack>
 
   @override
   void dispose() {
+    _coveredTimer?.cancel();
     _ticker.dispose();
     _ownedScene?.dispose();
     super.dispose();
   }
 
-  void _onTick(Duration elapsed) {
+  void _onTick(Duration elapsed, {bool isCovered = false}) {
+    if (!isCovered) {
+      _elapsed = elapsed;
+      _sinceTick
+        ..reset()
+        ..start();
+    }
     final box = context.findRenderObject();
     // The size is last frame's layout, which is this frame's until a resize
     if (box is! RenderBox || !box.hasSize || !box.attached) return;

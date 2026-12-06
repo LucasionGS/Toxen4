@@ -5,7 +5,9 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_interactive.dart";
+import "../../theme/kit/toxen_tooltip.dart";
 import "../../theme/toxen_colors.dart";
+import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/music_player_controller.dart";
 import "../../toxen/settings.dart";
@@ -170,8 +172,8 @@ class MusicControls extends StatelessWidget {
     final margin = isMini
         ? _ControlButton.miniMargin
         : _ControlButton.fullMargin;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         if (isMini)
           _ControlButton(
@@ -234,6 +236,54 @@ class MusicControls extends StatelessWidget {
           ),
       ],
     );
+    return Center(
+      child: _ButtonPill(
+        isBlurred: !Settings.get(SettingKeys.lowPerformanceMode),
+        child: row,
+      ),
+    );
+  }
+}
+
+/// The soft glass pill behind the button row, so the glyphs read over a
+/// bright background or visualizer: the theme's base colour, faint, over a
+/// light blur, or a little denser and flat without [isBlurred] (low
+/// performance mode).
+class _ButtonPill extends StatelessWidget {
+  const _ButtonPill({required this.isBlurred, required this.child});
+
+  final bool isBlurred;
+  final Widget child;
+
+  static const _blurredAlpha = 0.35;
+  static const _flatAlpha = 0.5;
+  static const _padding = EdgeInsets.symmetric(horizontal: 8);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.toxenColors;
+    const radius = BorderRadius.all(Radius.circular(ToxenMetrics.radiusPill));
+    final pill = DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.primaryBg.withValues(
+          alpha: isBlurred ? _blurredAlpha : _flatAlpha,
+        ),
+        borderRadius: radius,
+        border: Border.all(color: colors.surfaceBgHover),
+      ),
+      child: Padding(padding: _padding, child: child),
+    );
+    return ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        enabled: isBlurred,
+        filter: ui.ImageFilter.blur(
+          sigmaX: ToxenMetrics.blurModalOverlay / 2,
+          sigmaY: ToxenMetrics.blurModalOverlay / 2,
+        ),
+        child: pill,
+      ),
+    );
   }
 }
 
@@ -253,8 +303,10 @@ class _IdleHidden extends StatelessWidget {
   }
 }
 
-/// One glyph of the button row (`.ctrl-btn`): a shadow under it, a 2 px
-/// accent outline when [isOn], and on hover a lift with an accent glow.
+/// One glyph of the button row (`.ctrl-btn`): a shadow under it, the
+/// accent colour and a dot under it while a toggle [isOn], on hover a lift
+/// with an accent glow, and its label (with the toggle's state) as a
+/// tooltip.
 class _ControlButton extends StatelessWidget {
   const _ControlButton({
     required this.icon,
@@ -262,7 +314,7 @@ class _ControlButton extends StatelessWidget {
     required this.size,
     required this.margin,
     this.onPressed,
-    this.isOn = false,
+    this.isOn,
   });
 
   final String icon;
@@ -270,7 +322,7 @@ class _ControlButton extends StatelessWidget {
   final double size;
   final double margin;
   final VoidCallback? onPressed;
-  final bool isOn;
+  final bool? isOn; // null = not a toggle
 
   /// Glyph size and margin of the full-size row.
   static const double fullSize = 32;
@@ -280,22 +332,20 @@ class _ControlButton extends StatelessWidget {
   static const double miniSize = 24;
   static const double miniMargin = 4;
 
-  // `drop-shadow(±2px ±2px 1px accent)` four times
-  static const _outline = [
-    Offset(2, 2),
-    Offset(-2, 2),
-    Offset(2, -2),
-    Offset(-2, -2),
-  ];
+  // The dot under an "on" toggle, centred in the margin below the glyph
+  static const _dotSize = 4.0;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
-    return ToxenInteractive(
+    final isToggle = this.isOn != null;
+    final isOn = this.isOn ?? false;
+    final button = ToxenInteractive(
       onTap: onPressed,
       enabled: onPressed != null,
       canRequestFocus: false,
       semanticsLabel: label,
+      semanticsToggled: this.isOn,
       builder: (context, state) {
         final lift = state.isHot ? -size * 0.1 : 0.0;
         return Padding(
@@ -326,22 +376,34 @@ class _ControlButton extends StatelessWidget {
                     color: const Color(0xFF000000),
                   ),
                 ),
+                ToxenIcon(
+                  icon,
+                  size: size,
+                  color: isOn ? colors.accentColor : colors.textPrimary,
+                ),
                 if (isOn)
-                  for (final offset in _outline)
-                    Transform.translate(
-                      offset: offset,
-                      child: ToxenIcon(
-                        icon,
-                        size: size,
+                  Positioned(
+                    left: (size - _dotSize) / 2,
+                    top: size + (margin - _dotSize) / 2,
+                    child: Container(
+                      width: _dotSize,
+                      height: _dotSize,
+                      decoration: BoxDecoration(
                         color: colors.accentColor,
+                        shape: BoxShape.circle,
                       ),
                     ),
-                ToxenIcon(icon, size: size, color: colors.textSecondary),
+                  ),
               ],
             ),
           ),
         );
       },
+    );
+    if (!isToggle) return ToxenTooltip(message: label, child: button);
+    return ToxenTooltip(
+      message: "$label (${isOn ? "on" : "off"})",
+      child: button,
     );
   }
 }

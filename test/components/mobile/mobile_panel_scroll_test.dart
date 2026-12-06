@@ -129,6 +129,8 @@ void main() {
 
   Future<void> open(WidgetTester tester, String section) async {
     services.shell.openSection(section);
+    // The second frame ends the switch from the last section
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
   }
 

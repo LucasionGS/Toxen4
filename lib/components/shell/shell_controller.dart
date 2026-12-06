@@ -50,6 +50,15 @@ class ShellController extends ChangeNotifier {
   /// (`NAV-16`).
   final loading = ValueNotifier<ShellLoading?>(null);
 
+  /// How far the desktop sidepanel is open, 0-1 along its slide curve, as
+  /// the panel draws it in this frame. The desktop shell lays the music
+  /// controls out beside it. Separate so the slide doesn't rebuild the shell.
+  final panelOpenFraction = ValueNotifier<double>(0);
+
+  /// The sidepanel's width while its edge is dragged; null = the saved
+  /// `panelWidth`.
+  final panelDragWidth = ValueNotifier<double?>(null);
+
   InteractionMode get mode => _mode;
   bool get isPanelOpen => _isPanelOpen;
 
@@ -233,6 +242,8 @@ class ShellController extends ChangeNotifier {
     isIdle.dispose();
     requests.dispose();
     loading.dispose();
+    panelOpenFraction.dispose();
+    panelDragWidth.dispose();
     super.dispose();
   }
 }

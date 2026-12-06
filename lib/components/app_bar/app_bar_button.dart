@@ -2,12 +2,15 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_interactive.dart";
+import "../../theme/kit/toxen_press_focus.dart";
 import "../../theme/kit/toxen_tooltip.dart";
 import "../../theme/toxen_colors.dart";
+import "../../theme/toxen_metrics.dart";
 
 /// One button of the app bar (Toxen3 `.appBarButton`, design §4.1): at least
 /// 50 px wide, the bar's full height, transparent, `surfaceBgHover` on hover
-/// and the error colour behind a white icon for the close button.
+/// and the error colour behind a white icon for the close button. Reached
+/// with Tab, it shows the accent focus ring just inside its edges.
 class AppBarButton extends StatelessWidget {
   /// Creates a button drawing the Tabler icon [icon].
   const AppBarButton({
@@ -42,11 +45,10 @@ class AppBarButton extends StatelessWidget {
     final tooltip = this.tooltip;
     final button = ToxenInteractive(
       onTap: onPressed,
-      canRequestFocus: false,
       semanticsLabel: tooltip,
       builder: (context, state) {
         final hovered = state.isHot;
-        return AnimatedContainer(
+        final box = AnimatedContainer(
           duration: hoverDuration,
           curve: Curves.easeInOut,
           constraints: const BoxConstraints(minWidth: minWidth),
@@ -62,6 +64,27 @@ class AppBarButton extends StatelessWidget {
                 ? const Color(0xFFFFFFFF)
                 : colors.textPrimary,
           ),
+        );
+        // Inside the button: outside, the bar's edges would cut it off
+        return Stack(
+          fit: StackFit.passthrough,
+          children: [
+            box,
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Padding(
+                  padding: const EdgeInsets.all(ToxenFocusRing.thickness),
+                  child: ToxenFocusRing(
+                    focused: state.focused,
+                    borderRadius: const BorderRadius.all(
+                      Radius.circular(ToxenMetrics.radiusSm),
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
+          ],
         );
       },
     );

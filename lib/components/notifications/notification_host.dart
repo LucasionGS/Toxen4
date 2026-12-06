@@ -13,7 +13,11 @@ import "notify.dart";
 /// bottom (design §4.18, `NTF-01`). Placed once, above every screen.
 ///
 /// The stack sits above `Notify.bottomInset` (the mobile tab bar and
-/// mini-player, `MOB-06`) and the system's bottom padding.
+/// mini-player, `MOB-06`, or the desktop music controls) and the system's
+/// bottom padding. Info toasts take the info colour, as info alerts do.
+///
+/// The toasts get an overlay of their own, as the navigator's is below them:
+/// their close button's tooltip needs one.
 class NotificationHost extends StatelessWidget {
   /// Creates a host around [child].
   const NotificationHost({super.key, required this.child});
@@ -30,7 +34,6 @@ class NotificationHost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final screen = MediaQuery.sizeOf(context);
     final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
     // The host sits above the navigator, outside any `Material`, so the toast
     // text would have no default style without this
@@ -39,46 +42,70 @@ class NotificationHost extends StatelessWidget {
       child: Stack(
         children: [
           Positioned.fill(child: child),
-          Positioned(
-            right: _padding,
-            bottom: _padding + safeBottom,
-            child: ValueListenableBuilder<double>(
-              valueListenable: Notify.bottomInset,
-              builder: (context, inset, stack) => Padding(
-                padding: EdgeInsets.only(bottom: inset),
-                child: stack,
-              ),
-              child: ValueListenableBuilder<List<ToxenNotification>>(
-                valueListenable: Notify.notifications,
-                builder: (context, notifications, _) {
-                  if (notifications.isEmpty) return const SizedBox.shrink();
-                  return ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minWidth: screen.width * _minWidthFactor,
-                      maxWidth: min(_maxWidth, screen.width - 2 * _padding),
-                    ),
-                    child: IntrinsicWidth(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < notifications.length; i++) ...[
-                            if (i > 0) const SizedBox(height: _gap),
-                            _ToastCard(
-                              key: ValueKey(notifications[i].id),
-                              notification: notifications[i],
-                            ),
-                          ],
-                        ],
+          // Lets the pointer through wherever there is no toast
+          Positioned.fill(
+            child: Overlay.wrap(
+              child: Stack(
+                children: [
+                  Positioned(
+                    right: _padding,
+                    bottom: _padding + safeBottom,
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: Notify.bottomInset,
+                      builder: (context, inset, stack) => Padding(
+                        padding: EdgeInsets.only(bottom: inset),
+                        child: stack,
                       ),
+                      child: const _ToastColumn(),
                     ),
-                  );
-                },
+                  ),
+                ],
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The toasts, newest at the bottom, 15 vw to 440 px wide.
+class _ToastColumn extends StatelessWidget {
+  const _ToastColumn();
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    const padding = NotificationHost._padding;
+    return ValueListenableBuilder<List<ToxenNotification>>(
+      valueListenable: Notify.notifications,
+      builder: (context, notifications, _) {
+        if (notifications.isEmpty) return const SizedBox.shrink();
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: screen.width * NotificationHost._minWidthFactor,
+            maxWidth: min(
+              NotificationHost._maxWidth,
+              screen.width - 2 * padding,
+            ),
+          ),
+          child: IntrinsicWidth(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < notifications.length; i++) ...[
+                  if (i > 0) const SizedBox(height: NotificationHost._gap),
+                  _ToastCard(
+                    key: ValueKey(notifications[i].id),
+                    notification: notifications[i],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -94,7 +121,7 @@ class _ToastCard extends StatelessWidget {
   static const _padding = EdgeInsets.fromLTRB(20, 12, 8, 12);
 
   Color _kindColor(ToxenColors colors) => switch (notification.kind) {
-    ToxenNotificationKind.log => colors.successColor,
+    ToxenNotificationKind.log => colors.infoColor,
     ToxenNotificationKind.warning => colors.warningColor,
     ToxenNotificationKind.error => colors.errorColor,
   };
