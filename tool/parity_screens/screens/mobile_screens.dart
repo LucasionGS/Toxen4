@@ -60,4 +60,7 @@ final Map<String, ParitySetUp> mobileScreens = {
   "t-home": (context) async => context.services.shell.openSection("songPanel"),
   "t-nowplaying": (context) async {},
   "t-visualizer": (context) async {},
+  // Foldables: the fold comes from the fixture's `fold`
+  "f-tabletop": (context) async {},
+  "f-book": (context) async => context.services.shell.openSection("songPanel"),
 };

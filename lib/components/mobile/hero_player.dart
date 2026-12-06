@@ -13,6 +13,7 @@ import "../../toxen/song.dart";
 import "../shell/toxen_scope.dart";
 import "../song_panel/song_action_sheet.dart";
 import "../song_panel/song_menu_actions.dart";
+import "fold_posture.dart";
 import "mobile_queue_sheet.dart";
 import "now_playing_backdrop.dart";
 import "now_playing_controls.dart";
@@ -148,6 +149,10 @@ class _ScrimPainter extends CustomPainter {
 /// and the top bar, title and controls stack on the right, so the short
 /// height doesn't have to hold both.
 ///
+/// A horizontal fold of the device ([FoldPosture], tabletop) goes before all
+/// of these: the area takes the half above the fold and the top bar, title and
+/// controls the half below it, so nothing sits on the fold.
+///
 /// [onClose] null embeds it: no close button and no swipe down. Insets come
 /// from `MediaQuery.viewPaddingOf`, so the caller removes the sides that
 /// don't touch the screen edge.
@@ -188,6 +193,10 @@ class NowPlayingView extends StatelessWidget {
               NowPlayingBackdrop(song: player.current),
             LayoutBuilder(
               builder: (context, constraints) {
+                final fold = _tabletopFold(context, constraints.maxHeight);
+                if (fold != null) {
+                  return _buildTabletop(player, mode, safe, fold);
+                }
                 final isLandscape =
                     constraints.maxWidth >
                     constraints.maxHeight * landscapeAspect;
@@ -210,6 +219,101 @@ class NowPlayingView extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+
+  // The horizontal fold in the view's own coordinates, or null when the view
+  // is laid out without one. The view starts at the top of the area the shell
+  // localizes the features to (the modal fills it, the pane starts at its
+  // top), so the fold's `top` is the view's. A fold that doesn't leave room on
+  // both sides inside the view is left out.
+  static Rect? _tabletopFold(BuildContext context, double height) {
+    final fold = FoldPosture.of(context).horizontal;
+    if (fold == null) return null;
+    if (fold.top < FoldPosture.minHalf ||
+        height - fold.bottom < FoldPosture.minHalf) {
+      return null;
+    }
+    return fold;
+  }
+
+  // The mode's area: the cover, the open background or the lyrics
+  Widget _modeArea(MusicPlayerController player, NowPlayingMode mode) {
+    return switch (mode) {
+      NowPlayingMode.cover => _closable(
+        Padding(
+          padding: const EdgeInsets.all(4),
+          child: NowPlayingCover(player: player),
+        ),
+      ),
+      NowPlayingMode.visualizer => _closable(const SizedBox.expand()),
+      NowPlayingMode.lyrics => const NowPlayingLyrics(),
+    };
+  }
+
+  /// A half-folded device lying on a table: the area above the fold, the top
+  /// bar, title and controls below it, and the fold itself empty.
+  Widget _buildTabletop(
+    MusicPlayerController player,
+    NowPlayingMode mode,
+    EdgeInsets safe,
+    Rect fold,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: fold.top,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16 + safe.left,
+              10 + safe.top,
+              16 + safe.right,
+              8,
+            ),
+            child: _modeArea(player, mode),
+          ),
+        ),
+        SizedBox(height: fold.height),
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16 + safe.left,
+              8,
+              16 + safe.right,
+              12 + safe.bottom,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _closable(
+                  _Top(onClose: onClose, mode: mode, hasQueueButton: true),
+                ),
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+                            child: mode == NowPlayingMode.visualizer
+                                ? _VisualizerHeading(song: player.current)
+                                : NowPlayingHeading(song: player.current),
+                          ),
+                          const NowPlayingTransport(),
+                          const NowPlayingVolume(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -236,16 +340,7 @@ class NowPlayingView extends StatelessWidget {
   }
 
   Widget _buildLandscape(MusicPlayerController player, NowPlayingMode mode) {
-    final area = switch (mode) {
-      NowPlayingMode.cover => _closable(
-        Padding(
-          padding: const EdgeInsets.all(4),
-          child: NowPlayingCover(player: player),
-        ),
-      ),
-      NowPlayingMode.visualizer => _closable(const SizedBox.expand()),
-      NowPlayingMode.lyrics => const NowPlayingLyrics(),
-    };
+    final area = _modeArea(player, mode);
     return LayoutBuilder(
       builder: (context, constraints) {
         // The controls keep a comfortable width; the area takes the rest

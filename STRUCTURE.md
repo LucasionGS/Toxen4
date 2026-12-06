@@ -89,7 +89,7 @@ lib/
                             TimelineCanvas + TimelineGeometry (CustomPainter), EventDialog, StoryboardHistory, BpmFinder/BpmTapper, NumpadPulses
     import_panel/           ImportSection, Toxen3ImportPanel, showToxen3ImportModal
     about/  changes/  whats_new/   About section, Changes panel, What's New modal
-    mobile/                 MobileShell, MobileNavBar, MoreSheet, MiniPlayer (cover, swipe to skip), HeroPlayer (Now playing: cover/visualizer/lyrics modes in now_playing_*.dart, nowPlayingMode setting), MobileQueueSheet, MobileUiController (also the open settings page)
+    mobile/                 MobileShell, MobileNavBar, MoreSheet, MiniPlayer (cover, swipe to skip), HeroPlayer (Now playing: cover/visualizer/lyrics modes in now_playing_*.dart, nowPlayingMode setting), MobileQueueSheet, MobileUiController (also the open settings page), fold_posture.dart (FoldPosture from `MediaQuery.displayFeaturesOf`: a separating hinge/half-opened fold gives tabletop = Now playing split above/below it, book = two panes on either side; FoldLocalizer in MobileShell moves the features into the body's coordinates)
                             (hero/sheet state, B-16 back order via MobileBackScope; predictive back is on, PopScope tells Android when back stays in the app)
                             MobileFormFactor picks the arrangement from the screen size: phone (bottom bar), rail (phone on its side,
                             tablet under 840 dp: MobileNavRail), twoPane (shortest side >= 600 and >= 840 wide: rail + section + NowPlayingPane).

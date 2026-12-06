@@ -17,6 +17,7 @@ import "../sidepanel/sidepanel_content.dart";
 import "../sidepanel/sidepanel_sections.dart";
 import "../storyboard_editor/storyboard_editor.dart";
 import "../subtitle_editor/subtitle_editor.dart";
+import "fold_posture.dart";
 import "hero_player.dart";
 import "mini_player.dart";
 import "mobile_back_scope.dart";
@@ -57,6 +58,10 @@ class _MobileShellState extends State<MobileShell> {
   static const _paneFraction = 0.42;
   static const _paneMinWidth = 360.0;
   static const _paneMaxWidth = 480.0;
+
+  // Narrowest section pane a vertical fold may leave; closer to the rail the
+  // fold is ignored
+  static const _foldPaneMinWidth = 240.0;
 
   // Keeps the open section's state when a rotation moves the panel to
   // another form factor, which builds it under a different parent
@@ -140,9 +145,12 @@ class _MobileShellState extends State<MobileShell> {
               child: MediaQuery.removePadding(
                 context: context,
                 removeTop: true,
-                child: ListenableBuilder(
-                  listenable: Listenable.merge([shell, ui, services.player]),
-                  builder: (context, _) => _buildBody(context, services, ui),
+                // Folds are reported from here down in the body's coordinates
+                child: FoldLocalizer(
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([shell, ui, services.player]),
+                    builder: (context, _) => _buildBody(context, services, ui),
+                  ),
                 ),
               ),
             ),
@@ -376,10 +384,19 @@ class _MobileShellState extends State<MobileShell> {
     final width = MediaQuery.sizeOf(context).width;
     final railWidth = MobileNavRail.width + safe.left;
     final isPanelShown = shell.isPanelOpen && !shell.isPanelHidden;
-    final paneWidth = ((width - railWidth) * _paneFraction).clamp(
-      _paneMinWidth,
-      _paneMaxWidth,
-    );
+    // A vertical fold is the boundary between the panes: the section ends at
+    // its left edge, Now playing starts at its right and the fold stays empty
+    final fold = FoldPosture.of(context).vertical;
+    final hasFold = fold != null && fold.left - railWidth >= _foldPaneMinWidth;
+    final paneWidth = hasFold
+        ? fold.left - railWidth
+        : ((width - railWidth) * _paneFraction).clamp(
+            _paneMinWidth,
+            _paneMaxWidth,
+          );
+    final playingLeft = hasFold
+        ? fold.right
+        : railWidth + (isPanelShown ? paneWidth : 0);
     final isPlayerMode = shell.mode == InteractionMode.player;
     _setNotifyInset(0);
     return Stack(
@@ -402,7 +419,7 @@ class _MobileShellState extends State<MobileShell> {
           AnimatedPositioned(
             duration: _barsFade,
             curve: Curves.easeOutCubic,
-            left: railWidth + (isPanelShown ? paneWidth : 0),
+            left: playingLeft,
             right: 0,
             top: 0,
             bottom: 0,

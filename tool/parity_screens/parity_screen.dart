@@ -12,6 +12,8 @@
 // owning parcel's `screens/<area>_screens.dart` map. The JSON's `settings`
 // and `play` are applied by the runner before the setup runs, on both sides;
 // the setup does the rest (open a section, a modal, a mode).
+import "dart:ui" show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
+
 import "package:flutter/widgets.dart";
 import "package:toxen/components/shell/toxen_scope.dart";
 
@@ -51,6 +53,7 @@ final class ParityScreenSpec {
     this.settings = const {},
     this.play,
     this.insets = EdgeInsets.zero,
+    this.displayFeatures = const [],
   });
 
   /// Reads one JSON entry.
@@ -79,6 +82,27 @@ final class ParityScreenSpec {
       insets: insets == null
           ? EdgeInsets.zero
           : EdgeInsets.fromLTRB(insets[0], insets[1], insets[2], insets[3]),
+      displayFeatures: [
+        if (json["fold"] case final Map<String, dynamic> fold) _foldFrom(fold),
+      ],
+    );
+  }
+
+  // `{"rect": [l, t, r, b], "type": "hinge" | "fold", "state": "halfOpened"}`
+  static DisplayFeature _foldFrom(Map<String, dynamic> json) {
+    final rect = (json["rect"] as List<dynamic>)
+        .map((value) => (value as num).toDouble())
+        .toList();
+    return DisplayFeature(
+      bounds: Rect.fromLTRB(rect[0], rect[1], rect[2], rect[3]),
+      type: json["type"] == "hinge"
+          ? DisplayFeatureType.hinge
+          : DisplayFeatureType.fold,
+      state: switch (json["state"]) {
+        "halfOpened" => DisplayFeatureState.postureHalfOpened,
+        "flat" => DisplayFeatureState.postureFlat,
+        _ => DisplayFeatureState.unknown,
+      },
     );
   }
 
@@ -109,6 +133,10 @@ final class ParityScreenSpec {
   /// navigation bar, cutout), left, top, right, bottom, to check the edge to
   /// edge layout. Toxen4 only.
   final EdgeInsets insets;
+
+  /// The foldable hinge the screen pretends the device has (the optional
+  /// `fold` of the JSON), empty for a rigid device. Toxen4 only.
+  final List<DisplayFeature> displayFeatures;
 }
 
 /// The fixture song a screen plays, and where it is frozen.

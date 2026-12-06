@@ -1,5 +1,7 @@
 import "package:material_ui/material_ui.dart";
 
+import "fold_posture.dart";
+
 /// How the mobile layout arranges itself for the screen it is on, picked by
 /// [MobileFormFactor.of] from the screen size alone, so rotating the device
 /// switches it.
@@ -30,17 +32,33 @@ enum MobileFormFactor {
   /// squeeze both panes under a comfortable reading width.
   static const twoPaneMinWidth = 840.0;
 
-  /// The form factor of a screen of [size].
-  static MobileFormFactor fromSize(Size size) {
+  /// Width, in dp, each side of a vertical fold needs for the two panes to
+  /// sit on either side of it, however narrow the whole screen is.
+  static const foldedPaneMinWidth = 360.0;
+
+  /// The form factor of a screen of [size]. A tablet-sized screen with a
+  /// vertical [fold] that leaves [foldedPaneMinWidth] on both sides shows two
+  /// panes, one on each side of it, even under [twoPaneMinWidth].
+  static MobileFormFactor fromSize(
+    Size size, {
+    FoldPosture fold = FoldPosture.none,
+  }) {
     final isTablet = size.shortestSide >= tabletShortestSide;
     if (isTablet && size.width >= twoPaneMinWidth) return twoPane;
+    final book = fold.vertical;
+    if (isTablet &&
+        book != null &&
+        book.left >= foldedPaneMinWidth &&
+        size.width - book.right >= foldedPaneMinWidth) {
+      return twoPane;
+    }
     if (isTablet || size.width > size.height) return rail;
     return phone;
   }
 
   /// The form factor of the screen [context] is on.
   static MobileFormFactor of(BuildContext context) =>
-      fromSize(MediaQuery.sizeOf(context));
+      fromSize(MediaQuery.sizeOf(context), fold: FoldPosture.of(context));
 
   /// Whether the tabs are a rail on the left instead of the bottom bar.
   bool get hasRail => this != phone;

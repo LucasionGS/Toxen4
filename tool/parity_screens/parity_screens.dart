@@ -440,6 +440,7 @@ class _ParityHost extends StatelessWidget {
                   size: spec.size,
                   padding: spec.insets,
                   viewPadding: spec.insets,
+                  displayFeatures: spec.displayFeatures,
                 ),
                 child: KeyedSubtree(
                   key: ValueKey(spec.id),
