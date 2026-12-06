@@ -112,6 +112,16 @@ class _MobileShellState extends State<MobileShell> {
     );
   }
 
+  /// Whether the app bar shows. The storyboard editor brings its own bar,
+  /// so on a phone or the web the app's bar (logo, song title, account) is
+  /// dropped to give the timeline its height. Where the app owns a desktop
+  /// window (the mobile layout on desktop, as the parity screens run it),
+  /// the bar stays, since it is the window's drag area and holds the window
+  /// buttons.
+  static bool _showsAppBar(ToxenServices services) =>
+      services.shell.mode != InteractionMode.storyboardEditor ||
+      services.platform.window.isAvailable;
+
   @override
   Widget build(BuildContext context) {
     final services = ToxenScope.of(context);
@@ -137,7 +147,13 @@ class _MobileShellState extends State<MobileShell> {
                   safe.right,
                   0,
                 ),
-                child: const ToxenAppBar(),
+                child: ListenableBuilder(
+                  listenable: shell,
+                  builder: (context, appBar) => _showsAppBar(services)
+                      ? appBar!
+                      : const SizedBox.shrink(),
+                  child: const ToxenAppBar(),
+                ),
               ),
             ),
             Expanded(

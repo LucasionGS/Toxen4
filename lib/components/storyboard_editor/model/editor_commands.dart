@@ -44,9 +44,17 @@ final class AddEvents extends EditorCommand {
     this.ids,
     this.customLabel,
     this.select = true,
+    this.mergeKey,
   });
 
   final List<StoryboardEvent> events;
+
+  /// The `coalesceKey`, so a numpad pulse's add and the edits of its end
+  /// make one undo step. Null means the add never merges.
+  final Object? mergeKey;
+
+  @override
+  Object? get coalesceKey => mergeKey;
 
   /// Ids for [events], in order, made beforehand with `EditorState.newId` by
   /// a caller that needs to know them (numpad pulses). Null means fresh ids.
@@ -159,17 +167,22 @@ final class MoveEvents extends EditorCommand {
 /// start, by [minEventLength].
 final class SetEventTimes extends EditorCommand {
   /// Creates the command. Leave [start] or [end] null to keep it.
-  const SetEventTimes(this.id, {this.start, this.end});
+  const SetEventTimes(this.id, {this.start, this.end, this.mergeKey});
 
   final EventId id;
   final Duration? start;
   final Duration? end;
+
+  /// Replaces the `coalesceKey`, which by default merges edits of the same
+  /// event's same times (keystrokes in one field).
+  final Object? mergeKey;
 
   @override
   String get label => "Change event time";
 
   @override
   Object? get coalesceKey =>
+      mergeKey ??
       "times:${id.value}:${start != null ? "s" : ""}${end != null ? "e" : ""}";
 
   @override
@@ -245,6 +258,48 @@ final class DuplicateEvents extends EditorCommand {
     return EditResult(
       document.edit(add: copies),
       _selectionOf([for (final copy in copies) copy.id]),
+    );
+  }
+}
+
+/// Cuts each of [ids] that [at] falls inside in two at [at], as one undo
+/// step (the S key and "Split here" on a selection). Each left part keeps
+/// its id and `source`, and each right part gets a new id. All the right
+/// parts are selected, so a second split or a nudge carries on with what
+/// comes after the cut. Does nothing when [at] is inside none of them.
+final class SplitEvents extends EditorCommand {
+  /// Creates the command.
+  const SplitEvents(this.ids, this.at);
+
+  final Set<EventId> ids;
+  final Duration at;
+
+  @override
+  String get label => ids.length == 1 ? "Split event" : "Split events";
+
+  @override
+  EditResult apply(
+    EditorDocument document,
+    EditorSelection selection,
+    EditContext context,
+  ) {
+    final replace = <EventId, StoryboardEvent>{};
+    final add = <EditorEvent>[];
+    for (final target in document.byIds(ids)) {
+      final event = target.event;
+      if (at - event.start < minEventLength ||
+          event.end - at < minEventLength) {
+        continue;
+      }
+      replace[target.id] = event.copyWith(end: at);
+      add.add(
+        EditorEvent(context.newId(), copyEvent(event).copyWith(start: at)),
+      );
+    }
+    if (add.isEmpty) return EditResult(document, selection);
+    return EditResult(
+      document.edit(replace: replace, add: add),
+      _selectionOf([for (final right in add) right.id]),
     );
   }
 }

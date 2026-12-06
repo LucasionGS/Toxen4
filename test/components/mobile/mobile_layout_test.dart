@@ -16,7 +16,9 @@ import "package:toxen/components/shell/toxen_root.dart";
 import "package:toxen/components/shell/toxen_scope.dart";
 import "package:toxen/components/shell/toxen_shell.dart";
 import "package:toxen/components/sidepanel/sidepanel_content.dart";
+import "package:toxen/components/storyboard_editor/storyboard_editor.dart";
 import "package:toxen/toxen/import/toxen3_importer.dart";
+import "package:toxen/toxen/interaction_mode.dart";
 import "package:toxen/toxen/platform/memory_folder_access.dart";
 import "package:toxen/toxen/platform/toxen_platform.dart";
 import "package:toxen/toxen/settings.dart";
@@ -249,6 +251,26 @@ void main() {
       expect(region.value.systemNavigationBarColor, const Color(0x00000000));
       expect(region.value.statusBarIconBrightness, Brightness.light);
       expect(region.value.systemNavigationBarIconBrightness, Brightness.light);
+    });
+
+    testWidgets("the storyboard editor gets the app bar's height", (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        const Size(780, 400),
+        padding: const FakeViewPadding(top: 24),
+      );
+      expect(find.byType(ToxenAppBar), findsOneWidget);
+      services.shell.setMode(InteractionMode.storyboardEditor);
+      await tester.pump();
+      expect(find.byType(ToxenAppBar), findsNothing);
+      // The editor starts under the status bar
+      expect(tester.getRect(find.byType(StoryboardEditor)).top, 24);
+
+      services.shell.setMode(InteractionMode.player);
+      await tester.pump();
+      expect(find.byType(ToxenAppBar), findsOneWidget);
     });
 
     testWidgets("the rail keeps clear of a cutout on its side", (tester) async {

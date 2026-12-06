@@ -288,9 +288,10 @@ class MobileEditorAppBar extends StatelessWidget {
 /// to 2×) · zoom − slider + · follow toggle. Compact (phone): a big ▶,
 /// the time, then `SnapButton(isCompact)` · speed · follow.
 ///
-/// The time rebuilds on `session.frame`, and everything else on
-/// `host.playbackChanges` and `state.viewport`. ⏮ and ⏭ jump to the
-/// previous or next event start, or the song start or end.
+/// The time rebuilds on `session.frame`, the zoom slider and the follow
+/// toggle on `state.viewport` (which notifies every frame while following),
+/// and the rest on `host.playbackChanges`. ⏮ and ⏭ jump to the previous or
+/// next event start, or the song start or end.
 class TransportBar extends StatelessWidget {
   /// Creates the row.
   const TransportBar({
@@ -343,7 +344,6 @@ class TransportBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
     final host = session.host;
-    final viewport = session.state.viewport;
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: colors.borderPrimary)),
@@ -353,11 +353,7 @@ class TransportBar extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: isCompact ? 8 : 12),
           child: ListenableBuilder(
-            listenable: Listenable.merge([
-              host.playbackChanges,
-              viewport,
-              session.state,
-            ]),
+            listenable: host.playbackChanges,
             builder: (context, _) =>
                 isCompact ? _compact(context) : _wide(context),
           ),
@@ -368,7 +364,6 @@ class TransportBar extends StatelessWidget {
 
   Widget _time(BuildContext context) {
     final colors = context.toxenColors;
-    final total = formatTimestamp(session.host.duration);
     return ValueListenableBuilder<int>(
       valueListenable: session.frame,
       builder: (context, _, _) => Text.rich(
@@ -379,7 +374,7 @@ class TransportBar extends StatelessWidget {
               style: TextStyle(color: colors.textPrimary),
             ),
             TextSpan(
-              text: " / $total",
+              text: " / ${formatTimestamp(session.host.duration)}",
               style: TextStyle(color: colors.textMuted),
             ),
           ],
@@ -421,12 +416,15 @@ class TransportBar extends StatelessWidget {
 
   Widget _follow(double size) {
     final viewport = session.state.viewport;
-    return ToxenIconButton(
-      icon: "arrow-autofit-right",
-      tooltip: "Follow the playhead (F)",
-      size: size,
-      active: viewport.isFollowing,
-      onPressed: () => viewport.isFollowing = !viewport.isFollowing,
+    return ListenableBuilder(
+      listenable: viewport,
+      builder: (context, _) => ToxenIconButton(
+        icon: "arrow-autofit-right",
+        tooltip: "Follow the playhead (F)",
+        size: size,
+        active: viewport.isFollowing,
+        onPressed: () => viewport.isFollowing = !viewport.isFollowing,
+      ),
     );
   }
 
@@ -474,12 +472,15 @@ class TransportBar extends StatelessWidget {
         ),
         SizedBox(
           width: 120,
-          child: ToxenSlider(
-            value: (-math.log(viewport.msPerPx)).clamp(minZoom, maxZoom),
-            min: minZoom,
-            max: maxZoom,
-            onChanged: (value) =>
-                viewport.zoomBy(math.exp(-value) / viewport.msPerPx),
+          child: ListenableBuilder(
+            listenable: viewport,
+            builder: (context, _) => ToxenSlider(
+              value: (-math.log(viewport.msPerPx)).clamp(minZoom, maxZoom),
+              min: minZoom,
+              max: maxZoom,
+              onChanged: (value) =>
+                  viewport.zoomBy(math.exp(-value) / viewport.msPerPx),
+            ),
           ),
         ),
         ToxenIconButton(

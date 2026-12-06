@@ -18,10 +18,15 @@ import "video_layer.dart";
 ///
 /// Drives [scene] with one ticker. Right click (secondary tap) opens the
 /// sidepanel when it's closed; a click toggles playback when
-/// `pauseWithClick` is on. Fills its parent.
+/// `pauseWithClick` is on, unless [isInteractive] is off. Fills its parent.
 class BackgroundStack extends StatefulWidget {
   /// Creates the stack.
-  const BackgroundStack({super.key, this.scene, this.bottomInset = 0});
+  const BackgroundStack({
+    super.key,
+    this.scene,
+    this.bottomInset = 0,
+    this.isInteractive = true,
+  });
 
   /// The scene to drive, shared with the progress bar and the theme scope;
   /// null = the stack creates its own from `ToxenScope` and disposes it.
@@ -29,6 +34,11 @@ class BackgroundStack extends StatefulWidget {
 
   /// Space under the subtitles, px (the mobile tab bar's height).
   final double bottomInset;
+
+  /// Whether a click toggles playback and a right click opens the panel.
+  /// The storyboard editor's preview turns it off: there the panel is
+  /// hidden and the editor has its own transport.
+  final bool isInteractive;
 
   @override
   State<BackgroundStack> createState() => _BackgroundStackState();
@@ -101,10 +111,11 @@ class _BackgroundStackState extends State<BackgroundStack>
   Widget build(BuildContext context) {
     final scene = _scene;
     final window = ToxenScope.of(context).platform.window;
+    final isInteractive = widget.isInteractive;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: _onTap,
-      onSecondaryTap: _onSecondaryTap,
+      onTap: isInteractive ? _onTap : null,
+      onSecondaryTap: isInteractive ? _onSecondaryTap : null,
       child: Stack(
         fit: StackFit.expand,
         children: [

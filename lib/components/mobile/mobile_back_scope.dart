@@ -1,5 +1,6 @@
 import "package:material_ui/material_ui.dart";
 
+import "../../toxen/interaction_mode.dart";
 import "../shell/shell_controller.dart";
 import "mobile_ui_controller.dart";
 
@@ -9,6 +10,11 @@ import "mobile_ui_controller.dart";
 /// Wraps [child] in a `PopScope` that blocks the pop while
 /// [MobileUiController.hasBackTarget] and hands it to
 /// [MobileUiController.handleBack]. Rebuilds on [ui] and [shell].
+///
+/// In the storyboard editor mode it blocks the pop and does nothing else:
+/// the editor's own `PopScope` handles back, and Flutter calls every
+/// `PopScope` of the route on one press, so acting here too would close
+/// the (hidden) panel while the editor starts closing.
 class MobileBackScope extends StatelessWidget {
   /// Creates the scope.
   const MobileBackScope({
@@ -31,13 +37,16 @@ class MobileBackScope extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([ui, shell]),
-      builder: (context, child) => PopScope(
-        canPop: !ui.hasBackTarget,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) ui.handleBack();
-        },
-        child: child!,
-      ),
+      builder: (context, child) {
+        final isEditing = shell.mode == InteractionMode.storyboardEditor;
+        return PopScope(
+          canPop: !isEditing && !ui.hasBackTarget,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && !isEditing) ui.handleBack();
+          },
+          child: child!,
+        );
+      },
       child: child,
     );
   }

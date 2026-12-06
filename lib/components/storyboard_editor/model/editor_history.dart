@@ -75,7 +75,8 @@ final class EditorHistory {
   /// Records [entry] and clears the redo steps. When the newest step has the
   /// same non-null key and was recorded within [coalesceWindow] of
   /// `entry.time`, the two merge: the newest step keeps its `before` and
-  /// takes `entry`'s `after` and `time`.
+  /// label and takes `entry`'s `after` and `time`, so a numpad pulse's
+  /// step stays "Corner pulse" after the edits of its end merge into it.
   void record(HistoryEntry entry) {
     final hadRedo = canRedo;
     if (hadRedo) _entries.removeRange(_cursor, _entries.length);
@@ -85,7 +86,7 @@ final class EditorHistory {
       if (newest.coalesceKey == key &&
           entry.time.difference(newest.time) <= coalesceWindow) {
         _entries[_cursor - 1] = HistoryEntry(
-          label: entry.label,
+          label: newest.label,
           before: newest.before,
           after: entry.after,
           selectionBefore: newest.selectionBefore,

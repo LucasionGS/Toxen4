@@ -11,7 +11,8 @@ import "../../shell/toxen_scope.dart";
 ///
 /// The storyboard places text and effects in window pixels, as Toxen3 does,
 /// so the scene is laid out at the window's size and scaled down to fit:
-/// the preview shows what playback will show, not a crop of it.
+/// the preview shows what playback will show, not a crop of it. Clicks on
+/// it neither toggle playback nor open the hidden panel.
 ///
 /// Only one `BackgroundStack` may tick the scene at a time, so the shells
 /// don't build their full-window one while
@@ -40,6 +41,7 @@ class StoryboardPreview extends StatelessWidget {
                 size: window,
                 child: BackgroundStack(
                   scene: ToxenScope.of(context).background,
+                  isInteractive: false,
                 ),
               ),
             ),

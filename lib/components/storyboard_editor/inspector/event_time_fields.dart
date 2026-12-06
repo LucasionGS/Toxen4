@@ -12,9 +12,16 @@ import "../storyboard_editor_session.dart";
 
 /// Start, end and length of an event as `mm:ss.mmm` fields. Each field has
 /// nudge buttons (one grid step), "Set to playhead" (the old dialog's Set)
-/// and "Go" (seek there). Typing sends `SetEventTimes`, and keystrokes in
-/// one field merge into one undo step. With several events selected, the
-/// start field moves them all (`MoveEvents`), and end and length are hidden.
+/// and "Go" (seek there). With several events selected, the start field
+/// moves them all (`MoveEvents`), and end and length are hidden.
+///
+/// Typing applies each time the command would take as it is
+/// (`SetEventTimes`, merged into one undo step per field). A time the
+/// command would clamp (an end before the start, a start past the end, a
+/// move before 0) is shown as invalid and changes nothing, so a half-typed
+/// time never moves the event or rewrites the field. Leaving the field or
+/// pressing Enter puts the event's time back in the field, formatted, and
+/// a time left invalid puts back the time from before the typing.
 class EventTimeFields extends StatelessWidget {
   /// Creates the fields for [ids], showing [primary]'s times.
   const EventTimeFields({
@@ -49,6 +56,12 @@ class EventTimeFields extends StatelessWidget {
     void moveStart(Duration start) =>
         state.execute(MoveEvents(ids, start - event.start, isNudge: true));
 
+    // `MoveEvents` keeps the earliest event at 0 or later
+    var earliest = event.start;
+    for (final other in state.document.byIds(ids)) {
+      if (other.event.start < earliest) earliest = other.event.start;
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
@@ -57,6 +70,10 @@ class EventTimeFields extends StatelessWidget {
           label: isMulti ? "Start (moves all)" : "Start",
           value: event.start,
           isTouch: isTouch,
+          accepts: isMulti
+              ? (time) => earliest + (time - event.start) >= Duration.zero
+              : (time) =>
+                    time >= Duration.zero && time <= event.end - minEventLength,
           onChanged: isMulti ? moveStart : (time) => setTimes(start: time),
           step: step,
           onSetToPlayhead: () {
@@ -74,6 +91,7 @@ class EventTimeFields extends StatelessWidget {
             label: "End",
             value: event.end,
             isTouch: isTouch,
+            accepts: (time) => time >= event.start + minEventLength,
             onChanged: (time) => setTimes(end: time),
             step: step,
             onSetToPlayhead: () => setTimes(end: host.position),
@@ -83,7 +101,7 @@ class EventTimeFields extends StatelessWidget {
             label: "Length",
             value: event.end - event.start,
             isTouch: isTouch,
-            minimum: minEventLength,
+            accepts: (length) => length >= minEventLength,
             onChanged: (length) => setTimes(end: event.start + length),
             step: step,
           ),
@@ -98,10 +116,10 @@ class _TimeField extends StatefulWidget {
   const _TimeField({
     required this.label,
     required this.value,
+    required this.accepts,
     required this.onChanged,
     required this.step,
     required this.isTouch,
-    this.minimum = Duration.zero,
     this.onSetToPlayhead,
     this.onGo,
   });
@@ -109,8 +127,9 @@ class _TimeField extends StatefulWidget {
   final String label;
   final Duration value;
 
-  /// The smallest time the field accepts.
-  final Duration minimum;
+  /// Whether [onChanged] would take a typed time as it is. Typed times it
+  /// refuses are shown as invalid and not applied.
+  final bool Function(Duration time) accepts;
   final ValueChanged<Duration> onChanged;
 
   /// How far the nudge buttons move the value.
@@ -127,38 +146,80 @@ class _TimeFieldState extends State<_TimeField> {
   late final _controller = TextEditingController(
     text: EventTimeFields.format(widget.value),
   );
+  final _focus = FocusNode(debugLabel: "EventTimeField");
   bool _isValid = true;
+
+  // The value before the first typed time was applied, put back when the
+  // field is left with a time that isn't valid. Null while nothing typed
+  // was applied.
+  Duration? _typedFrom;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocus);
+  }
 
   @override
   void didUpdateWidget(_TimeField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Keep what is typed while it already means the value, so a partly
-    // typed "1:2" isn't rewritten under the cursor
     if (oldWidget.value == widget.value) return;
-    final typed = parseStoryboardTime(_controller.text);
-    if (typed != widget.value) {
-      _controller.text = EventTimeFields.format(widget.value);
-      _isValid = true;
+    // While the field has the focus, the text stays as typed when it already
+    // means the value. Typing never changes the value to anything else,
+    // since times the command would clamp aren't applied, so only a nudge,
+    // Set to playhead or an undo rewrites the text under the cursor.
+    if (_focus.hasFocus &&
+        parseStoryboardTime(_controller.text) == widget.value) {
+      return;
     }
+    _typedFrom = null;
+    _showValue();
   }
 
   @override
   void dispose() {
+    _focus.dispose();
     _controller.dispose();
     super.dispose();
   }
 
-  void _onText(String text) {
-    final time = parseStoryboardTime(text);
-    final isValid = time != null && time >= widget.minimum;
-    if (isValid != _isValid) setState(() => _isValid = isValid);
-    if (isValid) widget.onChanged(time);
+  void _showValue() {
+    final text = EventTimeFields.format(widget.value);
+    if (_controller.text != text) _controller.text = text;
+    if (!_isValid) setState(() => _isValid = true);
   }
 
-  void _nudge(int direction) {
-    final next = widget.value + widget.step * direction;
-    widget.onChanged(next < widget.minimum ? widget.minimum : next);
+  void _onFocus() {
+    if (!_focus.hasFocus) _commit();
   }
+
+  /// Leaving the field or pressing Enter: a valid time stays and is
+  /// formatted. An invalid one is dropped, and the value from before the
+  /// typing is put back, since its valid prefixes ("0", "02") were applied
+  /// on the way.
+  void _commit() {
+    final from = _typedFrom;
+    _typedFrom = null;
+    if (!_isValid && from != null && from != widget.value) {
+      widget.onChanged(from);
+    }
+    _showValue();
+  }
+
+  void _onText(String text) {
+    final time = parseStoryboardTime(text);
+    final isValid = time != null && widget.accepts(time);
+    if (isValid != _isValid) setState(() => _isValid = isValid);
+    if (isValid && time != widget.value) {
+      _typedFrom ??= widget.value;
+      widget.onChanged(time);
+    }
+  }
+
+  // A nudge past a limit stops at it: the command clamps, and the field
+  // shows where the event ended up
+  void _nudge(int direction) =>
+      widget.onChanged(widget.value + widget.step * direction);
 
   @override
   Widget build(BuildContext context) {
@@ -193,9 +254,11 @@ class _TimeFieldState extends State<_TimeField> {
     ];
     final input = ToxenTextInput(
       controller: _controller,
+      focusNode: _focus,
       label: widget.label,
       error: _isValid ? null : "Invalid time",
       onChanged: _onText,
+      onSubmitted: (_) => _commit(),
     );
     if (widget.isTouch) {
       return Column(

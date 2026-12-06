@@ -4,6 +4,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:toxen/components/mobile/mobile_back_scope.dart";
 import "package:toxen/components/mobile/mobile_ui_controller.dart";
 import "package:toxen/components/shell/shell_controller.dart";
+import "package:toxen/toxen/interaction_mode.dart";
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -156,6 +157,44 @@ void main() {
     expect(handlesBack.last, isFalse);
     expect(exits, 0);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets("the storyboard editor handles back on its own", (tester) async {
+    var editorBacks = 0;
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xFF000000),
+        pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+          settings: settings,
+          pageBuilder: (context, _, _) => builder(context),
+        ),
+        home: MobileBackScope(
+          ui: ui,
+          shell: shell,
+          // Stands in for the editor's own scope
+          child: PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) => editorBacks++,
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    shell.openPanel();
+    shell.setMode(InteractionMode.storyboardEditor);
+    await tester.pump();
+
+    await back(tester);
+    expect(editorBacks, 1);
+    expect(shell.isPanelOpen, isTrue, reason: "the hidden panel stays");
+    expect(exits, 0);
+
+    // Back in the player, the panel closes first again
+    shell.setMode(InteractionMode.player);
+    shell.openPanel();
+    await tester.pump();
+    await back(tester);
+    expect(shell.isPanelOpen, isFalse);
+  });
 
   testWidgets("selecting the open section closes the panel", (tester) async {
     await pumpScope(tester);

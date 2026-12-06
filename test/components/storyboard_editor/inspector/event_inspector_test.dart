@@ -230,6 +230,120 @@ void main() {
       expect(fixture.session.state.history.canUndo, isFalse);
     });
 
+    group("typing a time character by character", () {
+      setUp(() {
+        // In place of the group's event
+        fixture.session.dispose();
+        fixture = makeSession([ev(60000, 65000)]);
+      });
+
+      TextEditingController controllerOf(WidgetTester tester, String label) =>
+          tester.widget<TextField>(textField(label)).controller!;
+
+      // Types [text] the way a keyboard does: the first character replaces
+      // the whole field (it was selected), then each one is added to what
+      // the field holds by then
+      Future<void> typeKeys(
+        WidgetTester tester,
+        String label,
+        String text,
+      ) async {
+        for (var i = 0; i < text.length; i++) {
+          final typed = i == 0
+              ? text[0]
+              : controllerOf(tester, label).text + text[i];
+          await tester.enterText(textField(label), typed);
+          await tester.pump();
+          fixture.clock.advance(100);
+        }
+      }
+
+      testWidgets("an end typed over the old one lands where it was typed", (
+        tester,
+      ) async {
+        await show(tester);
+        selectAt(0);
+        await tester.pump();
+        await typeKeys(tester, "End", "01:10.000");
+        final event = fixture.session.state.document.events.single.event;
+        expect(event.start, ms(60000));
+        expect(event.end, ms(70000));
+        expect(controllerOf(tester, "End").text, "01:10.000");
+        // The whole entry is one undo step
+        fixture.session.state.undo();
+        expect(
+          fixture.session.state.document.events.single.event.end,
+          ms(65000),
+        );
+        expect(fixture.session.state.history.canUndo, isFalse);
+      });
+
+      testWidgets("a time the event can't take is flagged, not clamped", (
+        tester,
+      ) async {
+        await show(tester);
+        selectAt(0);
+        await tester.pump();
+        await typeKeys(tester, "End", "0");
+        expect(find.text("Invalid time"), findsOneWidget);
+        expect(controllerOf(tester, "End").text, "0");
+        expect(
+          fixture.session.state.document.events.single.event.end,
+          ms(65000),
+        );
+        expect(fixture.session.state.history.canUndo, isFalse);
+        // A start past the end is refused the same way. Its prefixes "0"
+        // and "02" were valid starts, and leaving the field puts the
+        // start from before the typing back
+        await typeKeys(tester, "Start", "02:00");
+        expect(controllerOf(tester, "Start").text, "02:00");
+        expect(find.text("Invalid time"), findsOneWidget);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+        expect(
+          fixture.session.state.document.events.single.event.start,
+          ms(60000),
+        );
+        expect(controllerOf(tester, "Start").text, "01:00.000");
+        expect(find.text("Invalid time"), findsNothing);
+      });
+
+      testWidgets("leaving the field puts the event's time back", (
+        tester,
+      ) async {
+        await show(tester);
+        selectAt(0);
+        await tester.pump();
+        await typeKeys(tester, "End", "00:3");
+        expect(find.text("Invalid time"), findsOneWidget);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+        expect(controllerOf(tester, "End").text, "01:05.000");
+        expect(find.text("Invalid time"), findsNothing);
+        // A valid entry is formatted on Enter
+        await typeKeys(tester, "End", "1:7");
+        expect(controllerOf(tester, "End").text, "1:7");
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        expect(controllerOf(tester, "End").text, "01:07.000");
+        expect(
+          fixture.session.state.document.events.single.event.end,
+          ms(67000),
+        );
+      });
+
+      testWidgets("a nudge while typing shows the nudged time", (tester) async {
+        await show(tester);
+        selectAt(0);
+        await tester.pump();
+        await typeKeys(tester, "End", "01:06");
+        await tester.tap(find.byTooltip("Later by a grid step").at(1));
+        await tester.pump();
+        // 120 BPM in quarters: 500 ms
+        expect(controllerOf(tester, "End").text, "01:06.500");
+      });
+    });
+
     testWidgets("Set to playhead and Go use the playhead", (tester) async {
       await show(tester);
       selectAt(0);

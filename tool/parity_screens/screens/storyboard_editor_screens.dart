@@ -31,6 +31,11 @@ final Map<String, ParitySetUp> storyboardEditorScreens = {
     await _openEditor(context, keepWarning: false);
     await _selectFirstEvent(context);
   },
+  // A phone on its side gets the landscape layout: a preview strip and the
+  // inspector as a side sheet
+  "l-storyboard-editor": (context) async {
+    await _openEditor(context, keepWarning: false);
+  },
   "t-storyboard-editor": (context) async {
     await _openEditor(context, keepWarning: false);
   },

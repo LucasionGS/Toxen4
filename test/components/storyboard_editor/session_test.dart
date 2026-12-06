@@ -13,6 +13,7 @@ import "package:toxen/components/storyboard_editor/storyboard_editor_session.dar
 import "package:toxen/components/storyboard_editor/waveform/waveform_source.dart";
 import "package:toxen/toxen/song.dart";
 import "package:toxen/toxen/storyboard/storyboard.dart";
+import "package:toxen/toxen/toxen_exception.dart";
 
 import "model/model_fixtures.dart";
 
@@ -21,6 +22,9 @@ class _FakeHost implements StoryboardEditorHost {
 
   /// What `loadStoryboard` gives.
   Storyboard? loaded;
+
+  /// When set, `loadStoryboard` throws it, as for a broken file.
+  ToxenException? loadError;
 
   /// The storyboards `showStoryboard` was given.
   final shown = <Storyboard>[];
@@ -78,7 +82,11 @@ class _FakeHost implements StoryboardEditorHost {
   void showStoryboard(Storyboard storyboard) => shown.add(storyboard);
 
   @override
-  Future<Storyboard?> loadStoryboard() async => loaded;
+  Future<Storyboard?> loadStoryboard() async {
+    final error = loadError;
+    if (error != null) throw error;
+    return loaded;
+  }
 
   @override
   Future<bool> saveStoryboard(Storyboard storyboard) async {
@@ -171,6 +179,17 @@ void main() {
       expect(session.state.isDirty, isFalse);
     });
 
+    test("a file that can't be read opens empty with the error", () async {
+      host.loadError = const StoryboardParseException("Line 3 is broken.");
+      await session.load();
+      expect(session.isLoaded, isTrue);
+      expect(session.loadError, "Line 3 is broken.");
+      expect(session.state.document.events, isEmpty);
+      host.loadError = null;
+      await session.load();
+      expect(session.loadError, isNull);
+    });
+
     test("loads the waveform peaks", () async {
       final peaks = WaveformPeaks(msPerPeak: 10, peaks: Float32List(4));
       final withPeaks = _session(host, waveform: _FakeWaveform(peaks));
@@ -230,15 +249,31 @@ void main() {
       expect(session.isSaving, isFalse);
     });
 
-    test("isSaving is true while saving, and a second save waits", () async {
+    test("isSaving is true while saving, and a second save waits for "
+        "it", () async {
       host.saveGate = Completer<void>();
       final first = session.save();
       expect(session.isSaving, isTrue);
-      expect(await session.save(), isFalse);
+      final second = session.save();
       host.saveGate!.complete();
       expect(await first, isTrue);
+      expect(await second, isTrue, reason: "the running save's outcome");
       expect(session.isSaving, isFalse);
       expect(host.saved, hasLength(1));
+      // The next save is a new one
+      host.saveGate = null;
+      expect(await session.save(), isTrue);
+      expect(host.saved, hasLength(2));
+    });
+
+    test("a second save shares a failure too", () async {
+      host.saveGate = Completer<void>();
+      host.saveWorks = false;
+      final first = session.save();
+      final second = session.save();
+      host.saveGate!.complete();
+      expect(await first, isFalse);
+      expect(await second, isFalse);
     });
 
     test("edits made while saving stay unsaved", () async {
@@ -251,6 +286,47 @@ void main() {
       expect(session.state.isDirty, isTrue);
       session.state.undo();
       expect(session.state.isDirty, isFalse);
+    });
+
+    group("after a failed load", () {
+      setUp(() async {
+        host.loadError = const ToxenException("Not a storyboard.");
+        await session.load();
+        session.state.addEventAt("text", const Duration(seconds: 1));
+      });
+
+      test("saving without anyone to ask is refused", () async {
+        expect(await session.save(), isFalse);
+        expect(host.saved, isEmpty);
+        expect(session.state.isDirty, isTrue);
+      });
+
+      test("saving asks first, and a no keeps the file", () async {
+        var asked = 0;
+        session.confirmOverwrite = () async {
+          asked++;
+          return false;
+        };
+        expect(await session.save(), isFalse);
+        expect(asked, 1);
+        expect(host.saved, isEmpty);
+        expect(session.loadError, isNotNull);
+      });
+
+      test("a yes saves, and later saves don't ask again", () async {
+        var asked = 0;
+        session.confirmOverwrite = () async {
+          asked++;
+          return true;
+        };
+        expect(await session.save(), isTrue);
+        expect(host.saved, hasLength(1));
+        expect(session.loadError, isNull);
+        session.state.addEventAt("text", const Duration(seconds: 9));
+        expect(await session.save(), isTrue);
+        expect(asked, 1);
+        expect(host.saved, hasLength(2));
+      });
     });
 
     test("can't save before the file was read", () async {
@@ -315,9 +391,31 @@ void main() {
       expect(host.shown.last.events.first.start, ms(1000));
     });
 
-    test("every frame bumps the frame counter", () {
+    test("every frame bumps the frame counter while playing", () {
+      host.isPlaying = true;
       final start = session.frame.value;
       session.onFrame();
+      session.onFrame();
+      expect(session.frame.value, start + 2);
+    });
+
+    test("paused, idle frames leave the frame counter alone", () {
+      session.onFrame();
+      final start = session.frame.value;
+      for (var i = 0; i < 5; i++) {
+        session.onFrame();
+      }
+      expect(session.frame.value, start);
+      // A seek moves the playhead
+      host.position = const Duration(seconds: 7);
+      session.onFrame();
+      expect(session.frame.value, start + 1);
+      session.onFrame();
+      expect(session.frame.value, start + 1);
+      // So does an edit
+      session.state.execute(MoveEvents({idAt(session.state, 0)}, ms(10)));
+      session.onFrame();
+      expect(session.frame.value, start + 2);
       session.onFrame();
       expect(session.frame.value, start + 2);
     });
@@ -380,16 +478,50 @@ void main() {
       expect(session.state.document.events, hasLength(3));
     });
 
-    test("the repeats make one undo step beside the add", () {
+    test("a press, its repeats and the release are one undo step", () {
       host.position = const Duration(seconds: 5);
       session.numpadDown(7);
       for (var i = 1; i <= 5; i++) {
         host.position = Duration(milliseconds: 5000 + i * 100);
         session.numpadDown(7);
       }
+      host.position = const Duration(seconds: 6);
+      session.numpadUp(7);
+      expect(session.state.history.undoLabel, "Corner pulse");
+      session.state.undo();
+      expect(session.state.document.events, hasLength(2));
+      expect(session.state.history.canUndo, isFalse);
+      session.state.redo();
+      final pulse = session.state.document.events.firstWhere(
+        (e) => e.component == "cornerPulseSingle",
+      );
+      expect(pulse.event.end, const Duration(seconds: 6));
+    });
+
+    test("a tap without repeats is one undo step", () {
+      host.position = const Duration(seconds: 5);
+      session.numpadDown(7);
+      host.position = const Duration(milliseconds: 5200);
       session.numpadUp(7);
       session.state.undo();
-      expect(session.state.document.events, hasLength(3));
+      expect(session.state.document.events, hasLength(2));
+      expect(session.state.history.canUndo, isFalse);
+    });
+
+    test("digits held together are one undo step, the next hold another", () {
+      host.position = const Duration(seconds: 5);
+      session.numpadDown(7);
+      session.numpadDown(9);
+      session.numpadDown(7);
+      session.numpadDown(9);
+      session.numpadUp(7);
+      session.numpadUp(9);
+      host.position = const Duration(seconds: 8);
+      session.numpadDown(1);
+      session.numpadUp(1);
+      expect(session.state.document.events, hasLength(5));
+      session.state.undo();
+      expect(session.state.document.events, hasLength(4));
       session.state.undo();
       expect(session.state.document.events, hasLength(2));
     });

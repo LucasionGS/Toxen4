@@ -1,10 +1,13 @@
 import "dart:async";
 
+import "package:flutter/rendering.dart";
 import "package:flutter/scheduler.dart";
 import "package:material_ui/material_ui.dart";
 
+import "../../theme/kit/toxen_icon.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_layout_scope.dart";
+import "editor_back.dart";
 import "editor_keys.dart";
 import "layouts/desktop_editor_layout.dart";
 import "layouts/editor_dialogs.dart";
@@ -42,9 +45,10 @@ class StoryboardEditor extends StatelessWidget {
 }
 
 /// The editor of one [session]: the layout for the screen, the editor's
-/// keys, the per-frame ticker, the Ogg warning and the unsaved-changes
-/// question on closing. It knows nothing of the app, so tests build it on
-/// a session with a fake host.
+/// keys, the per-frame ticker, the Ogg warning, the unsaved-changes
+/// question on closing, and the banner and overwrite question of a
+/// storyboard file that couldn't be read. It knows nothing of the app, so
+/// tests build it on a session with a fake host.
 class StoryboardEditorScreen extends StatefulWidget {
   /// Creates the screen. [onExit] leaves the editor, after the user agreed
   /// to drop any unsaved changes.
@@ -83,6 +87,7 @@ class _StoryboardEditorScreenState extends State<StoryboardEditorScreen>
   late final Ticker _ticker;
   late final EditorKeys _keys;
   final _focus = FocusNode(debugLabel: "StoryboardEditor");
+  final _backHandlers = EditorBackHandlers();
   bool _isClosing = false;
 
   StoryboardEditorSession get _session => widget.session;
@@ -92,6 +97,7 @@ class _StoryboardEditorScreenState extends State<StoryboardEditorScreen>
     super.initState();
     _keys = EditorKeys(_session, onShowShortcuts: _showShortcuts);
     _ticker = createTicker((_) => _session.onFrame())..start();
+    _session.confirmOverwrite = _confirmOverwrite;
     FocusManager.instance.addListener(_reclaimFocus);
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -102,6 +108,9 @@ class _StoryboardEditorScreenState extends State<StoryboardEditorScreen>
 
   @override
   void dispose() {
+    if (_session.confirmOverwrite == _confirmOverwrite) {
+      _session.confirmOverwrite = null;
+    }
     FocusManager.instance.removeListener(_reclaimFocus);
     _ticker.dispose();
     _focus.dispose();
@@ -115,6 +124,50 @@ class _StoryboardEditorScreenState extends State<StoryboardEditorScreen>
     final primary = FocusManager.instance.primaryFocus;
     if (primary == null || !_focus.ancestors.contains(primary)) return;
     _focus.requestFocus();
+  }
+
+  Future<bool> _confirmOverwrite() async {
+    if (!mounted) return false;
+    final isConfirmed = await confirmOverwriteStoryboard(context, _session);
+    if (mounted) _focus.requestFocus();
+    return isConfirmed;
+  }
+
+  /// A press gives the editor's keys the focus back, unless it lands on a
+  /// text field: taking the focus from a field being typed in would drop
+  /// the phone's keyboard and the IME's composing text on every tap.
+  void _onPointerDown(PointerDownEvent event) {
+    if (_isOnFocusedField(event.position) || _isOnText(event)) return;
+    _focus.requestFocus();
+  }
+
+  /// Whether [position] is on the text field that has the focus, its
+  /// border and padding included.
+  static bool _isOnFocusedField(Offset position) {
+    if (!EditorKeys.isTyping) return false;
+    final context = FocusManager.instance.primaryFocus?.context;
+    if (context == null) return false;
+    RenderObject? field;
+    context.visitAncestorElements((element) {
+      if (element.widget is! TextField) return true;
+      field = element.renderObject;
+      return false;
+    });
+    field ??= context
+        .findAncestorStateOfType<EditableTextState>()
+        ?.context
+        .findRenderObject();
+    final box = field;
+    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
+    return (box.localToGlobal(Offset.zero) & box.size).contains(position);
+  }
+
+  /// Whether [event] lands on the text of any text field, which focuses
+  /// that field.
+  static bool _isOnText(PointerDownEvent event) {
+    final result = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(result, event.position, event.viewId);
+    return result.path.any((entry) => entry.target is RenderEditable);
   }
 
   Future<void> _showOggWarning() async {
@@ -144,6 +197,13 @@ class _StoryboardEditorScreenState extends State<StoryboardEditorScreen>
     }
   }
 
+  /// Android back: the layout's handlers first (the phone's inspector
+  /// sheet), then closing, which asks about unsaved changes.
+  void _onBack() {
+    if (_backHandlers.handle()) return;
+    unawaited(_close());
+  }
+
   Widget _layout(EditorLayoutSpec spec) {
     void onClose() => unawaited(_close());
     return switch (spec.kind) {
@@ -162,6 +222,7 @@ class _StoryboardEditorScreenState extends State<StoryboardEditorScreen>
         onClose: onClose,
         isLandscape: spec.kind == EditorLayoutKind.phoneLandscape,
         input: spec.input,
+        backHandlers: _backHandlers,
         timelineBuilder: widget.timelineBuilder,
         inspectorBuilder: widget.inspectorBuilder,
       ),
@@ -177,7 +238,7 @@ class _StoryboardEditorScreenState extends State<StoryboardEditorScreen>
       child: ListenableBuilder(
         listenable: _session,
         builder: (context, _) => _session.isLoaded
-            ? _layout(spec)
+            ? _withLoadError(_layout(spec))
             : Center(
                 child: Text(
                   "Loading storyboard...",
@@ -186,12 +247,13 @@ class _StoryboardEditorScreenState extends State<StoryboardEditorScreen>
               ),
       ),
     );
-    // Android back asks about unsaved changes like the close button does
+    // Android back hides the phone's inspector sheet, then asks about
+    // unsaved changes like the close button does
     if (ToxenLayoutScope.isMobileOf(context)) {
       body = PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) unawaited(_close());
+          if (!didPop) _onBack();
         },
         child: body,
       );
@@ -202,8 +264,59 @@ class _StoryboardEditorScreenState extends State<StoryboardEditorScreen>
       onKeyEvent: (node, event) => _keys.handle(event),
       child: Listener(
         behavior: HitTestBehavior.translucent,
-        onPointerDown: (_) => _focus.requestFocus(),
+        onPointerDown: _onPointerDown,
         child: body,
+      ),
+    );
+  }
+
+  /// [layout] under a banner while `session.loadError` is set.
+  Widget _withLoadError(Widget layout) {
+    final error = _session.loadError;
+    if (error == null) return layout;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LoadErrorBanner(message: error),
+        Expanded(child: layout),
+      ],
+    );
+  }
+}
+
+/// The strip over the editor when the song's storyboard file couldn't be
+/// read: the editor starts empty, and saving asks before replacing the
+/// file.
+class LoadErrorBanner extends StatelessWidget {
+  /// Creates the banner for the read error [message].
+  const LoadErrorBanner({super.key, required this.message});
+
+  /// Why the file couldn't be read.
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.toxenColors;
+    return ColoredBox(
+      key: const ValueKey("storyboard-load-error"),
+      color: colors.errorColor.withValues(alpha: 0.18),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          spacing: 8,
+          children: [
+            ToxenIcon("alert-circle", size: 18, color: colors.errorColor),
+            Expanded(
+              child: Text(
+                "The storyboard file couldn't be read, so the editor started "
+                "empty, and saving asks before replacing it. $message",
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: colors.textPrimary, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

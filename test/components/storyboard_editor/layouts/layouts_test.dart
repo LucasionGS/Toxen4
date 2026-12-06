@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
@@ -19,6 +21,7 @@ import "package:toxen/theme/toxen_layout_scope.dart";
 import "package:toxen/theme/toxen_theme_scope.dart";
 import "package:toxen/toxen/song.dart";
 import "package:toxen/toxen/storyboard/storyboard.dart";
+import "package:toxen/toxen/toxen_exception.dart";
 
 import "../model/model_fixtures.dart";
 
@@ -26,6 +29,13 @@ class _FakeHost implements StoryboardEditorHost {
   final _changes = ValueNotifier<int>(0);
 
   Storyboard? loaded;
+
+  /// When set, `loadStoryboard` throws it, as for a broken file.
+  ToxenException? loadError;
+
+  /// When set, a save waits for it.
+  Completer<void>? saveGate;
+
   final saved = <Storyboard>[];
   final seeks = <Duration>[];
   int plays = 0;
@@ -75,11 +85,16 @@ class _FakeHost implements StoryboardEditorHost {
   void showStoryboard(Storyboard storyboard) {}
 
   @override
-  Future<Storyboard?> loadStoryboard() async => loaded;
+  Future<Storyboard?> loadStoryboard() async {
+    final error = loadError;
+    if (error != null) throw error;
+    return loaded;
+  }
 
   @override
   Future<bool> saveStoryboard(Storyboard storyboard) async {
     saved.add(storyboard);
+    await saveGate?.future;
     return true;
   }
 
@@ -108,6 +123,7 @@ Future<void> _pumpEditor(
   WidgetTester tester, {
   required Size size,
   bool isMobile = false,
+  ToxenException? loadError,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -119,7 +135,8 @@ Future<void> _pumpEditor(
         ev(1000, 2000),
         ev(3000, 4000, component: "pulse"),
       ],
-    );
+    )
+    ..loadError = loadError;
   _session = StoryboardEditorSession(
     host: _host,
     state: EditorState(clipboard: EditorClipboard()),
@@ -274,6 +291,45 @@ void main() {
       expect(_host.pauses, 1);
     });
 
+    testWidgets("a press on the focused text field keeps its focus", (
+      tester,
+    ) async {
+      await _pumpEditor(tester, size: const Size(1280, 800));
+      await tester.tap(find.byKey(_fieldKey));
+      await tester.pump();
+      final node = tester
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byKey(_fieldKey),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .focusNode;
+      expect(node.hasFocus, isTrue);
+      final changes = <bool>[];
+      void onFocus() => changes.add(node.hasFocus);
+      node.addListener(onFocus);
+      addTearDown(() => node.removeListener(onFocus));
+
+      // Down and up apart, so a focus lost on the press shows before the
+      // tap focuses the field again
+      final rect = tester.getRect(find.byKey(_fieldKey));
+      final press = await tester.startGesture(
+        rect.topLeft + const Offset(4, 4),
+      );
+      await tester.pump();
+      expect(node.hasFocus, isTrue);
+      await press.up();
+      await tester.pump();
+      expect(node.hasFocus, isTrue);
+      expect(changes, isEmpty, reason: "the focus never left the field");
+
+      // A press elsewhere still gives the editor's keys the focus
+      await tester.tapAt(tester.getCenter(find.byKey(_timelineKey)));
+      await tester.pump();
+      expect(node.hasFocus, isFalse);
+    });
+
     testWidgets("keys are ignored while a text field has focus", (
       tester,
     ) async {
@@ -380,6 +436,67 @@ void main() {
       expect(_exits, 1);
     });
 
+    testWidgets("Save in the question waits for a running Ctrl+S save", (
+      tester,
+    ) async {
+      await _pumpEditor(tester, size: const Size(1280, 800));
+      _session.state.addEventAt("text", const Duration(seconds: 5));
+      await tester.pump();
+      _host.saveGate = Completer<void>();
+      await _press(
+        tester,
+        LogicalKeyboardKey.keyS,
+        modifier: LogicalKeyboardKey.controlLeft,
+      );
+      expect(_session.isSaving, isTrue);
+      await tester.tap(find.byTooltip("Close"));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text("Save").last);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(_exits, 0, reason: "the save is still running");
+      _host.saveGate!.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(_exits, 1);
+      expect(_host.saved, hasLength(1));
+    });
+
+    testWidgets("Android back hides the inspector sheet, then closes", (
+      tester,
+    ) async {
+      await _pumpEditor(tester, size: const Size(412, 915), isMobile: true);
+      final surface = find.descendant(
+        of: find.byType(InspectorSheet),
+        matching: find.byType(ClipRRect),
+      );
+      _session.state.select(EditorSelection.only(idAt(_session.state, 0)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getSize(surface).height, greaterThan(0));
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getSize(surface).height, 0);
+      expect(_exits, 0);
+      expect(find.text("Unsaved changes"), findsNothing);
+
+      // Adding selects the new event, which opens the sheet again: the
+      // first back hides it, the second asks about the unsaved event
+      _session.state.addEventAt("text", const Duration(seconds: 5));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text("Unsaved changes"), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text("Unsaved changes"), findsWidgets);
+      await tester.tap(find.text("Discard"));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(_exits, 1);
+    });
+
     testWidgets("the phone app bar's back asks first too", (tester) async {
       await _pumpEditor(tester, size: const Size(412, 915), isMobile: true);
       _session.state.addEventAt("text", const Duration(seconds: 5));
@@ -388,6 +505,47 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text("Unsaved changes"), findsWidgets);
       expect(_exits, 0);
+    });
+  });
+
+  group("a storyboard file that can't be read", () {
+    testWidgets("shows the error, and Save asks before replacing it", (
+      tester,
+    ) async {
+      await _pumpEditor(
+        tester,
+        size: const Size(1280, 800),
+        loadError: const ToxenException("Line 3 is broken."),
+      );
+      expect(
+        find.byKey(const ValueKey("storyboard-load-error")),
+        findsOneWidget,
+      );
+      expect(find.textContaining("Line 3 is broken."), findsOneWidget);
+      expect(_session.state.document.events, isEmpty);
+      _session.state.addEventAt("text", const Duration(seconds: 5));
+      await tester.pump();
+
+      // Cancel keeps the file
+      await _press(
+        tester,
+        LogicalKeyboardKey.keyS,
+        modifier: LogicalKeyboardKey.controlLeft,
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text("Replace the storyboard file?"), findsWidgets);
+      await tester.tap(find.text("Cancel"));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(_host.saved, isEmpty);
+      expect(_session.state.isDirty, isTrue);
+
+      // Replace saves, and the banner goes
+      await tester.tap(find.text("Save"));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text("Replace"));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(_host.saved, hasLength(1));
+      expect(find.byKey(const ValueKey("storyboard-load-error")), findsNothing);
     });
   });
 

@@ -5,6 +5,7 @@ import "package:material_ui/material_ui.dart";
 
 import "../../../theme/kit/toxen_icon.dart";
 import "../../../theme/toxen_colors.dart";
+import "../editor_back.dart";
 import "../inspector/component_picker.dart";
 import "../inspector/event_inspector.dart";
 import "../model/editor_actions.dart";
@@ -30,7 +31,8 @@ import "editor_panels.dart";
 /// inspector a side sheet on the right. Tapping a clip opens the sheet at
 /// peek height (`TimelineView.onOpenInspector`). The add button
 /// calls `showComponentPicker`, then `EditorActions.addEventAt` at the
-/// playhead.
+/// playhead. Android back hides the sheet before it closes the editor
+/// ([backHandlers]).
 class MobileEditorLayout extends StatefulWidget {
   /// Creates the layout.
   const MobileEditorLayout({
@@ -40,6 +42,7 @@ class MobileEditorLayout extends StatefulWidget {
     required this.onClose,
     this.isLandscape = false,
     this.input = TimelineInput.touch,
+    this.backHandlers,
     this.timelineBuilder,
     this.inspectorBuilder,
   });
@@ -56,6 +59,10 @@ class MobileEditorLayout extends StatefulWidget {
 
   /// Touch on phones. A narrow desktop window passes mouse.
   final TimelineInput input;
+
+  /// The screen's back handlers. The layout adds one that hides the
+  /// inspector sheet while it shows.
+  final EditorBackHandlers? backHandlers;
 
   /// Replaces the timeline. Tests pass a stand-in.
   @visibleForTesting
@@ -80,11 +87,16 @@ class _MobileEditorLayoutState extends State<MobileEditorLayout> {
     super.initState();
     _selection = widget.session.state.selection;
     widget.session.state.addListener(_onState);
+    widget.backHandlers?.add(_onBack);
   }
 
   @override
   void didUpdateWidget(MobileEditorLayout oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.backHandlers != widget.backHandlers) {
+      oldWidget.backHandlers?.remove(_onBack);
+      widget.backHandlers?.add(_onBack);
+    }
     if (oldWidget.session.state == widget.session.state) return;
     oldWidget.session.state.removeListener(_onState);
     widget.session.state.addListener(_onState);
@@ -92,9 +104,17 @@ class _MobileEditorLayoutState extends State<MobileEditorLayout> {
 
   @override
   void dispose() {
+    widget.backHandlers?.remove(_onBack);
     widget.session.state.removeListener(_onState);
     _sheet.dispose();
     super.dispose();
+  }
+
+  // Back hides the inspector sheet first, keeping the selection
+  bool _onBack() {
+    if (_sheet.value == InspectorSheetState.hidden) return false;
+    _sheet.value = InspectorSheetState.hidden;
+    return true;
   }
 
   // The last selection seen, to tell a new one from an edit

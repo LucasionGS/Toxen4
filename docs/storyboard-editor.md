@@ -13,14 +13,15 @@ lib/components/storyboard_editor/
   storyboard_editor_session.dart    StoryboardEditorSession: state + host glue (load/save, onFrame follow + publish, numpad, tempo, peaks)
   storyboard_editor_host.dart       StoryboardEditorHost interface + PlayerStoryboardEditorHost (player, runtime, storage, media tools)
   editor_keys.dart                  EditorKeys: keyboard map + shortcut-sheet rows
+  editor_back.dart                  EditorBackHandlers: Android back goes to layout handlers (phone inspector sheet) before closing
   bpm_tapper.dart, numpad_pulses.dart  kept (pure)
   model/                            pure editing core: no widgets, only foundation ChangeNotifier
     editor_event.dart               EventId (extension type), EditorEvent
     editor_document.dart            EditorDocument (immutable; base Storyboard header + sorted events), to/fromStoryboard
     editor_selection.dart           EditorSelection value (ids + primary)
     editor_command.dart             EditorCommand base, EditResult, EditContext
-    editor_commands.dart            AddEvents, DeleteEvents, MoveEvents, SetEventTimes, DuplicateEvents, SplitEvent,
-                                    SetComponent, SetArgument, SetOnce, SetTempo
+    editor_commands.dart            AddEvents, DeleteEvents, MoveEvents, SetEventTimes, DuplicateEvents, SplitEvents,
+                                    SplitEvent, SetComponent, SetArgument, SetOnce, SetTempo
     editor_history.dart             EditorHistory (document snapshots, coalescing by key + window)
     editor_clipboard.dart           EditorClipboard (+ shared app-wide instance)
     beat_grid.dart                  BeatGrid, GridDivision, GridLine (snap, steps, bar.beat, ruler lines)
@@ -95,7 +96,7 @@ Rules:
 - **Dirty.** `isDirty` is `!identical(document, savedDocument)`, so undoing back to the saved state makes it clean.
 - **Viewport.** x is lane-area px: `xOf(ms) = (ms - scrollMs) / msPerPx`. User scrolling stops following, and zoom keeps it. While playing, `session.onFrame` calls `follow(playhead)`, which keeps the playhead at 30 % of the width.
 - **Lanes.** One lane per component id present plus `extraLanes`, ordered by `ComponentCategory` (Background, Visualizer, Text, Pulse, Effects, Hue, Other), then registry order. Overlaps pack greedily into sub-rows. Canvas y = `tracksTop + lane y - scrollY`.
-- **Host.** `StoryboardEditorHost`: position, duration, isPlaying, playbackChanges, playbackRate, seek/play/pause, `showStoryboard` (preview), `loadStoryboard`/`saveStoryboard` (they notify on failure), Ogg warning/convert, `imageSource`, `song`.
+- **Host.** `StoryboardEditorHost`: position, duration, isPlaying, playbackChanges, playbackRate, seek/play/pause, `showStoryboard` (preview), `loadStoryboard`/`saveStoryboard` (they notify on failure; `loadStoryboard` returns null for no storyboard and throws `ToxenException` for a missing or broken file, which the session keeps as `loadError`: the editor shows a banner and Save asks before replacing the file), Ogg warning/convert, `imageSource`, `song`.
 - **Waveform.** `WaveformSource.peaksFor(Song) -> WaveformPeaks?`. The session loads `peaks`, and the timeline hides the track while it is null. A real source plugs in through the session's constructor, with no change to the timeline.
 
 ## Data flow
@@ -108,7 +109,7 @@ pointer (TimelineMouseInput / TimelineTouchInput)
        -> inspector / headers rebuild (ListenableBuilder on state)
        -> TimelineView re-computes LaneLayout (memo by document identity + extraLanes)
   -> next frame: session.onFrame: viewport.follow; revision changed -> host.showStoryboard(document.toStoryboard()) (live preview)
-       -> frame++ -> TimelinePainter repaints (repaint: frame + state + viewport + overlay)
+       -> frame++ (only while playing, or when the position, duration or revision changed) -> TimelinePainter repaints (repaint: frame + state + viewport + overlay)
 save: TopBar/Ctrl+S -> session.save -> host.saveStoryboard(document.toStoryboard()) -> serializeStoryboard (byte-faithful) -> state.markSaved
 ```
 

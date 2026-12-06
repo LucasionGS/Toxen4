@@ -421,6 +421,24 @@ void main() {
       expect(_starts(state), [0, 500, 2000]);
     });
 
+    test("splitting several events is one undo step and selects every right "
+        "part", () {
+      final state = stateWith([ev(0, 1000), ev(200, 1200), ev(2000, 3000)]);
+      state.selectAll();
+      state.splitSelectionAt(ms(500));
+      expect(_starts(state), [0, 200, 500, 500, 2000]);
+      final rights = {
+        for (final event in state.document.events)
+          if (event.event.start == ms(500)) event.id,
+      };
+      expect(rights, hasLength(2));
+      expect(state.selection.ids, rights);
+      expect(state.history.undoLabel, "Split events");
+      state.undo();
+      expect(_starts(state), [0, 200, 2000]);
+      expect(state.history.canUndo, isFalse);
+    });
+
     test("addEventAt adds a one-bar event with default data, selected", () {
       final state = stateWith([], bpm: 120);
       state.addEventAt("visualizerColor", ms(1010));

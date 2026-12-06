@@ -278,7 +278,57 @@ Future<bool> confirmCloseEditor(
   );
   return switch (choice) {
     _CloseChoice.discard => true,
-    _CloseChoice.save => await session.save(),
+    _CloseChoice.save => await _saveAll(session),
     _ => false,
   };
+}
+
+/// Saves until nothing is unsaved. A save that was already running (Ctrl+S)
+/// is waited for, and the edits made while it ran are saved after it.
+Future<bool> _saveAll(StoryboardEditorSession session) async {
+  var isSaved = await session.save();
+  if (isSaved && session.state.isDirty) isSaved = await session.save();
+  return isSaved;
+}
+
+/// Asks whether to save over the storyboard file that couldn't be read
+/// (`StoryboardEditorSession.loadError`). Returns true to overwrite it.
+Future<bool> confirmOverwriteStoryboard(
+  BuildContext context,
+  StoryboardEditorSession session,
+) async {
+  final isConfirmed = await showToxenModal<bool>(
+    context,
+    title: "Replace the storyboard file?",
+    size: ToxenModalSize.sm,
+    builder: (context) => Text(
+      "The song's storyboard file couldn't be read: ${session.loadError}\n\n"
+      "Saving replaces that file with what's in the editor, and anything "
+      "the file held is lost.",
+      style: TextStyle(
+        color: context.toxenColors.textSecondary,
+        fontSize: 15,
+        height: 1.5,
+      ),
+    ),
+    footerBuilder: (context) => Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        ToxenButton(
+          label: "Cancel",
+          variant: ToxenButtonVariant.outline,
+          autofocus: true,
+          onPressed: () => Navigator.of(context).pop(false),
+        ),
+        ToxenButton(
+          label: "Replace",
+          variant: ToxenButtonVariant.danger,
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+      ],
+    ),
+  );
+  return isConfirmed ?? false;
 }

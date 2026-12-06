@@ -51,8 +51,11 @@ abstract interface class StoryboardEditorHost {
   void showStoryboard(Storyboard storyboard);
 
   /// Reads and parses the song's storyboard without validation, so
-  /// half-written files open. Returns null when the song has none. Shows a
-  /// notification and returns null when the file is missing or broken.
+  /// half-written files open. Returns null when the song has none.
+  ///
+  /// Throws a `ToxenException` with a readable message when the song names
+  /// a storyboard file that is missing or can't be parsed, so the editor
+  /// can tell it from "no storyboard" and won't silently save over it.
   Future<Storyboard?> loadStoryboard();
 
   /// Writes [storyboard] to the song's storyboard file. When the song has
@@ -128,16 +131,23 @@ class PlayerStoryboardEditorHost implements StoryboardEditorHost {
     final path = song.paths.storyboard;
     final storage = song.storage;
     if (path == null || path.isEmpty || storage == null) return null;
+    final String? text;
     try {
-      final text = await storage.readText(song, path);
-      if (text == null) {
-        Notify.error("Storyboard file \"$path\" not found.");
-        return null;
-      }
+      text = await storage.readText(song, path);
+    } on ToxenException catch (error) {
+      Notify.error("Failed to load storyboard: ${error.message}");
+      rethrow;
+    }
+    if (text == null) {
+      final message = "Storyboard file \"$path\" not found.";
+      Notify.error(message);
+      throw ToxenException(message);
+    }
+    try {
       return parseStoryboard(text, validateFields: false);
     } on ToxenException catch (error) {
       Notify.error("Failed to load storyboard: ${error.message}");
-      return null;
+      rethrow;
     }
   }
 

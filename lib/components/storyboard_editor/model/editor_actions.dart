@@ -68,18 +68,11 @@ extension EditorActions on EditorState {
     execute(MoveEvents(selection.ids, _ms(stepMs * steps), isNudge: true));
   }
 
-  /// Splits every selected event that [at] falls inside.
+  /// Splits every selected event that [at] falls inside, as one undo step,
+  /// and selects all the right parts (`SplitEvents`).
   void splitSelectionAt(Duration at) {
-    // Splitting makes new events and changes the selection, so split the
-    // events that were selected before any of the commands ran.
-    final targets = document
-        .byIds(selection.ids)
-        .where((event) => event.event.start < at && at < event.event.end)
-        .map((event) => event.id)
-        .toList();
-    for (final id in targets) {
-      execute(SplitEvent(id, at));
-    }
+    if (selection.isEmpty) return;
+    execute(SplitEvents(selection.ids, at));
   }
 
   /// Adds a [componentId] event at [at], snapped when snapping, with
