@@ -81,12 +81,16 @@ class _EditorTitle extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 8,
           children: [
-            Text(
-              "Storyboard",
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
+            Flexible(
+              child: Text(
+                "Storyboard",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             ListenableBuilder(
@@ -440,7 +444,27 @@ class TransportBar extends StatelessWidget {
     );
   }
 
+  /// Below this width the wide row drops its zoom slider, and below
+  /// [_minZoomButtonsWidth] the zoom buttons too, so the row fits beside
+  /// the inspector on narrow wide layouts (an unfolded foldable).
+  static const _minSliderWidth = 600.0;
+  static const _minZoomButtonsWidth = 470.0;
+
   Widget _wide(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) => _wideRow(
+        context,
+        hasSlider: constraints.maxWidth >= _minSliderWidth,
+        hasZoomButtons: constraints.maxWidth >= _minZoomButtonsWidth,
+      ),
+    );
+  }
+
+  Widget _wideRow(
+    BuildContext context, {
+    required bool hasSlider,
+    required bool hasZoomButtons,
+  }) {
     final viewport = session.state.viewport;
     // The zoom slider runs on the log of the zoom, so each step is a
     // similar factor
@@ -461,33 +485,38 @@ class TransportBar extends StatelessWidget {
           onPressed: _next,
         ),
         const SizedBox(width: 6),
-        _time(context),
+        Flexible(
+          child: FittedBox(fit: BoxFit.scaleDown, child: _time(context)),
+        ),
         const Spacer(),
         _speed(),
         const SizedBox(width: 6),
-        ToxenIconButton(
-          icon: "zoom-out",
-          tooltip: "Zoom out (-)",
-          onPressed: () => viewport.zoomBy(EditorViewport.zoomStep),
-        ),
-        SizedBox(
-          width: 120,
-          child: ListenableBuilder(
-            listenable: viewport,
-            builder: (context, _) => ToxenSlider(
-              value: (-math.log(viewport.msPerPx)).clamp(minZoom, maxZoom),
-              min: minZoom,
-              max: maxZoom,
-              onChanged: (value) =>
-                  viewport.zoomBy(math.exp(-value) / viewport.msPerPx),
+        if (hasZoomButtons)
+          ToxenIconButton(
+            icon: "zoom-out",
+            tooltip: "Zoom out (-)",
+            onPressed: () => viewport.zoomBy(EditorViewport.zoomStep),
+          ),
+        if (hasSlider)
+          SizedBox(
+            width: 120,
+            child: ListenableBuilder(
+              listenable: viewport,
+              builder: (context, _) => ToxenSlider(
+                value: (-math.log(viewport.msPerPx)).clamp(minZoom, maxZoom),
+                min: minZoom,
+                max: maxZoom,
+                onChanged: (value) =>
+                    viewport.zoomBy(math.exp(-value) / viewport.msPerPx),
+              ),
             ),
           ),
-        ),
-        ToxenIconButton(
-          icon: "zoom-in",
-          tooltip: "Zoom in (+)",
-          onPressed: () => viewport.zoomBy(1 / EditorViewport.zoomStep),
-        ),
+        if (hasZoomButtons)
+          ToxenIconButton(
+            icon: "zoom-in",
+            tooltip: "Zoom in (+)",
+            onPressed: () => viewport.zoomBy(1 / EditorViewport.zoomStep),
+          ),
         _follow(ToxenIconButton.defaultSize),
       ],
     );

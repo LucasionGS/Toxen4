@@ -17,6 +17,7 @@ import "package:toxen/components/storyboard_editor/storyboard_editor.dart";
 import "package:toxen/components/storyboard_editor/storyboard_editor_host.dart";
 import "package:toxen/components/storyboard_editor/storyboard_editor_session.dart";
 import "package:toxen/components/storyboard_editor/timeline/timeline_view.dart";
+import "package:toxen/theme/kit/toxen_slider.dart";
 import "package:toxen/theme/toxen_layout_scope.dart";
 import "package:toxen/theme/toxen_theme_scope.dart";
 import "package:toxen/toxen/song.dart";
@@ -636,6 +637,21 @@ void main() {
       await tester.tap(find.text("1.5x"));
       await tester.pump(const Duration(milliseconds: 300));
       expect(_host.playbackRate, 1.5);
+    });
+
+    testWidgets("a narrow wide layout drops the zoom slider to fit", (
+      tester,
+    ) async {
+      // An unfolded foldable: the transport sits beside the 320 dp inspector
+      await _pumpEditor(tester, size: const Size(860, 820), isMobile: true);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(ToxenSlider), findsNothing);
+      expect(find.byTooltip("Zoom in (+)"), findsOneWidget);
+    });
+
+    testWidgets("a roomy wide layout shows the zoom slider", (tester) async {
+      await _pumpEditor(tester, size: const Size(1280, 800));
+      expect(find.byType(ToxenSlider), findsOneWidget);
     });
 
     testWidgets("next and previous jump between event starts", (tester) async {
