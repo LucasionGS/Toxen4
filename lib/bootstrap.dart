@@ -419,12 +419,15 @@ Future<StartupStep> _runStep(
   String name,
   Future<String> Function() step,
 ) async {
+  final clock = Stopwatch()..start();
   try {
     final detail = await step();
-    debugPrint("[startup] $name: $detail");
+    debugPrint("[startup] $name: $detail (${clock.elapsedMilliseconds} ms)");
     return StartupStep(name, detail: detail);
   } catch (error) {
-    debugPrint("[startup] $name failed: $error");
+    debugPrint(
+      "[startup] $name failed: $error (${clock.elapsedMilliseconds} ms)",
+    );
     return StartupStep(name, error: error.toString());
   }
 }

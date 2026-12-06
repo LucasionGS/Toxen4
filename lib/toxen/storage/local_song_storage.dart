@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:convert";
 import "dart:io";
 import "dart:isolate";
+import "dart:math" as math;
 import "dart:typed_data";
 
 import "package:crypto/crypto.dart" as crypto;
@@ -47,8 +48,11 @@ final class LocalSongStorage
   }) : _root = p.normalize(p.absolute(libraryPath)),
        _newUid = newUid ?? (() => Song.generateUid());
 
-  /// How many song folders [listSongs] reads at the same time.
-  static const listConcurrency = 24;
+  /// How many song folders one background isolate of [listSongs] reads.
+  static const scanChunkSize = 250;
+
+  /// How many background isolates [listSongs] runs at the same time.
+  static const scanIsolates = 4;
 
   /// Folder inside a song or library folder that Toxen3 and sync ignore.
   static const _toxenFolder = ".toxen";
@@ -513,64 +517,65 @@ final class LocalSongStorage
 
   //#region Library
 
+  /// Reads every song folder in background isolates with blocking file
+  /// calls. On desktop each awaited file call returns through the UI
+  /// thread's main loop, which made a 2000-song library take most of a
+  /// second; a few isolates read it in tens of milliseconds.
   @override
   Future<SongListing> listSongs({
     void Function(int done, int total)? onProgress,
   }) async {
-    final folders = <String>[];
-    try {
-      await for (final entity in Directory(_root).list(followLinks: false)) {
-        final name = p.basename(entity.path);
-        if (entity is Directory && !name.startsWith(".")) folders.add(name);
-      }
-    } on FileSystemException catch (error) {
+    final root = _root;
+    final names = await _listSongFoldersInIsolate(root);
+    final folders = names.folders;
+    if (folders == null) {
       throw SongStorageException(
-        "Couldn't read the library folder \"$_root\" "
-        "(${error.osError?.message ?? error.message}). Check that it exists "
-        "and Toxen can read it, or choose another library folder.",
-        cause: error,
+        "Couldn't read the library folder \"$_root\" (${names.error}). "
+        "Check that it exists and Toxen can read it, or choose another "
+        "library folder.",
       );
     }
 
+    final chunks = [
+      for (var i = 0; i < folders.length; i += scanChunkSize)
+        folders.sublist(i, math.min(i + scanChunkSize, folders.length)),
+    ];
+    final scanned = List<List<_ScannedFolder>>.filled(chunks.length, const []);
     var done = 0;
+    await _mapLimit([for (var i = 0; i < chunks.length; i++) i], scanIsolates, (
+      index,
+    ) async {
+      final chunk = chunks[index];
+      scanned[index] = await _scanSongFoldersInIsolate(root, chunk);
+      done += chunk.length;
+      onProgress?.call(done, folders.length);
+    });
+
+    // In folder order, as the folders were listed
     final listed = <ListedSong>[];
     final skipped = <SkippedSongFolder>[];
     final damaged = <String>{};
-    await _mapLimit(folders, listConcurrency, (folder) async {
-      try {
-        listed.add(await _loadFolder(folder, damaged));
-      } on SongStorageException catch (error) {
-        skipped.add(SkippedSongFolder(folder, error.message));
-      } on FileSystemException catch (error) {
-        skipped.add(
-          SkippedSongFolder(
-            folder,
-            "Couldn't read the folder (${error.osError?.message ?? error.message}).",
-          ),
-        );
+    for (final folder in scanned.expand((chunk) => chunk)) {
+      final error = folder.error;
+      if (error != null) {
+        skipped.add(SkippedSongFolder(folder.name, error));
+        continue;
       }
-      onProgress?.call(++done, folders.length);
-    });
+      if (folder.isDamaged) damaged.add(folder.name);
+      listed.add(_listedSong(folder));
+    }
     _damagedInfoFolders
       ..clear()
       ..addAll(damaged);
     return SongListing(songs: listed, skipped: skipped);
   }
 
-  /// Reads and repairs the info of one song folder, in memory. Adds [folder]
-  /// to [damaged] when its `info.json` exists but isn't a JSON object.
-  Future<ListedSong> _loadFolder(String folder, Set<String> damaged) async {
-    final dir = p.join(_root, folder);
-    final read = await _readInfo(p.join(dir, SongStorage.infoFile));
-    if (read.isDamaged) damaged.add(folder);
-    final info = read.info;
-    final files = [
-      for (final file in await _walk(dir, withStats: false))
-        if (file.relPath != SongStorage.infoFile) file.relPath,
-    ];
+  /// Repairs the info of one scanned song folder, in memory.
+  ListedSong _listedSong(_ScannedFolder folder) {
+    final files = folder.files;
     final repaired = repairSongInfo(
-      info,
-      folderName: folder,
+      folder.info,
+      folderName: folder.name,
       fileNames: [
         for (final name in files)
           if (!name.contains("/")) name,
@@ -582,31 +587,111 @@ final class LocalSongStorage
       newUid: _newUid,
     );
     return ListedSong(
-      folderName: folder,
+      folderName: folder.name,
       info: repaired.info,
       repairs: repaired.repairs,
       fileNames: files,
     );
   }
 
-  /// The parsed `info.json` at [path], or a `null` info when it is missing
-  /// or isn't a JSON object; `isDamaged` tells the two apart. A file that
-  /// exists but can't be read throws, so an unreadable info is never
-  /// replaced by a rebuilt one.
-  Future<({Map<String, Object?>? info, bool isDamaged})> _readInfo(
-    String path,
-  ) async {
-    final bytes = await _readOrNull(path);
-    if (bytes == null) return (info: null, isDamaged: false);
-    Object? parsed;
+  /// The song folders in [root]: its folders that aren't symlinks or hidden.
+  /// Runs in an isolate; returns the reason instead of throwing when [root]
+  /// can't be listed.
+  static ({List<String>? folders, String? error}) _songFolderNames(
+    String root,
+  ) {
     try {
-      parsed = jsonDecode(decodeUtf8WithoutBom(bytes));
-    } on FormatException {
-      parsed = null;
+      return (
+        folders: [
+          for (final entity in Directory(root).listSync(followLinks: false))
+            if (entity is Directory && !p.basename(entity.path).startsWith("."))
+              p.basename(entity.path),
+        ],
+        error: null,
+      );
+    } on FileSystemException catch (error) {
+      return (folders: null, error: error.osError?.message ?? error.message);
     }
-    return parsed is Map<String, Object?>
-        ? (info: parsed, isDamaged: false)
-        : (info: null, isDamaged: true);
+  }
+
+  /// Reads the `info.json` and the file list of each of [folders] in [root].
+  /// Runs in an isolate, so it uses blocking calls.
+  static List<_ScannedFolder> _scanSongFolders(
+    String root,
+    List<String> folders,
+  ) => [for (final folder in folders) _scanSongFolder(root, folder)];
+
+  static _ScannedFolder _scanSongFolder(String root, String folder) {
+    final dir = p.join(root, folder);
+    final infoPath = p.join(dir, SongStorage.infoFile);
+    Uint8List? bytes;
+    try {
+      bytes = File(infoPath).readAsBytesSync();
+    } on PathNotFoundException {
+      bytes = null;
+    } on FileSystemException catch (error) {
+      return _ScannedFolder.failed(
+        folder,
+        "Couldn't read \"$infoPath\" "
+        "(${error.osError?.message ?? error.message}). "
+        "Check that Toxen can read it.",
+      );
+    }
+    Object? parsed;
+    if (bytes != null) {
+      try {
+        parsed = jsonDecode(decodeUtf8WithoutBom(bytes));
+      } on FormatException {
+        parsed = null;
+      }
+    }
+    final List<String> files;
+    try {
+      files = [
+        for (final file in _walkSync(dir))
+          if (file != SongStorage.infoFile) file,
+      ];
+    } on FileSystemException catch (error) {
+      return _ScannedFolder.failed(
+        folder,
+        "Couldn't read the folder (${error.osError?.message ?? error.message}).",
+      );
+    }
+    final info = parsed is Map<String, Object?> ? parsed : null;
+    return _ScannedFolder(
+      name: folder,
+      info: info,
+      isDamaged: bytes != null && info == null,
+      files: files,
+    );
+  }
+
+  /// The relative paths of every file under [dir], as [_walk] lists them
+  /// without stats, with blocking calls for [listSongs]' isolates.
+  static List<String> _walkSync(String dir) {
+    final found = <String>[];
+    void visit(String current) {
+      for (final entity in Directory(current).listSync(followLinks: false)) {
+        if (entity is Directory) {
+          if (p.basename(entity.path) != _toxenFolder) visit(entity.path);
+          continue;
+        }
+        if (entity.path.endsWith(partSuffix)) continue;
+        if (entity is Link &&
+            FileStat.statSync(entity.path).type != FileSystemEntityType.file) {
+          continue;
+        }
+        found.add(p.posix.joinAll(p.split(p.relative(entity.path, from: dir))));
+      }
+    }
+
+    try {
+      visit(dir);
+    } on PathNotFoundException {
+      if (!Directory(dir).existsSync()) return const [];
+      rethrow;
+    }
+    return found;
   }
 
   @override
@@ -711,6 +796,51 @@ Future<({String? hash, String? error})> _hashPath(String path) async {
   } on FileSystemException catch (error) {
     return (hash: null, error: error.osError?.message ?? error.message);
   }
+}
+
+// The isolates start from these functions, so their closures hold only the
+// arguments, never the state of the caller
+
+Future<({List<String>? folders, String? error})> _listSongFoldersInIsolate(
+  String root,
+) => Isolate.run(() => LocalSongStorage._songFolderNames(root));
+
+Future<List<_ScannedFolder>> _scanSongFoldersInIsolate(
+  String root,
+  List<String> folders,
+) => Isolate.run(() => LocalSongStorage._scanSongFolders(root, folders));
+
+/// What [LocalSongStorage.listSongs] read from one song folder in its
+/// background isolate: the parsed info and the file list, or why the folder
+/// couldn't be read.
+class _ScannedFolder {
+  const _ScannedFolder({
+    required this.name,
+    required this.info,
+    required this.isDamaged,
+    required this.files,
+  }) : error = null;
+
+  const _ScannedFolder.failed(this.name, String this.error)
+    : info = null,
+      isDamaged = false,
+      files = const [];
+
+  /// The folder's name in the library.
+  final String name;
+
+  /// The parsed `info.json`, or `null` when it is missing or isn't a JSON
+  /// object.
+  final Map<String, Object?>? info;
+
+  /// Whether `info.json` exists but isn't a JSON object.
+  final bool isDamaged;
+
+  /// Relative paths of the folder's files, without `info.json`.
+  final List<String> files;
+
+  /// Why the folder couldn't be read, or `null` when it was.
+  final String? error;
 }
 
 class _FoundFile {

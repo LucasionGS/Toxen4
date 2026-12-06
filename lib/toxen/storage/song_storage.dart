@@ -119,11 +119,12 @@ abstract interface class SongStorage {
 
   //#region Library
 
-  /// Reads every song folder (`LIB-03`): non-dot direct subfolders, 24 at a
-  /// time, each `info.json` parsed with a BOM removed and repaired in memory
-  /// (`docs/toxen3-data.md` §2.3). Never writes.
+  /// Reads every song folder (`LIB-03`): non-dot direct subfolders, several
+  /// at a time, each `info.json` parsed with a BOM removed and repaired in
+  /// memory (`docs/toxen3-data.md` §2.3). Never writes.
   ///
-  /// [onProgress] gets the number of folders read and the total. A folder
+  /// [onProgress] gets the number of folders read and the total, after each
+  /// folder or batch of folders the storage reads together. A folder
   /// that can't be read is reported in [SongListing.skipped], never fails the
   /// listing (`LIB-05`). Throws a [SongStorageException] when the library
   /// folder itself can't be listed.

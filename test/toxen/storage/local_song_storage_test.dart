@@ -398,14 +398,33 @@ void main() {
       );
     });
 
-    test("reports progress", () async {
-      writeFile("A/info.json", "{}");
-      writeFile("B/info.json", "{}");
+    test("reports progress per batch of folders", () async {
+      final count = LocalSongStorage.scanChunkSize + 2;
+      for (var i = 0; i < count; i++) {
+        writeFile("S$i/info.json", "{}");
+      }
       final calls = <(int, int)>[];
-      await open().listSongs(
+      final listing = await open().listSongs(
         onProgress: (done, total) => calls.add((done, total)),
       );
-      expect(calls, [(1, 2), (2, 2)]);
+      expect(listing.songs, hasLength(count));
+      // One call per batch, in whichever order the batches finish
+      expect(calls, hasLength(2));
+      expect(calls.first.$1, anyOf(2, LocalSongStorage.scanChunkSize));
+      expect(calls.last, (count, count));
+    });
+
+    test("keeps the folders in listed order across batches", () async {
+      final count = LocalSongStorage.scanChunkSize * 2 + 1;
+      for (var i = 0; i < count; i++) {
+        writeFile("S$i/info.json", "{}");
+      }
+      final listed = [
+        for (final entity in Directory(library).listSync())
+          p.basename(entity.path),
+      ];
+      final listing = await open().listSongs();
+      expect([for (final song in listing.songs) song.folderName], listed);
     });
 
     test("throws when the library folder is missing", () {
