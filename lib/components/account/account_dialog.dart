@@ -41,7 +41,7 @@ Future<void> showAccountDialog(BuildContext context) {
               const SizedBox(width: 8),
               ToxenButton(
                 label: "Refresh",
-                variant: ToxenButtonVariant.filled,
+                variant: ToxenButtonVariant.outline,
                 onPressed: () => Account.refresh(),
               ),
             ],
