@@ -1,0 +1,8 @@
+{
+  "imports": {
+    "@std/cli": "jsr:@std/cli@1",
+    "@std/streams": "jsr:@std/streams@1",
+    "playwright-core": "npm:playwright-core@1.57.0"
+  },
+  "nodeModulesDir": "none"
+}
