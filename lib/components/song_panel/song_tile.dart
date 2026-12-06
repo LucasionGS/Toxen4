@@ -3,6 +3,7 @@ import "package:flutter/services.dart";
 import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_icon.dart";
+import "../../theme/kit/toxen_press_focus.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_layout_scope.dart";
 import "../../theme/toxen_metrics.dart";
@@ -14,6 +15,7 @@ import "../images/song_cover.dart";
 import "../sync/sync_badge.dart";
 import "song_element.dart";
 import "song_equalizer.dart";
+import "song_focus.dart";
 import "song_selection.dart";
 
 /// One tile of the song grid: the square cover with the duration, the sync
@@ -75,6 +77,9 @@ class _SongTileState extends State<SongTile> {
   bool _hover = false;
   bool _selected = false;
 
+  // The tile is small enough for the kit's usual dip to read as a press
+  static const _pressScale = 0.96;
+
   @override
   void initState() {
     super.initState();
@@ -135,39 +140,44 @@ class _SongTileState extends State<SongTile> {
       onExit: (_) => setState(() => _hover = false),
       child: Listener(
         onPointerDown: _onPointerDown,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        child: SongFocusable(
           onTap: _onTap,
           onLongPress: widget.onLongPress,
-          onSecondaryTapDown: (details) =>
-              widget.onContextMenu(details.globalPosition),
-          child: Semantics(
-            button: true,
-            selected: widget.isCurrent,
-            label: song.displayName,
-            excludeSemantics: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AspectRatio(
-                  aspectRatio: 1,
-                  child: _Cover(
-                    song: song,
-                    hover: hover,
-                    selected: _selected,
-                    playing: widget.isCurrent,
-                    isPlaying: widget.isPlaying,
-                    lowPerformance: widget.lowPerformance,
-                    syncStatus: widget.syncStatus,
+          onMenu: widget.onContextMenu,
+          semanticsLabel: song.displayName,
+          semanticsSelected: widget.isCurrent,
+          builder: (context, state) => ExcludeSemantics(
+            child: ToxenPressEffect(
+              pressed: state.pressed,
+              scale: _pressScale,
+              borderRadius: BorderRadius.circular(ToxenMetrics.radius),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AspectRatio(
+                    aspectRatio: 1,
+                    child: ToxenFocusRing(
+                      focused: state.focused,
+                      borderRadius: BorderRadius.circular(ToxenMetrics.radius),
+                      child: _Cover(
+                        song: song,
+                        hover: hover,
+                        selected: _selected,
+                        playing: widget.isCurrent,
+                        isPlaying: widget.isPlaying,
+                        lowPerformance: widget.lowPerformance,
+                        syncStatus: widget.syncStatus,
+                      ),
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: _Label(
-                    song: song,
-                    active: hover || widget.isCurrent || _selected,
+                  Expanded(
+                    child: _Label(
+                      song: song,
+                      active: hover || widget.isCurrent || _selected,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

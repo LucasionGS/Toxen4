@@ -10,13 +10,17 @@ import "package:toxen/components/shell/toxen_scope.dart";
 import "package:toxen/components/song_panel/show_playing_button.dart";
 import "package:toxen/components/song_panel/song_element.dart";
 import "package:toxen/components/song_panel/song_equalizer.dart";
+import "package:toxen/components/song_panel/song_focus.dart";
 import "package:toxen/components/song_panel/song_grid_delegate.dart";
 import "package:toxen/components/song_panel/song_panel.dart";
+import "package:toxen/components/song_panel/song_search_state.dart";
 import "package:toxen/components/song_panel/song_selection.dart";
 import "package:toxen/components/song_panel/song_tile.dart";
 import "package:toxen/components/song_panel/song_view_mode.dart";
 import "package:toxen/theme/kit/toxen_button.dart";
+import "package:toxen/theme/kit/toxen_empty_state.dart";
 import "package:toxen/theme/kit/toxen_icon_button.dart";
+import "package:toxen/theme/kit/toxen_press_focus.dart";
 import "package:toxen/theme/toxen_layout_scope.dart";
 import "package:toxen/theme/toxen_theme_scope.dart";
 import "package:toxen/toxen/import/toxen3_importer.dart";
@@ -503,6 +507,174 @@ void main() {
         findsOneWidget,
       );
       expect(iconButton("arrows-sort"), findsNothing);
+    });
+
+    group("with the keyboard", () {
+      FocusNode? focused() => FocusManager.instance.primaryFocus;
+
+      String? focusedUid() {
+        final node = focused();
+        if (node is! SongItemFocusNode) return null;
+        final context = node.context!;
+        final element = context.findAncestorWidgetOfExactType<SongElement>();
+        if (element != null) return element.song.uid;
+        return context.findAncestorWidgetOfExactType<SongTile>()?.song.uid;
+      }
+
+      Future<void> key(WidgetTester tester, LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      /// Tabs until a song has focus.
+      Future<void> tabIntoList(WidgetTester tester) async {
+        for (var i = 0; i < 30 && focusedUid() == null; i++) {
+          await key(tester, LogicalKeyboardKey.tab);
+        }
+        expect(focusedUid(), isNotNull);
+      }
+
+      testWidgets("Tab enters the list at one song, Tab again leaves it", (
+        tester,
+      ) async {
+        await pumpPanel(tester, isMobile: false, size: const Size(480, 900));
+        await tabIntoList(tester);
+        expect(focusedUid(), "song-00");
+        await key(tester, LogicalKeyboardKey.tab);
+        expect(focusedUid(), isNull);
+      });
+
+      testWidgets("Down and Up move between rows and scroll them in", (
+        tester,
+      ) async {
+        await pumpPanel(tester, isMobile: false, size: const Size(480, 900));
+        await tabIntoList(tester);
+        await key(tester, LogicalKeyboardKey.arrowDown);
+        expect(focusedUid(), "song-01");
+        await key(tester, LogicalKeyboardKey.arrowDown);
+        expect(focusedUid(), "song-02");
+        await key(tester, LogicalKeyboardKey.arrowUp);
+        expect(focusedUid(), "song-01");
+        for (var i = 0; i < 20; i++) {
+          await key(tester, LogicalKeyboardKey.arrowDown);
+        }
+        expect(focusedUid(), "song-21");
+        final box = tester.getRect(
+          find.byWidgetPredicate(
+            (widget) => widget is SongElement && widget.song.uid == "song-21",
+          ),
+        );
+        expect(
+          box.bottom - 4,
+          lessThanOrEqualTo(900),
+        ); // the row has a 4 px gap below it
+        expect(box.top, greaterThanOrEqualTo(0));
+      });
+
+      testWidgets("Enter plays the focused row", (tester) async {
+        await pumpPanel(tester, isMobile: false, size: const Size(480, 900));
+        await tabIntoList(tester);
+        await key(tester, LogicalKeyboardKey.arrowDown);
+        await tester.runAsync(() async {
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        });
+        await tester.pump();
+        expect(services.player.current?.uid, "song-01");
+      });
+
+      testWidgets("the Menu key and Shift+F10 open the song menu", (
+        tester,
+      ) async {
+        await pumpPanel(tester, isMobile: false, size: const Size(480, 900));
+        await tabIntoList(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+        await frames(tester);
+        expect(find.text("Edit info"), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await frames(tester);
+        expect(find.text("Edit info"), findsNothing);
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await frames(tester);
+        expect(find.text("Edit info"), findsOneWidget);
+      });
+
+      testWidgets("the arrows move across the grid", (tester) async {
+        Settings.set(SettingKeys.songView, "grid");
+        await pumpPanel(tester, isMobile: false, size: const Size(900, 900));
+        await tabIntoList(tester);
+        expect(focusedUid(), "song-00");
+        await key(tester, LogicalKeyboardKey.arrowRight);
+        expect(focusedUid(), "song-01");
+        await key(tester, LogicalKeyboardKey.arrowDown);
+        final columns = const SongGridDelegate().columnsFor(900 - 32);
+        expect(
+          focusedUid(),
+          "song-${(1 + columns).toString().padLeft(2, "0")}",
+        );
+        await key(tester, LogicalKeyboardKey.arrowLeft);
+        expect(focusedUid(), "song-${columns.toString().padLeft(2, "0")}");
+      });
+
+      testWidgets("a focused row draws the focus ring", (tester) async {
+        await pumpPanel(tester, isMobile: false, size: const Size(480, 900));
+        await tabIntoList(tester);
+        final rings = tester.widgetList<ToxenFocusRing>(
+          find.descendant(
+            of: find.byType(SongElement),
+            matching: find.byType(ToxenFocusRing),
+          ),
+        );
+        expect(rings.where((ring) => ring.focused), hasLength(1));
+      });
+    });
+
+    group("empty states", () {
+      testWidgets("a search with no match says so", (tester) async {
+        SongSearchState.applied.value = "no such song anywhere";
+        addTearDown(() => SongSearchState.applied.value = "");
+        await pumpPanel(tester, isMobile: false, size: const Size(480, 900));
+        expect(find.byType(ToxenEmptyState), findsOneWidget);
+        expect(find.text("No songs match your search."), findsOneWidget);
+      });
+
+      testWidgets("an empty library offers to open Import", (tester) async {
+        final empty = Directory(p.join(temp.path, "empty"))..createSync();
+        await tester.runAsync(
+          () => SongLibrary.load(LocalSongStorage(empty.path)),
+        );
+        addTearDown(
+          () =>
+              SongLibrary.load(LocalSongStorage(p.join(temp.path, "library"))),
+        );
+        await pumpPanel(tester, isMobile: false, size: const Size(480, 900));
+        expect(find.text("No songs yet."), findsOneWidget);
+        await tester.tap(find.text("Open Import"));
+        await frames(tester);
+        expect(services.shell.section, "importSong");
+      });
+    });
+
+    testWidgets("the list comes back where it was left", (tester) async {
+      await pumpPanel(tester, isMobile: false, size: const Size(480, 900));
+      final list = find.byType(CustomScrollView);
+      await tester.drag(list, const Offset(0, -700));
+      await frames(tester);
+      double offset() => tester
+          .state<ScrollableState>(
+            find.descendant(of: list, matching: find.byType(Scrollable)).first,
+          )
+          .position
+          .pixels;
+      final left = offset();
+      expect(left, greaterThan(300));
+
+      await tester.pumpWidget(const SizedBox());
+      await pumpPanel(tester, isMobile: false, size: const Size(480, 900));
+      expect(offset(), left);
     });
   });
 }

@@ -6,6 +6,7 @@ import "package:toxen/components/mobile/mini_player.dart";
 import "package:toxen/components/mobile/mobile_queue_sheet.dart";
 import "package:toxen/components/mobile/now_playing_lyrics.dart";
 import "package:toxen/components/music_controls/volume_slider.dart";
+import "package:toxen/components/notifications/notify.dart";
 import "package:toxen/components/shell/toxen_scope.dart";
 import "package:toxen/toxen/settings.dart";
 import "package:toxen/toxen/subtitles/subtitle_track.dart";
@@ -277,6 +278,46 @@ void main() {
       }
       expect(player.queue.queue.map((song) => song.uid), ["q0", "q2"]);
       expect(find.text("Queued 1"), findsNothing);
+      Notify.dismissAll();
+    });
+
+    testWidgets("Undo after a swipe puts the song back where it was", (
+      tester,
+    ) async {
+      await openQueue(tester);
+      await tester.fling(find.text("Queued 1"), const Offset(-500, 0), 1500);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      final toast = Notify.notifications.value.single;
+      expect(toast.message, "Removed from the queue.");
+      toast.actions.single.onPressed();
+      await tester.pump();
+      expect(player.queue.queue.map((song) => song.uid), ["q0", "q1", "q2"]);
+      Notify.dismissAll();
+    });
+
+    testWidgets("Undo after Clear restores the whole queue", (tester) async {
+      await openQueue(tester);
+      await tester.tap(find.text("Clear"));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(player.queue.queue, isEmpty);
+      final toast = Notify.notifications.value.single;
+      expect(toast.message, "Queue cleared.");
+      expect(toast.actions.single.label, "Undo");
+      toast.actions.single.onPressed();
+      await tester.pump();
+      expect(player.queue.queue.map((song) => song.uid), ["q0", "q1", "q2"]);
+      Notify.dismissAll();
+    });
+
+    testWidgets("the sheet snaps to a height when let go", (tester) async {
+      await openQueue(tester);
+      final sheet = tester.widget<DraggableScrollableSheet>(
+        find.byType(DraggableScrollableSheet),
+      );
+      expect(sheet.snap, isTrue);
+      expect(sheet.snapSizes, isNotEmpty);
     });
 
     testWidgets("dragging a handle reorders the queue", (tester) async {
@@ -299,6 +340,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(player.queue.queue, isEmpty);
       expect(find.textContaining("Nothing is queued"), findsOneWidget);
+      Notify.dismissAll();
     });
 
     testWidgets("an empty queue shows the empty state", (tester) async {

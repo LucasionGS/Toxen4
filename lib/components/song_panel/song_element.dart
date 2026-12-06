@@ -5,6 +5,7 @@ import "package:flutter/services.dart";
 import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_icon.dart";
+import "../../theme/kit/toxen_press_focus.dart";
 import "../../theme/kit/toxen_tooltip.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_layout_scope.dart";
@@ -17,6 +18,7 @@ import "../images/thumbnail_cache.dart";
 import "../shell/toxen_scope.dart";
 import "../sync/sync_badge.dart";
 import "song_equalizer.dart";
+import "song_focus.dart";
 import "song_selection.dart";
 import "song_thumbnail.dart";
 
@@ -95,6 +97,9 @@ class _SongElementState extends State<SongElement> {
   bool _hover = false;
   int _fan = 0;
   bool _selected = false;
+
+  // A row is wide, so it dips less than a button when pressed
+  static const _pressScale = 0.98;
 
   @override
   void initState() {
@@ -196,28 +201,36 @@ class _SongElementState extends State<SongElement> {
     final song = widget.song;
     final thumbnail = ThumbnailCache.of(ToxenScope.of(context).platform.appData)
         .thumbnail(song);
+    final isTouch = ToxenLayoutScope.isMobileOf(context);
     final row = MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: _onEnter,
       onExit: (_) => _setHover(false),
       child: Listener(
         onPointerDown: _onPointerDown,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        child: SongFocusable(
           onTap: _onTap,
           onLongPress: widget.onLongPress,
-          onSecondaryTapDown: (details) =>
-              widget.onContextMenu(details.globalPosition),
-          child: _RowFrame(
-            hover: _hover,
-            fan: _fan,
-            selected: _selected,
-            playing: widget.isCurrent,
-            song: song,
-            thumbnail: thumbnail,
-            isPlaying: widget.isPlaying,
-            lowPerformance: widget.lowPerformance,
-            syncStatus: widget.syncStatus,
+          onMenu: widget.onContextMenu,
+          semanticsLabel: song.displayName,
+          semanticsSelected: widget.isCurrent,
+          builder: (context, state) => ToxenPressEffect(
+            pressed: state.pressed,
+            enabled: isTouch,
+            scale: _pressScale,
+            borderRadius: BorderRadius.circular(_RowFrame._radius),
+            child: _RowFrame(
+              hover: _hover,
+              fan: _fan,
+              selected: _selected,
+              playing: widget.isCurrent,
+              focused: state.focused,
+              song: song,
+              thumbnail: thumbnail,
+              isPlaying: widget.isPlaying,
+              lowPerformance: widget.lowPerformance,
+              syncStatus: widget.syncStatus,
+            ),
           ),
         ),
       ),
@@ -292,6 +305,7 @@ class _RowFrame extends StatelessWidget {
     required this.fan,
     required this.selected,
     required this.playing,
+    required this.focused,
     required this.song,
     required this.thumbnail,
     required this.isPlaying,
@@ -308,6 +322,7 @@ class _RowFrame extends StatelessWidget {
   final int fan;
   final bool selected;
   final bool playing;
+  final bool focused;
   final Song song;
   final ImageProvider? thumbnail;
   final bool isPlaying;
@@ -358,44 +373,48 @@ class _RowFrame extends StatelessWidget {
         0,
       ),
       decoration: decoration,
-      child: ClipRRect(
+      child: ToxenFocusRing(
+        focused: focused,
         borderRadius: BorderRadius.circular(_radius - 1),
-        child: Opacity(
-          opacity: song.isMissingMedia ? 0.55 : 1,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Positioned.fill(
-                child: AnimatedScale(
-                  duration: ToxenMetrics.slow,
-                  curve: ToxenMetrics.spring,
-                  scale: hover ? 1.06 : 1.02,
-                  child: Opacity(
-                    opacity: hover ? 1 : 0.9,
-                    child: SongThumbnail(
-                      image: thumbnail,
-                      animate: !lowPerformance,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(_radius - 1),
+          child: Opacity(
+            opacity: song.isMissingMedia ? 0.55 : 1,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(
+                  child: AnimatedScale(
+                    duration: ToxenMetrics.slow,
+                    curve: ToxenMetrics.spring,
+                    scale: hover ? 1.06 : 1.02,
+                    child: Opacity(
+                      opacity: hover ? 1 : 0.9,
+                      child: SongThumbnail(
+                        image: thumbnail,
+                        animate: !lowPerformance,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const Positioned.fill(child: _ContrastGradient()),
-              _AccentBar(
-                visible: active,
-                wide: playing || selected,
-                color: selected ? colors.playerSelected : colors.accentColor,
-                glow: playing && !selected,
-              ),
-              _RowContent(
-                song: song,
-                active: active,
-                selected: selected,
-                playing: playing,
-                animateEqualizer: isPlaying && !lowPerformance,
-                syncStatus: syncStatus,
-              ),
-              if (playing) _RowProgress(selected: selected),
-            ],
+                const Positioned.fill(child: _ContrastGradient()),
+                _AccentBar(
+                  visible: active,
+                  wide: playing || selected,
+                  color: selected ? colors.playerSelected : colors.accentColor,
+                  glow: playing && !selected,
+                ),
+                _RowContent(
+                  song: song,
+                  active: active,
+                  selected: selected,
+                  playing: playing,
+                  animateEqualizer: isPlaying && !lowPerformance,
+                  syncStatus: syncStatus,
+                ),
+                if (playing) _RowProgress(selected: selected),
+              ],
+            ),
           ),
         ),
       ),

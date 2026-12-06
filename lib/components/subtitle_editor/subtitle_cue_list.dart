@@ -1,7 +1,7 @@
 import "package:material_ui/material_ui.dart";
 
-import "../../theme/kit/toxen_button.dart";
 import "../../theme/kit/toxen_checkbox.dart";
+import "../../theme/kit/toxen_empty_state.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../toxen/subtitles/subtitle_draft.dart";
@@ -152,7 +152,15 @@ class _SubtitleCueListState extends State<SubtitleCueList> {
             ),
             Expanded(
               child: entries.isEmpty
-                  ? _Empty(onAdd: _editor.addCueAtPlayhead)
+                  ? ToxenEmptyState(
+                      icon: "subtitles",
+                      title: "No subtitles yet.",
+                      message:
+                          "Seek to where the first line starts and add a cue.",
+                      actionLabel: "Add first cue",
+                      actionIcon: "plus",
+                      onAction: _editor.addCueAtPlayhead,
+                    )
                   : ListView.separated(
                       key: _viewportKey,
                       controller: _scroll,
@@ -238,38 +246,6 @@ class _Header extends StatelessWidget {
             label: "Follow playback",
             value: followPlayback,
             onChanged: onFollowChanged,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Empty extends StatelessWidget {
-  const _Empty({required this.onAdd});
-
-  final VoidCallback onAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = TextStyle(color: context.toxenColors.textMuted);
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text("No subtitles yet.", style: style),
-          const SizedBox(height: ToxenMetrics.space8),
-          Text(
-            "Seek to where the first line starts and add a cue.",
-            style: style,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: ToxenMetrics.space8),
-          ToxenButton(
-            label: "Add first cue",
-            icon: "plus",
-            variant: ToxenButtonVariant.filled,
-            onPressed: onAdd,
           ),
         ],
       ),

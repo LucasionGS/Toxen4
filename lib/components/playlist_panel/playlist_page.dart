@@ -4,6 +4,7 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_badge.dart";
 import "../../theme/kit/toxen_button.dart";
+import "../../theme/kit/toxen_empty_state.dart";
 import "../../theme/kit/toxen_icon_button.dart";
 import "../../theme/toxen_colors.dart";
 import "../../toxen/music_player_controller.dart";
@@ -142,7 +143,13 @@ class _PlaylistPageState extends State<PlaylistPage> {
         SliverPadding(
           padding: insets,
           sliver: songs.isEmpty
-              ? const SliverToBoxAdapter(child: _EmptyMessage())
+              ? const SliverToBoxAdapter(
+                  child: ToxenEmptyState(
+                    icon: "playlist",
+                    title: "This playlist has no songs yet.",
+                    message: "Add songs to it from a song's menu.",
+                  ),
+                )
               : isGrid
               ? SliverGrid(
                   gridDelegate: SongGridDelegate(
@@ -331,22 +338,6 @@ class _PageHeader extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _EmptyMessage extends StatelessWidget {
-  const _EmptyMessage();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32),
-      child: Text(
-        "This playlist has no songs yet. Add some from a song's menu.",
-        textAlign: TextAlign.center,
-        style: TextStyle(color: context.toxenColors.textMuted, fontSize: 14),
       ),
     );
   }

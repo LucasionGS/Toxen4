@@ -3,6 +3,7 @@ import "package:material_ui/material_ui.dart";
 import "../../theme/kit/toxen_badge.dart";
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_interactive.dart";
+import "../../theme/kit/toxen_press_focus.dart";
 import "../../theme/kit/toxen_tooltip.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
@@ -116,6 +117,7 @@ class _PlaylistCardState extends State<PlaylistCard>
         } else {
           border = const Color(0x00000000);
         }
+        final radius = BorderRadius.circular(PlaylistCard._radius);
         return AnimatedBuilder(
           animation: _pulse,
           builder: (context, child) => Transform.scale(
@@ -125,47 +127,60 @@ class _PlaylistCardState extends State<PlaylistCard>
                     Curves.easeInOut.transform(_pulse.value),
             child: child,
           ),
-          child: AnimatedContainer(
-            duration: ToxenMetrics.normal,
-            curve: Curves.ease,
-            transform: Matrix4.translationValues(0, state.hovered ? -2 : 0, 0),
-            decoration: BoxDecoration(
-              color: colors.secondaryBg,
-              borderRadius: BorderRadius.circular(PlaylistCard._radius),
-              border: Border.all(
-                color: border,
-                width: PlaylistCard._borderWidth,
-              ),
-              boxShadow: [
-                if (isCurrent) ...[
-                  BoxShadow(color: colors.accentColor, spreadRadius: 1),
-                  BoxShadow(
-                    color: colors.shadowAccentColor,
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
+          child: ToxenPressEffect(
+            pressed: state.pressed,
+            scale: 0.98,
+            borderRadius: radius,
+            child: ToxenFocusRing(
+              focused: state.focused,
+              borderRadius: radius,
+              child: AnimatedContainer(
+                duration: ToxenMetrics.normal,
+                curve: Curves.ease,
+                transform: Matrix4.translationValues(
+                  0,
+                  state.hovered ? -2 : 0,
+                  0,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.secondaryBg,
+                  borderRadius: BorderRadius.circular(PlaylistCard._radius),
+                  border: Border.all(
+                    color: border,
+                    width: PlaylistCard._borderWidth,
                   ),
-                ] else if (state.hovered)
-                  BoxShadow(
-                    color: colors.shadowMedium,
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
+                  boxShadow: [
+                    if (isCurrent) ...[
+                      BoxShadow(color: colors.accentColor, spreadRadius: 1),
+                      BoxShadow(
+                        color: colors.shadowAccentColor,
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ] else if (state.hovered)
+                      BoxShadow(
+                        color: colors.shadowMedium,
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(
+                    PlaylistCard._radius - PlaylistCard._borderWidth,
                   ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(
-                PlaylistCard._radius - PlaylistCard._borderWidth,
-              ),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: _CardBackground(
-                      playlist: playlist,
-                      isCurrent: isCurrent,
-                    ),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: _CardBackground(
+                          playlist: playlist,
+                          isCurrent: isCurrent,
+                        ),
+                      ),
+                      _buildContent(context, colors),
+                    ],
                   ),
-                  _buildContent(context, colors),
-                ],
+                ),
               ),
             ),
           ),

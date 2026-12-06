@@ -1,16 +1,20 @@
 import "package:material_ui/material_ui.dart";
 
+import "../../theme/kit/toxen_empty_state.dart";
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_interactive.dart";
+import "../../theme/kit/toxen_press_focus.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/music_player_controller.dart";
+import "../../toxen/play_queue.dart";
 import "../../toxen/playlists.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/song.dart";
 import "../../toxen/song_library.dart";
 import "../images/song_cover.dart";
+import "../notifications/notify.dart";
 import "../shell/toxen_scope.dart";
 import "mobile_haptics.dart";
 
@@ -40,6 +44,27 @@ class MobileQueueSheet extends StatelessWidget {
 
   static const _rowHeight = 64.0;
 
+  /// How long the "Undo" toast stays.
+  static const undoDuration = Duration(seconds: 6);
+
+  /// Shows [message] with an "Undo" button that puts the queue back to
+  /// [before].
+  static void _offerUndo(PlayQueue queue, List<Song> before, String message) {
+    Notify.notify(
+      message: message,
+      expiresIn: undoDuration,
+      actions: [
+        ToastAction(
+          label: "Undo",
+          onPressed: () {
+            queue.clear();
+            queue.enqueueAll(before);
+          },
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
@@ -49,6 +74,9 @@ class MobileQueueSheet extends StatelessWidget {
       initialChildSize: 0.7,
       minChildSize: 0.4,
       maxChildSize: 0.95,
+      // Settles on a height instead of stopping wherever the finger lifted
+      snap: true,
+      snapSizes: const [0.4, 0.7, 0.95],
       builder: (context, scroll) => DecoratedBox(
         decoration: BoxDecoration(
           color: colors.secondaryBg,
@@ -98,7 +126,11 @@ class MobileQueueSheet extends StatelessWidget {
                 final song = songs[index];
                 return Dismissible(
                   key: ValueKey(song.uid),
-                  onDismissed: (_) => player.queue.remove(song),
+                  onDismissed: (_) {
+                    final before = player.queue.queue;
+                    player.queue.remove(song);
+                    _offerUndo(player.queue, before, "Removed from the queue.");
+                  },
                   background: const _RemoveBackground(isStart: true),
                   secondaryBackground: const _RemoveBackground(isStart: false),
                   child: _SongRow(
@@ -152,7 +184,15 @@ class _Header extends StatelessWidget {
               Expanded(child: Text("Queue", style: text.h2)),
               if (player.queue.queue.isNotEmpty)
                 ToxenInteractive(
-                  onTap: player.queue.clear,
+                  onTap: () {
+                    final before = player.queue.queue;
+                    player.queue.clear();
+                    MobileQueueSheet._offerUndo(
+                      player.queue,
+                      before,
+                      "Queue cleared.",
+                    );
+                  },
                   canRequestFocus: false,
                   semanticsLabel: "Clear queue",
                   builder: (context, state) => Container(
@@ -268,17 +308,12 @@ class _EmptyQueue extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(32, 24, 32, 8),
-      child: Text(
-        "Nothing is queued. Add songs to the queue from a song's menu and "
-        "they play next, in this order.",
-        textAlign: TextAlign.center,
-        style: context.toxenText.body.copyWith(
-          color: context.toxenColors.textMuted,
-          height: 1.4,
-        ),
-      ),
+    return const ToxenEmptyState(
+      icon: "list",
+      title: "Nothing is queued.",
+      message:
+          "Add songs to the queue from a song's menu and they play next, in "
+          "this order.",
     );
   }
 }
@@ -349,58 +384,63 @@ class _SongRow extends StatelessWidget {
       enabled: onTap != null,
       canRequestFocus: false,
       semanticsLabel: song.displayName,
-      builder: (context, state) => ColoredBox(
-        color: colors.secondaryBg,
-        child: SizedBox(
-          height: MobileQueueSheet._rowHeight,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 20, right: 4),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: SongCover(
-                    key: ValueKey(song.uid),
-                    song: song,
-                    borderRadius: ToxenMetrics.radiusSm,
-                    animate: animate,
+      builder: (context, state) => ToxenPressEffect(
+        pressed: state.pressed,
+        enabled: onTap != null,
+        scale: 0.98,
+        child: ColoredBox(
+          color: colors.secondaryBg,
+          child: SizedBox(
+            height: MobileQueueSheet._rowHeight,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 20, right: 4),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: SongCover(
+                      key: ValueKey(song.uid),
+                      song: song,
+                      borderRadius: ToxenMetrics.radiusSm,
+                      animate: animate,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        song.title ?? "Unknown Title",
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          height: 1.2,
-                          color: isCurrent
-                              ? colors.accentColor
-                              : colors.textPrimary,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          song.title ?? "Unknown Title",
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            height: 1.2,
+                            color: isCurrent
+                                ? colors.accentColor
+                                : colors.textPrimary,
+                          ),
                         ),
-                      ),
-                      Text(
-                        song.displayArtist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.copyWith(
-                          fontSize: 12.5,
-                          height: 1.2,
-                          color: colors.textMuted,
+                        Text(
+                          song.displayArtist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.copyWith(
+                            fontSize: 12.5,
+                            height: 1.2,
+                            color: colors.textMuted,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                ?trailing,
-              ],
+                  ?trailing,
+                ],
+              ),
             ),
           ),
         ),
