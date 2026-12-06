@@ -1,5 +1,6 @@
 import "package:material_ui/material_ui.dart";
 
+import "../../theme/kit/toxen_button.dart";
 import "../../theme/kit/toxen_modal.dart";
 import "../../toxen/toxen3_import_gate.dart";
 import "../../toxen/toxen_exception.dart";
@@ -21,6 +22,7 @@ const _panelHeight = 560.0;
 Future<void> showToxen3ImportModal(BuildContext context) async {
   final services = ToxenScope.of(context);
   final isHeld = Toxen3ImportGate.isHeld;
+  final controller = Toxen3ImportController();
   await showToxenModal<void>(
     context,
     title: "Import from Toxen3",
@@ -30,10 +32,32 @@ Future<void> showToxen3ImportModal(BuildContext context) async {
       height: _panelHeight,
       child: Toxen3ImportPanel(
         importer: services.importer,
-        onClose: () => Navigator.of(context).pop(),
+        controller: controller,
+      ),
+    ),
+    footerBuilder: (context) => ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          ToxenButton(
+            label: isHeld ? "Skip import" : "Close",
+            variant: ToxenButtonVariant.outline,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          if (controller.canImport) ...[
+            const SizedBox(width: 8),
+            ToxenButton(
+              label: "Import",
+              variant: ToxenButtonVariant.filled,
+              onPressed: controller.isBusy ? null : controller.apply,
+            ),
+          ],
+        ],
       ),
     ),
   );
+  controller.dispose();
   if (!isHeld) return;
   try {
     await Toxen3ImportGate.release(services.platform);

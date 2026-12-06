@@ -1,7 +1,6 @@
 import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_button.dart";
-import "../../theme/kit/toxen_button_group.dart";
 import "../../theme/kit/toxen_modal.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_text_styles.dart";
@@ -25,6 +24,28 @@ Future<void> showAccountDialog(BuildContext context) {
       user: user,
       onClose: () => Navigator.of(dialogContext).pop(),
     ),
+    // The login form carries its own button; the account only has these
+    footerBuilder: user == null
+        ? null
+        : (dialogContext) => Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              ToxenButton(
+                label: "Logout",
+                variant: ToxenButtonVariant.danger,
+                onPressed: () {
+                  Navigator.of(dialogContext).pop();
+                  Account.logout();
+                },
+              ),
+              const SizedBox(width: 8),
+              ToxenButton(
+                label: "Refresh",
+                variant: ToxenButtonVariant.filled,
+                onPressed: () => Account.refresh(),
+              ),
+            ],
+          ),
   );
 }
 
@@ -36,7 +57,7 @@ class AccountDialogBody extends StatelessWidget {
   /// The signed-in account.
   final User? user;
 
-  /// Closes the dialog.
+  /// Closes the dialog, after a successful login.
   final VoidCallback onClose;
 
   @override
@@ -77,20 +98,6 @@ class AccountDialogBody extends StatelessWidget {
         Text(
           formatQuotaUsage(account.storageUsed, account.storageQuota),
           style: text.body,
-        ),
-        const SizedBox(height: 16),
-        ToxenButtonGroup(
-          children: [
-            ToxenButton(label: "Refresh", onPressed: () => Account.refresh()),
-            ToxenButton(
-              label: "Logout",
-              variant: ToxenButtonVariant.danger,
-              onPressed: () {
-                onClose();
-                Account.logout();
-              },
-            ),
-          ],
         ),
       ],
     );

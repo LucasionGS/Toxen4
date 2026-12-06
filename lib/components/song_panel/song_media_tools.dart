@@ -71,6 +71,7 @@ Future<void> showTrimSongDialog(BuildContext context, Song song) async {
     );
     return;
   }
+  final actions = _TrimActions();
   await showToxenModal<void>(
     context,
     title: "Trimming ${song.displayName}",
@@ -79,9 +80,70 @@ Future<void> showTrimSongDialog(BuildContext context, Song song) async {
       length: length,
       tools: tools,
       location: location,
+      actions: actions,
       useMedia: (relative) => _useMedia(context, song, relative),
     ),
+    footerBuilder: (modalContext) => ListenableBuilder(
+      listenable: actions,
+      builder: (context, _) => Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          ToxenButton(
+            label: "Cancel",
+            variant: ToxenButtonVariant.outline,
+            onPressed: actions.isTrimming
+                ? actions.cancel
+                : () => Navigator.of(context).pop(),
+          ),
+          const SizedBox(width: 8),
+          ToxenButton(
+            label: actions.isTrimming ? "Trimming..." : "Trim",
+            icon: "cut",
+            variant: ToxenButtonVariant.filled,
+            onPressed: actions.canTrim ? actions.trim : null,
+          ),
+        ],
+      ),
+    ),
   );
+  actions.dispose();
+}
+
+/// What the trim dialog's footer shows and starts; [_TrimBody] fills it in.
+class _TrimActions extends ChangeNotifier {
+  bool _canTrim = false;
+  bool _isTrimming = false;
+  bool _isDisposed = false;
+  Future<void> Function()? _trim;
+  VoidCallback? _cancel;
+
+  /// Whether the chosen range is long enough to trim.
+  bool get canTrim => _canTrim && !_isTrimming;
+
+  /// Whether ffmpeg is cutting the song.
+  bool get isTrimming => _isTrimming;
+
+  /// Starts the trim.
+  Future<void> trim() async => await _trim?.call();
+
+  /// Stops the running trim.
+  void cancel() => _cancel?.call();
+
+  // Called while the body builds, so listeners are told after the frame
+  void _sync({required bool canTrim, required bool isTrimming}) {
+    if (canTrim == _canTrim && isTrimming == _isTrimming) return;
+    _canTrim = canTrim;
+    _isTrimming = isTrimming;
+    scheduleMicrotask(() {
+      if (!_isDisposed) notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
 }
 
 class _TrimBody extends StatefulWidget {
@@ -90,6 +152,7 @@ class _TrimBody extends StatefulWidget {
     required this.length,
     required this.tools,
     required this.location,
+    required this.actions,
     required this.useMedia,
   });
 
@@ -98,6 +161,7 @@ class _TrimBody extends StatefulWidget {
   final MediaTools tools;
   final ({String input, String media, String? Function(String) output})
   location;
+  final _TrimActions actions;
   final Future<void> Function(String relative) useMedia;
 
   @override
@@ -115,7 +179,18 @@ class _TrimBodyState extends State<_TrimBody> {
   ToolCancelToken? _cancel;
 
   @override
+  void initState() {
+    super.initState();
+    widget.actions
+      .._trim = _trim
+      .._cancel = () => _cancel?.cancel();
+  }
+
+  @override
   void dispose() {
+    widget.actions
+      .._trim = null
+      .._cancel = null;
     _cancel?.cancel();
     super.dispose();
   }
@@ -179,6 +254,10 @@ class _TrimBodyState extends State<_TrimBody> {
   Widget build(BuildContext context) {
     final text = context.toxenText;
     final max = widget.length.inMilliseconds.toDouble();
+    widget.actions._sync(
+      canTrim: _range.end - _range.start >= 1,
+      isTrimming: _isTrimming,
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -218,23 +297,6 @@ class _TrimBodyState extends State<_TrimBody> {
           const SizedBox(height: 8),
           LinearProgressIndicator(value: _progress > 0 ? _progress : null),
         ],
-        const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            if (_isTrimming)
-              ToxenButton(label: "Cancel", onPressed: () => _cancel?.cancel())
-            else
-              ToxenButton(
-                label: "Trim",
-                icon: "cut",
-                variant: ToxenButtonVariant.filled,
-                onPressed: _range.end - _range.start < 1
-                    ? null
-                    : () => unawaited(_trim()),
-              ),
-          ],
-        ),
       ],
     );
   }

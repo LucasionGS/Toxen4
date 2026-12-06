@@ -34,6 +34,17 @@ Future<void> showPlaylistManager(
       songs: songs,
       onClose: () => Navigator.of(dialogContext).pop(),
     ),
+    // The checkboxes apply at once, so Done is all that is left to confirm
+    footerBuilder: (dialogContext) => Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        ToxenButton(
+          label: "Done",
+          variant: ToxenButtonVariant.filled,
+          onPressed: () => Navigator.of(dialogContext).pop(),
+        ),
+      ],
+    ),
   );
 }
 
@@ -225,7 +236,11 @@ class _PlaylistManagerDialogState extends State<PlaylistManagerDialog> {
                   onPressed: cancel,
                 ),
                 const SizedBox(width: 8),
-                ToxenButton(label: "Create Playlist", onPressed: _create),
+                ToxenButton(
+                  label: "Create Playlist",
+                  variant: ToxenButtonVariant.filled,
+                  onPressed: _create,
+                ),
               ],
             ),
           ],

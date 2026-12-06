@@ -24,6 +24,7 @@ import "package:path/path.dart" as p;
 import "package:toxen/components/notifications/notify.dart";
 import "package:toxen/components/shell/toxen_scope.dart";
 import "package:toxen/components/shell/toxen_shell.dart";
+import "package:toxen/components/storyboard_editor/storyboard_editor_controller.dart";
 import "package:toxen/toxen/import/toxen3_importer.dart";
 import "package:toxen/toxen/music_player_controller.dart";
 import "package:toxen/toxen/platform/io_folder_access.dart";
@@ -360,6 +361,10 @@ final class _Runner implements ParityContext {
     current.value = (spec, await _createServices());
     await settle();
     await _disposeServices(previous);
+    // No modal, pushed page or open editor of an earlier screen survives
+    // into this one
+    _resetOverlays();
+    await settle();
 
     final play = spec.play;
     if (play != null) await playFixture(play.uid, position: play.position);
@@ -376,6 +381,12 @@ final class _Runner implements ParityContext {
     } finally {
       image.dispose();
     }
+  }
+
+  void _resetOverlays() {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    // Static, so it outlives the services of the screen that opened it
+    StoryboardEditorController.active.value = null;
   }
 
   Future<ToxenServices> _createServices() async {

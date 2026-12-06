@@ -63,7 +63,7 @@ Future<void> showPlaylistOptions(BuildContext context, Playlist playlist) {
           ToxenButton(
             label: "Delete",
             icon: "trash",
-            variant: ToxenButtonVariant.light,
+            variant: ToxenButtonVariant.danger,
             expand: true,
             onPressed: () =>
                 chain((context) => confirmDeletePlaylist(context, playlist)),
@@ -110,12 +110,13 @@ Future<void> showRenamePlaylist(BuildContext context, Playlist playlist) async {
         children: [
           ToxenButton(
             label: "Cancel",
-            variant: ToxenButtonVariant.light,
+            variant: ToxenButtonVariant.outline,
             onPressed: () => Navigator.of(dialogContext).pop(),
           ),
           const SizedBox(width: 8),
           ToxenButton(
             label: "Save",
+            variant: ToxenButtonVariant.filled,
             onPressed: controller.text.trim().isEmpty
                 ? null
                 : () => save(dialogContext),

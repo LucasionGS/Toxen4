@@ -30,7 +30,7 @@ Future<void> showPlaylistBackground(BuildContext context, Playlist playlist) {
       children: [
         ToxenButton(
           label: "Done",
-          variant: ToxenButtonVariant.light,
+          variant: ToxenButtonVariant.filled,
           onPressed: () => Navigator.of(dialogContext).pop(),
         ),
       ],

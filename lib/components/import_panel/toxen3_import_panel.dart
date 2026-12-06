@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:material_ui/material_ui.dart";
 
 import "../../toxen/import/toxen3_importer.dart";
@@ -8,12 +10,51 @@ import "../notifications/notify.dart";
 const _panelPadding = EdgeInsets.all(16);
 const _problemsShownPerKind = 3;
 
+/// Lets the footer of a modal around a [Toxen3ImportPanel] show and start the
+/// panel's import.
+class Toxen3ImportController extends ChangeNotifier {
+  bool _canImport = false;
+  bool _isBusy = false;
+  bool _isDisposed = false;
+  Future<void> Function()? _import;
+
+  /// Whether a dry run found something to import.
+  bool get canImport => _canImport;
+
+  /// Whether the panel is locating, reading or importing.
+  bool get isBusy => _isBusy;
+
+  /// Applies the import the panel found. Does nothing without one.
+  Future<void> apply() async => await _import?.call();
+
+  // Called while the panel builds, so listeners are told after the frame
+  void _sync({required bool canImport, required bool isBusy}) {
+    if (canImport == _canImport && isBusy == _isBusy) return;
+    _canImport = canImport;
+    _isBusy = isBusy;
+    scheduleMicrotask(() {
+      if (!_isDisposed) notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+}
+
 /// Imports a Toxen3 installation: locates it, runs the dry run, shows the
 /// [ImportReport] (counts and problems by kind), and applies it when the
 /// user confirms. Closing it never stops an import that is running.
 class Toxen3ImportPanel extends StatefulWidget {
   /// Creates the panel for [importer].
-  const Toxen3ImportPanel({super.key, required this.importer, this.onClose});
+  const Toxen3ImportPanel({
+    super.key,
+    required this.importer,
+    this.onClose,
+    this.controller,
+  });
 
   /// Plans and applies the import.
   final Toxen3Importer importer;
@@ -21,6 +62,10 @@ class Toxen3ImportPanel extends StatefulWidget {
   /// Closes the panel, shown as a button when set. While the library is
   /// held for the import (`Toxen3ImportGate`), the button skips the import.
   final VoidCallback? onClose;
+
+  /// Set when a modal footer carries the Import and Close buttons: the panel
+  /// then leaves them out and reports its state to this controller.
+  final Toxen3ImportController? controller;
 
   @override
   State<Toxen3ImportPanel> createState() => _Toxen3ImportPanelState();
@@ -35,7 +80,14 @@ class _Toxen3ImportPanelState extends State<Toxen3ImportPanel> {
   @override
   void initState() {
     super.initState();
+    widget.controller?._import = _apply;
     _locate();
+  }
+
+  @override
+  void dispose() {
+    widget.controller?._import = null;
+    super.dispose();
   }
 
   Future<void> _locate() async {
@@ -107,7 +159,9 @@ class _Toxen3ImportPanelState extends State<Toxen3ImportPanel> {
   Widget build(BuildContext context) {
     final report = _result ?? _plan?.report;
     final isHeld = Toxen3ImportGate.isHeld;
-    final onClose = widget.onClose;
+    final controller = widget.controller;
+    controller?._sync(canImport: _plan != null, isBusy: _isBusy);
+    final onClose = controller == null ? widget.onClose : null;
     return SingleChildScrollView(
       padding: _panelPadding,
       child: Column(
@@ -141,7 +195,7 @@ class _Toxen3ImportPanelState extends State<Toxen3ImportPanel> {
                   onPressed: _isBusy ? null : _choose,
                   child: const Text("Choose folder"),
                 ),
-              if (_plan != null)
+              if (_plan != null && controller == null)
                 FilledButton(
                   onPressed: _isBusy ? null : _apply,
                   child: const Text("Import"),

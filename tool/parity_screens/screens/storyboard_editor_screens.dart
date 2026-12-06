@@ -53,10 +53,6 @@ Future<void> _openEditor(
   if (song == null) {
     throw StateError("The storyboard editor screens need a playing song.");
   }
-  // The screens share one app: the previous screen's modal and editor (of
-  // services that are gone) are still mounted
-  navigator.popUntil((route) => route.isFirst);
-  StoryboardEditorController.active.value = null;
   await StoryboardEditorController.open(services, song);
   final controller = StoryboardEditorController.active.value;
   for (var i = 0; i < 50 && !(controller?.session.isLoaded ?? true); i++) {

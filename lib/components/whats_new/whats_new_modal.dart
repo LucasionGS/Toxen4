@@ -1,6 +1,7 @@
 import "package:material_ui/material_ui.dart";
 
 import "../../helpers/markdown_lite.dart";
+import "../../theme/kit/toxen_button.dart";
 import "../../theme/kit/toxen_modal.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/toxen_exception.dart";
@@ -48,6 +49,17 @@ Future<void> showWhatsNewIfNeeded(BuildContext context) async {
     builder: (context) => SizedBox(
       height: _notesHeight,
       child: SingleChildScrollView(child: MarkdownLiteView.fromText(text)),
+    ),
+    footerBuilder: (context) => Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        ToxenButton(
+          label: "Got it",
+          variant: ToxenButtonVariant.filled,
+          autofocus: true,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
     ),
   );
   Settings.set(SettingKeys.lastShownChangeNotesVersion, appVersion);

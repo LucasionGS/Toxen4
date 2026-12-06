@@ -25,9 +25,29 @@ Future<void> showSyncConflicts(BuildContext context, {String? uid}) {
     context,
     title: "Review sync conflicts",
     size: ToxenModalSize.xl,
-    builder: (context) =>
-        SyncConflictModal(uid: uid, onClose: () => Navigator.of(context).pop()),
+    builder: (context) => SyncConflictModal(uid: uid),
+    footerBuilder: (context) => const SyncConflictsFooter(),
   );
+}
+
+/// The footer of the review modal: Close, as every dismiss-only dialog has.
+class SyncConflictsFooter extends StatelessWidget {
+  /// Creates the footer.
+  const SyncConflictsFooter({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        ToxenButton(
+          label: "Close",
+          variant: ToxenButtonVariant.outline,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
+    );
+  }
 }
 
 /// Reviews auto-resolved sync conflicts and changes the outcome (`SYNC-10`).
@@ -37,15 +57,11 @@ class SyncConflictModal extends StatefulWidget {
   const SyncConflictModal({
     super.key,
     this.uid,
-    required this.onClose,
     this.source = const SyncEngineConflictSource(),
   });
 
   /// Show only this song's conflicts. Default is every open conflict.
   final String? uid;
-
-  /// Called by the Close buttons.
-  final VoidCallback onClose;
 
   /// Where conflicts, file contents and the resolve call come from.
   final ConflictSource source;
@@ -81,23 +97,10 @@ class _SyncConflictModalState extends State<SyncConflictModal> {
       for (final record in _records)
         if (!_done.contains(record.id)) record,
     ];
-    final close = ToxenButton(
-      label: "Close",
-      variant: ToxenButtonVariant.outline,
-      onPressed: widget.onClose,
-    );
     if (open.isEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            "There are no sync conflicts to review.",
-            style: context.toxenText.body,
-          ),
-          const SizedBox(height: 16),
-          close,
-        ],
+      return Text(
+        "There are no sync conflicts to review.",
+        style: context.toxenText.body,
       );
     }
     return Column(
@@ -123,8 +126,6 @@ class _SyncConflictModalState extends State<SyncConflictModal> {
             onResolved: () => setState(() => _done.add(record.id)),
           ),
         ],
-        const SizedBox(height: 20),
-        Align(alignment: Alignment.centerRight, child: close),
       ],
     );
   }

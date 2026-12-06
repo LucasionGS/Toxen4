@@ -190,11 +190,7 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: SingleChildScrollView(
-              child: SyncConflictModal(
-                uid: uid,
-                source: source,
-                onClose: () {},
-              ),
+              child: SyncConflictModal(uid: uid, source: source),
             ),
           ),
         ),

@@ -35,6 +35,23 @@ Future<void> showMediaDownloader(BuildContext context) async {
       title: "Media Downloader - Terms & Conditions",
       size: ToxenModalSize.lg,
       builder: (context) => const _Terms(),
+      footerBuilder: (context) => Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          ToxenButton(
+            label: "Cancel",
+            variant: ToxenButtonVariant.outline,
+            onPressed: () => Navigator.of(context).pop(false),
+          ),
+          const SizedBox(width: 8),
+          ToxenButton(
+            label: "I Understand",
+            icon: "download",
+            variant: ToxenButtonVariant.filled,
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
     );
     if (accepted != true || !context.mounted) return;
     Settings.set(SettingKeys.acceptedResponsibility, true);
@@ -46,6 +63,16 @@ Future<void> showMediaDownloader(BuildContext context) async {
     title: "Media Downloader",
     size: ToxenModalSize.lg,
     builder: (context) => _Downloader(tools: tools, importer: importer),
+    footerBuilder: (context) => Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        ToxenButton(
+          label: "Close",
+          variant: ToxenButtonVariant.outline,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
+    ),
   );
 }
 
@@ -84,23 +111,6 @@ class _Terms extends StatelessWidget {
           "This feature uses yt-dlp (github.com/yt-dlp/yt-dlp) and ffmpeg "
           "(ffmpeg.org) to download and convert media files.",
           style: text.help,
-        ),
-        const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            ToxenButton(
-              label: "Cancel",
-              onPressed: () => Navigator.of(context).pop(false),
-            ),
-            const SizedBox(width: 8),
-            ToxenButton(
-              label: "I Understand",
-              icon: "download",
-              variant: ToxenButtonVariant.filled,
-              onPressed: () => Navigator.of(context).pop(true),
-            ),
-          ],
         ),
       ],
     );

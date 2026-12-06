@@ -150,82 +150,69 @@ Future<void> showOggWarning(
   BuildContext context,
   StoryboardEditorSession session, {
   required VoidCallback onCancel,
-}) {
-  return showToxenModal<void>(
-    context,
-    title: "Storyboard Warning",
-    dismissible: false,
-    builder: (context) => _OggWarning(session: session, onCancel: onCancel),
-  );
-}
+}) async {
+  final isConverting = ValueNotifier<bool>(false);
 
-/// The body of the "Storyboard Warning" modal, with its buttons.
-class _OggWarning extends StatefulWidget {
-  const _OggWarning({required this.session, required this.onCancel});
-
-  final StoryboardEditorSession session;
-  final VoidCallback onCancel;
-
-  @override
-  State<_OggWarning> createState() => _OggWarningState();
-}
-
-class _OggWarningState extends State<_OggWarning> {
-  bool _isConverting = false;
-
-  Future<void> _convert() async {
-    setState(() => _isConverting = true);
-    final isDone = await widget.session.host.convertToOgg();
-    if (!mounted) return;
-    setState(() => _isConverting = false);
-    if (!isDone) return;
+  Future<void> convert(BuildContext context) async {
+    isConverting.value = true;
+    final isDone = await session.host.convertToOgg();
+    isConverting.value = false;
+    if (!isDone || !context.mounted) return;
     Navigator.of(context).pop();
     Notify.log("Converted to .OGG", expiresIn: const Duration(seconds: 2));
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
-      children: [
-        const Text(
-          "Storyboard works optimially with .ogg files. Precise timing may "
-          "not be accurate with other file types.",
-        ),
-        const Text("Would you like to continue?"),
-        Wrap(
+  try {
+    await showToxenModal<void>(
+      context,
+      title: "Storyboard Warning",
+      dismissible: false,
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: const [
+          Text(
+            "Storyboard works optimally with .ogg files. Precise timing may "
+            "not be accurate with other file types.",
+          ),
+          Text("Would you like to continue?"),
+        ],
+      ),
+      footerBuilder: (context) => ValueListenableBuilder<bool>(
+        valueListenable: isConverting,
+        builder: (context, isBusy, _) => Wrap(
+          alignment: WrapAlignment.end,
           spacing: 8,
           runSpacing: 8,
           children: [
             ToxenButton(
               label: "Cancel",
-              variant: ToxenButtonVariant.danger,
-              onPressed: _isConverting
+              variant: ToxenButtonVariant.outline,
+              onPressed: isBusy
                   ? null
                   : () {
                       Navigator.of(context).pop();
-                      widget.onCancel();
+                      onCancel();
                     },
             ),
             ToxenButton(
               label: "Continue",
-              variant: ToxenButtonVariant.filled,
-              onPressed: _isConverting
-                  ? null
-                  : () => Navigator.of(context).pop(),
+              variant: ToxenButtonVariant.light,
+              onPressed: isBusy ? null : () => Navigator.of(context).pop(),
             ),
-            if (widget.session.host.canConvertToOgg)
+            if (session.host.canConvertToOgg)
               ToxenButton(
-                label: _isConverting ? "Converting..." : "Convert to .OGG",
+                label: isBusy ? "Converting..." : "Convert to .OGG",
                 variant: ToxenButtonVariant.filled,
-                onPressed: _isConverting ? null : () => unawaited(_convert()),
+                onPressed: isBusy ? null : () => unawaited(convert(context)),
               ),
           ],
         ),
-      ],
+      ),
     );
+  } finally {
+    isConverting.dispose();
   }
 }
 

@@ -1,7 +1,6 @@
 import "dart:async";
 import "dart:typed_data";
 
-import "package:material_ui/material_ui.dart";
 import "package:toxen/cloud_sync.dart";
 import "package:toxen/components/sync_conflicts/conflict_source.dart";
 import "package:toxen/components/sync_conflicts/sync_conflict_modal.dart";
@@ -51,8 +50,6 @@ final class ParityCloud {
 /// Setups of the sync conflicts modal and the Friends panel, by screen id.
 final Map<String, ParitySetUp> conflictsFriendsScreens = {
   "x-sync-conflicts": (context) async {
-    final navigator = Navigator.of(context.context);
-    navigator.popUntil((route) => route.isFirst);
     final name =
         context.services.player.current?.displayName ?? "Glass Orchard";
     unawaited(
@@ -60,10 +57,9 @@ final Map<String, ParitySetUp> conflictsFriendsScreens = {
         context.context,
         title: "Review sync conflicts",
         size: ToxenModalSize.xl,
-        builder: (modal) => SyncConflictModal(
-          source: _FixtureConflicts(_record(name)),
-          onClose: () => Navigator.of(modal).pop(),
-        ),
+        builder: (modal) =>
+            SyncConflictModal(source: _FixtureConflicts(_record(name))),
+        footerBuilder: (modal) => const SyncConflictsFooter(),
       ),
     );
     await context.settle();

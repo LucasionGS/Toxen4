@@ -12,88 +12,106 @@ import "../notifications/notify.dart";
 /// phone layout, where the desktop panel's inline form doesn't fit. Completes
 /// with the new playlist, or `null` when cancelled.
 Future<Playlist?> showNewPlaylist(BuildContext context) {
+  final form = _NewPlaylistForm();
   return showToxenModal<Playlist>(
     context,
     title: "New Playlist",
-    builder: (dialogContext) => const _NewPlaylistForm(),
+    builder: (dialogContext) => _NewPlaylistBody(form: form),
+    footerBuilder: (dialogContext) => ListenableBuilder(
+      listenable: form,
+      builder: (context, _) => Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          ToxenButton(
+            label: "Cancel",
+            variant: ToxenButtonVariant.outline,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          const SizedBox(width: 8),
+          ToxenButton(
+            label: "Create",
+            variant: ToxenButtonVariant.filled,
+            onPressed: form.canCreate ? () => form.create(context) : null,
+          ),
+        ],
+      ),
+    ),
   );
 }
 
-// The buttons sit in the body rather than the modal footer so they share the
-// field's controller, which the form owns and disposes with the dialog
-class _NewPlaylistForm extends StatefulWidget {
-  const _NewPlaylistForm();
-
-  @override
-  State<_NewPlaylistForm> createState() => _NewPlaylistFormState();
-}
-
-class _NewPlaylistFormState extends State<_NewPlaylistForm> {
-  static const _addedDuration = Duration(seconds: 3);
-
-  final _controller = TextEditingController();
-  bool _isCreating = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
+/// The name field's state, shared by the body and the modal footer.
+/// [_NewPlaylistBody] disposes it with the modal.
+class _NewPlaylistForm extends ChangeNotifier {
+  _NewPlaylistForm() {
+    controller.addListener(notifyListeners);
   }
 
-  String get _name => _controller.text.trim();
+  static const _addedDuration = Duration(seconds: 3);
+
+  final controller = TextEditingController();
+  bool _isCreating = false;
+
+  String get name => controller.text.trim();
 
   // Only a typed name can be a duplicate; an empty field just disables Create
-  String? get _error => _name.isNotEmpty && Playlists.isNameTaken(_name)
+  String? get error => name.isNotEmpty && Playlists.isNameTaken(name)
       ? "This name already exists"
       : null;
 
-  bool get _canCreate => _name.isNotEmpty && _error == null && !_isCreating;
+  bool get canCreate => name.isNotEmpty && error == null && !_isCreating;
 
-  Future<void> _create() async {
-    if (!_canCreate) return;
-    setState(() => _isCreating = true);
+  Future<void> create(BuildContext context) async {
+    if (!canCreate) return;
+    final navigator = Navigator.of(context);
+    _isCreating = true;
+    notifyListeners();
     try {
-      final playlist = await Playlists.create(_name);
+      final playlist = await Playlists.create(name);
       Notify.log("Added playlist: ${playlist.name}", expiresIn: _addedDuration);
-      if (mounted) Navigator.of(context).pop(playlist);
-    } on ToxenException catch (error) {
-      Notify.error(error.message);
-      if (mounted) setState(() => _isCreating = false);
+      navigator.pop(playlist);
+    } on ToxenException catch (exception) {
+      Notify.error(exception.message);
+      _isCreating = false;
+      notifyListeners();
     }
   }
 
   @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+}
+
+class _NewPlaylistBody extends StatefulWidget {
+  const _NewPlaylistBody({required this.form});
+
+  final _NewPlaylistForm form;
+
+  @override
+  State<_NewPlaylistBody> createState() => _NewPlaylistBodyState();
+}
+
+class _NewPlaylistBodyState extends State<_NewPlaylistBody> {
+  @override
+  void dispose() {
+    widget.form.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ToxenTextInput(
-          controller: _controller,
-          label: "Playlist name",
-          hint: "Enter playlist name...",
-          error: _error,
-          autofocus: true,
-          onChanged: (_) => setState(() {}),
-          onSubmitted: (_) => _create(),
-        ),
-        const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            ToxenButton(
-              label: "Cancel",
-              variant: ToxenButtonVariant.light,
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-            const SizedBox(width: 8),
-            ToxenButton(
-              label: "Create",
-              onPressed: _canCreate ? _create : null,
-            ),
-          ],
-        ),
-      ],
+    final form = widget.form;
+    return ListenableBuilder(
+      listenable: form,
+      builder: (context, _) => ToxenTextInput(
+        controller: form.controller,
+        label: "Playlist name",
+        hint: "Enter playlist name...",
+        error: form.error,
+        autofocus: true,
+        onSubmitted: (_) => form.create(context),
+      ),
     );
   }
 }
