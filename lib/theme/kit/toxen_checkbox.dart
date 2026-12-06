@@ -5,6 +5,7 @@ import "../toxen_layout_scope.dart";
 import "../toxen_metrics.dart";
 import "toxen_icon.dart";
 import "toxen_interactive.dart";
+import "toxen_press_focus.dart";
 
 /// A checkbox with an optional help line under its label
 /// (`docs/toxen3-design.md` §4.11). Every Toxen3 setting is a checkbox
@@ -111,30 +112,35 @@ class _Box extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
-    return AnimatedContainer(
-      duration: ToxenMetrics.fast,
-      width: ToxenCheckbox._boxSize,
-      height: ToxenCheckbox._boxSize,
-      decoration: BoxDecoration(
-        color: value
-            ? colors.accentColor
-            : state.isHot
-            ? colors.surfaceBgHover
-            : colors.surfaceBg,
-        borderRadius: BorderRadius.circular(ToxenMetrics.radiusXs),
-        border: Border.all(
-          color: value || state.focused
+    const radius = BorderRadius.all(Radius.circular(ToxenMetrics.radiusXs));
+    return ToxenFocusRing(
+      focused: state.focused,
+      borderRadius: radius,
+      child: AnimatedContainer(
+        duration: ToxenMetrics.fast,
+        width: ToxenCheckbox._boxSize,
+        height: ToxenCheckbox._boxSize,
+        decoration: BoxDecoration(
+          color: value
               ? colors.accentColor
               : state.isHot
-              ? colors.accentColorHover
-              : colors.accentColorDim,
-          width: 2,
+              ? colors.surfaceBgHover
+              : colors.surfaceBg,
+          borderRadius: radius,
+          border: Border.all(
+            color: value || state.focused
+                ? colors.accentColor
+                : state.isHot
+                ? colors.accentColorHover
+                : colors.accentColorDim,
+            width: 2,
+          ),
         ),
-      ),
-      child: AnimatedOpacity(
-        opacity: value ? 1 : 0,
-        duration: ToxenMetrics.fast,
-        child: ToxenIcon("check", size: 14, color: colors.sidepanelColor),
+        child: AnimatedOpacity(
+          opacity: value ? 1 : 0,
+          duration: ToxenMetrics.fast,
+          child: ToxenIcon("check", size: 14, color: colors.sidepanelColor),
+        ),
       ),
     );
   }

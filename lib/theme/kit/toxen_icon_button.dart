@@ -1,14 +1,22 @@
+import "dart:math" as math;
+
 import "package:material_ui/material_ui.dart";
 
 import "../toxen_colors.dart";
+import "../toxen_layout_scope.dart";
 import "../toxen_metrics.dart";
 import "toxen_icon.dart";
 import "toxen_interactive.dart";
+import "toxen_press_focus.dart";
 import "toxen_tooltip.dart";
 
 /// A square icon button, Toxen3's Mantine `ActionIcon`
 /// (`docs/toxen3-design.md` §4.8): faint fill, hairline border, accent glow
 /// and a 10 % grow on hover.
+///
+/// In the touch layout (`ToxenLayoutScope.isMobileOf`) the button takes a
+/// 48 dp slot so the tap target is 48 dp, and the visible box stays [size].
+/// Keyboard focus draws the accent ring.
 class ToxenIconButton extends StatelessWidget {
   /// Creates an icon button for the Tabler icon [icon].
   const ToxenIconButton({
@@ -57,6 +65,9 @@ class ToxenIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
+    final hitSize = ToxenLayoutScope.isMobileOf(context)
+        ? math.max(size, ToxenMetrics.touchTarget)
+        : size;
     final accent = danger ? colors.errorColor : colors.accentColor;
     final button = ToxenInteractive(
       onTap: onPressed,
@@ -89,30 +100,42 @@ class ToxenIconButton extends StatelessWidget {
         } else {
           foreground = danger ? colors.errorColor : colors.textSecondary;
         }
-        return AnimatedScale(
+        final radius = BorderRadius.circular(ToxenMetrics.radiusSm);
+        final box = AnimatedScale(
           scale: hot ? 1.1 : 1,
           duration: ToxenMetrics.fast,
           curve: ToxenMetrics.spring,
-          child: AnimatedContainer(
-            duration: ToxenMetrics.fast,
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: BorderRadius.circular(ToxenMetrics.radiusSm),
-              border: Border.all(
-                color: state.focused ? colors.borderFocus : border,
-                width: active ? 2 : 1,
+          child: ToxenFocusRing(
+            focused: state.focused,
+            borderRadius: radius,
+            child: AnimatedContainer(
+              duration: ToxenMetrics.fast,
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: fill,
+                borderRadius: radius,
+                border: Border.all(
+                  color: state.focused ? colors.borderFocus : border,
+                  width: active ? 2 : 1,
+                ),
               ),
-            ),
-            child: Center(
-              child: Opacity(
-                opacity: state.enabled ? 1 : ToxenMetrics.disabledOpacity,
-                child: ToxenIcon(icon, size: iconSize, color: foreground),
+              child: Center(
+                child: Opacity(
+                  opacity: state.enabled ? 1 : ToxenMetrics.disabledOpacity,
+                  child: ToxenIcon(icon, size: iconSize, color: foreground),
+                ),
               ),
             ),
           ),
         );
+        // The slot, not the box, is the tap target
+        return hitSize > size
+            ? SizedBox.square(
+                dimension: hitSize,
+                child: Center(child: box),
+              )
+            : box;
       },
     );
     final text = tooltip;

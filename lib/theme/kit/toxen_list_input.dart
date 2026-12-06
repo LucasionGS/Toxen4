@@ -1,10 +1,13 @@
+import "package:flutter/services.dart";
 import "package:material_ui/material_ui.dart";
 
 import "../toxen_colors.dart";
+import "../toxen_layout_scope.dart";
 import "../toxen_metrics.dart";
 import "toxen_field.dart";
 import "toxen_icon.dart";
 import "toxen_interactive.dart";
+import "toxen_press_focus.dart";
 import "toxen_text_input.dart";
 
 /// A list of short strings shown as removable chips with a field to add
@@ -119,72 +122,82 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
-    return ToxenInteractive(
-      enabled: onRemove != null,
+    final remove = onRemove;
+    // No hover on touch, so the remove button is always there
+    final isTouch = ToxenLayoutScope.isMobileOf(context);
+    const radius = BorderRadius.all(Radius.circular(ToxenMetrics.radiusSm));
+    final chip = ToxenInteractive(
+      enabled: remove != null,
       cursor: SystemMouseCursors.basic,
+      semanticsLabel: label,
       builder: (context, state) {
         final hot = state.isHot;
-        return AnimatedContainer(
-          duration: ToxenMetrics.fast,
-          curve: ToxenMetrics.spring,
-          transformAlignment: Alignment.center,
-          transform: Matrix4.translationValues(0, hot ? -2 : 0, 0)
-            ..scaleByDouble(hot ? 1.02 : 1, hot ? 1.02 : 1, 1, 1),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: hot
-                        ? [colors.accentColorHover, colors.accentColorActive]
-                        : [colors.accentColorDim, colors.accentColorHover],
+        final showRemove = hot || state.focused || isTouch;
+        return ToxenFocusRing(
+          focused: state.focused,
+          borderRadius: radius,
+          child: AnimatedContainer(
+            duration: ToxenMetrics.fast,
+            curve: ToxenMetrics.spring,
+            transformAlignment: Alignment.center,
+            transform: Matrix4.translationValues(0, hot ? -2 : 0, 0)
+              ..scaleByDouble(hot ? 1.02 : 1, hot ? 1.02 : 1, 1, 1),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: hot
+                          ? [colors.accentColorHover, colors.accentColorActive]
+                          : [colors.accentColorDim, colors.accentColorHover],
+                    ),
+                    borderRadius: radius,
+                    border: Border.all(color: colors.accentColorDim),
                   ),
-                  borderRadius: BorderRadius.circular(ToxenMetrics.radiusSm),
-                  border: Border.all(color: colors.accentColorDim),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: colors.textPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              if (onRemove != null)
-                Positioned(
-                  top: -8,
-                  right: -6,
-                  child: AnimatedOpacity(
-                    opacity: hot ? 1 : 0,
-                    duration: ToxenMetrics.fast,
-                    child: IgnorePointer(
-                      ignoring: !hot,
-                      child: GestureDetector(
-                        onTap: onRemove,
-                        child: const MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: _removeColor,
-                              shape: BoxShape.circle,
-                            ),
-                            child: SizedBox.square(
-                              dimension: _removeSize,
-                              child: Center(
-                                child: ToxenIcon(
-                                  "x",
-                                  size: 12,
-                                  color: Color(0xFFFFFFFF),
+                if (onRemove != null)
+                  Positioned(
+                    top: -8,
+                    right: -6,
+                    child: AnimatedOpacity(
+                      opacity: showRemove ? 1 : 0,
+                      duration: ToxenMetrics.fast,
+                      child: IgnorePointer(
+                        ignoring: !showRemove,
+                        child: GestureDetector(
+                          onTap: onRemove,
+                          child: const MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: _removeColor,
+                                shape: BoxShape.circle,
+                              ),
+                              child: SizedBox.square(
+                                dimension: _removeSize,
+                                child: Center(
+                                  child: ToxenIcon(
+                                    "x",
+                                    size: 12,
+                                    color: Color(0xFFFFFFFF),
+                                  ),
                                 ),
                               ),
                             ),
@@ -193,11 +206,20 @@ class _Chip extends StatelessWidget {
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         );
       },
+    );
+    if (remove == null) return chip;
+    // A focused chip is removed with Backspace or Delete
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.backspace): remove,
+        const SingleActivator(LogicalKeyboardKey.delete): remove,
+      },
+      child: chip,
     );
   }
 }

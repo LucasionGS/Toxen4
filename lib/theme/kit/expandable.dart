@@ -3,6 +3,7 @@ import "package:material_ui/material_ui.dart";
 import "../toxen_colors.dart";
 import "../toxen_metrics.dart";
 import "toxen_interactive.dart";
+import "toxen_press_focus.dart";
 
 /// A titled block that shows or hides its content, Toxen3's `Expandable`
 /// (`docs/toxen3-design.md` §4.16, the theme editor's sections).
@@ -70,53 +71,57 @@ class _ExpandableState extends State<Expandable> {
         ToxenInteractive(
           onTap: _toggle,
           semanticsLabel: widget.title,
-          builder: (context, state) => AnimatedContainer(
-            duration: ToxenMetrics.fast,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.2),
-            decoration: BoxDecoration(
-              color: state.isHot
-                  ? const Color(0x1AFFFFFF)
-                  : const Color(0x00000000),
-              borderRadius: BorderRadius.circular(ToxenMetrics.radius),
-            ),
-            child: Row(
-              children: [
-                SizedBox.square(
-                  dimension: 24,
-                  child: AnimatedRotation(
-                    turns: open ? -0.25 : 0,
-                    duration: ToxenMetrics.fast,
-                    child: Opacity(
-                      opacity: open ? 0.5 : 1,
-                      child: Center(
-                        child: Text(
-                          "◀",
-                          style: TextStyle(
-                            color: colors.textPrimary,
-                            fontSize: 14,
+          builder: (context, state) => ToxenFocusRing(
+            focused: state.focused,
+            borderRadius: BorderRadius.circular(ToxenMetrics.radius),
+            child: AnimatedContainer(
+              duration: ToxenMetrics.fast,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.2),
+              decoration: BoxDecoration(
+                color: state.isHot
+                    ? const Color(0x1AFFFFFF)
+                    : const Color(0x00000000),
+                borderRadius: BorderRadius.circular(ToxenMetrics.radius),
+              ),
+              child: Row(
+                children: [
+                  SizedBox.square(
+                    dimension: 24,
+                    child: AnimatedRotation(
+                      turns: open ? -0.25 : 0,
+                      duration: ToxenMetrics.fast,
+                      child: Opacity(
+                        opacity: open ? 0.5 : 1,
+                        child: Center(
+                          child: Text(
+                            "◀",
+                            style: TextStyle(
+                              color: colors.textPrimary,
+                              fontSize: 14,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                if (widget.titleLeading != null) ...[
-                  widget.titleLeading!,
-                  const SizedBox(width: 8),
-                ],
-                Expanded(
-                  child: Text(
-                    widget.title,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      height: 1.5,
+                  const SizedBox(width: 4),
+                  if (widget.titleLeading != null) ...[
+                    widget.titleLeading!,
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      style: TextStyle(
+                        color: colors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        height: 1.5,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

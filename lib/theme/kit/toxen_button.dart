@@ -6,6 +6,7 @@ import "../toxen_metrics.dart";
 import "toxen_button_group.dart";
 import "toxen_icon.dart";
 import "toxen_interactive.dart";
+import "toxen_tooltip.dart";
 
 /// Look of a [ToxenButton] (`docs/toxen3-design.md` §4.8).
 enum ToxenButtonVariant {
@@ -45,6 +46,8 @@ enum ToxenTxStyle {
 /// hover, press squash.
 ///
 /// Give it a [label] or a [child]. With [onPressed] null it is disabled.
+/// A [label] that doesn't fit is cut with an ellipsis and shown in full in a
+/// tooltip.
 class ToxenButton extends StatelessWidget {
   /// Creates a button.
   const ToxenButton({
@@ -57,6 +60,7 @@ class ToxenButton extends StatelessWidget {
     this.txStyle,
     this.expand = false,
     this.compact = false,
+    this.tooltip,
     this.focusNode,
     this.autofocus = false,
   }) : assert(
@@ -88,6 +92,10 @@ class ToxenButton extends StatelessWidget {
   /// Whether the button uses tight padding (headers and footers).
   final bool compact;
 
+  /// Hover text for the whole button (an icon-only button, a hint); null =
+  /// none, except that a cut-off [label] shows itself in full.
+  final String? tooltip;
+
   /// Focus node to use; null = an internal one.
   final FocusNode? focusNode;
 
@@ -97,6 +105,33 @@ class ToxenButton extends StatelessWidget {
   static const _radius = ToxenMetrics.radius;
   static const _fontSize = 14.0;
 
+  /// The width the button takes in one line, for layouts that decide before
+  /// building (`ToxenButtonGroup`); null for a button with a [child], whose
+  /// width can't be known. Close to, not exactly, the laid-out width.
+  double? estimateWidth(BuildContext context) {
+    if (child != null) return null;
+    final text = label;
+    final iconName = icon;
+    var content = iconName == null ? 0.0 : 16.0;
+    if (text != null) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: DefaultTextStyle.of(context).style.merge(
+            const TextStyle(fontSize: _fontSize, fontWeight: FontWeight.w600),
+          ),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      content += (iconName == null ? 0 : 8) + painter.width;
+      painter.dispose();
+    }
+    // Padding, a border of up to 2 px each side and a pixel of slack
+    return content + 2 * (compact ? 12 : 16) + 5;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
@@ -104,7 +139,8 @@ class ToxenButton extends StatelessWidget {
     final buttonPadding = ToxenLayoutScope.isMobileOf(context) ? 14.0 : 10.0;
     final position = ToxenButtonGroupScope.of(context);
     final isJoined = position != ToxenButtonGroupPosition.only;
-    return ToxenInteractive(
+    final hint = tooltip;
+    final button = ToxenInteractive(
       onTap: onPressed,
       enabled: onPressed != null,
       focusNode: focusNode,
@@ -176,6 +212,7 @@ class ToxenButton extends StatelessWidget {
                 label: label,
                 icon: icon,
                 expand: expand,
+                showFullLabel: hint == null,
                 child: child,
               ),
             ),
@@ -183,13 +220,23 @@ class ToxenButton extends StatelessWidget {
         );
       },
     );
+    return hint == null ? button : ToxenTooltip(message: hint, child: button);
   }
 }
 
 class _Content extends StatelessWidget {
-  const _Content({this.label, this.icon, this.child, this.expand = false});
+  const _Content({
+    this.label,
+    this.icon,
+    this.child,
+    this.expand = false,
+    this.showFullLabel = true,
+  });
 
   final bool expand;
+
+  /// Whether a cut-off label gets a tooltip with the full text.
+  final bool showFullLabel;
   final String? label;
   final String? icon;
   final Widget? child;
@@ -208,11 +255,42 @@ class _Content extends StatelessWidget {
           if (text != null || extra != null) const SizedBox(width: 8),
         ],
         if (text != null)
-          Flexible(
-            child: Text(text, softWrap: false, overflow: TextOverflow.ellipsis),
-          ),
+          Flexible(child: _LabelText(text, showFullLabel: showFullLabel)),
         if (extra != null) Flexible(child: extra),
       ],
+    );
+  }
+}
+
+/// The label of a button: one line, cut with an ellipsis, and in a tooltip
+/// with the full text when it is cut and [showFullLabel] is set.
+class _LabelText extends StatelessWidget {
+  const _LabelText(this.text, {required this.showFullLabel});
+
+  final String text;
+  final bool showFullLabel;
+
+  bool _isCut(BuildContext context, double maxWidth) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: DefaultTextStyle.of(context).style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width > maxWidth + 0.5;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = Text(text, softWrap: false, overflow: TextOverflow.ellipsis);
+    if (!showFullLabel) return label;
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          constraints.hasBoundedWidth && _isCut(context, constraints.maxWidth)
+          ? ToxenTooltip(message: text, child: label)
+          : label,
     );
   }
 }

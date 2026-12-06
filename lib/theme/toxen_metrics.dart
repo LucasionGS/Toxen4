@@ -17,6 +17,7 @@ abstract final class ToxenMetrics {
   static const mobileMiniPlayerHeight = 64.0;
   static const mobileBreakpoint = 768.0; // web only (§1.6)
   static const songRowHeight = 60.0;
+  static const touchTarget = 48.0; // least tap target on touch layouts
   static const miniplayerSize = Size(300, 168);
   static const defaultWindowSize = Size(1280, 768);
 

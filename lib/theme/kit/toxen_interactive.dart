@@ -47,6 +47,8 @@ class ToxenInteractive extends StatefulWidget {
     this.canRequestFocus = true,
     this.onHoverChanged,
     this.semanticsLabel,
+    this.semanticsSelected,
+    this.semanticsToggled,
   });
 
   /// Builds the control from the current [ToxenInteraction].
@@ -82,6 +84,14 @@ class ToxenInteractive extends StatefulWidget {
 
   /// Accessible label.
   final String? semanticsLabel;
+
+  /// Whether the control is the selected one of a set (a tab, a segment);
+  /// null = not a selectable item.
+  final bool? semanticsSelected;
+
+  /// Whether the control is a toggle that is on (shuffle, a checkbox); null =
+  /// not a toggle.
+  final bool? semanticsToggled;
 
   @override
   State<ToxenInteractive> createState() => _ToxenInteractiveState();
@@ -125,6 +135,8 @@ class _ToxenInteractiveState extends State<ToxenInteractive> {
     return Semantics(
       label: widget.semanticsLabel,
       button: onTap != null,
+      selected: widget.semanticsSelected,
+      toggled: widget.semanticsToggled,
       enabled: widget.enabled,
       child: FocusableActionDetector(
         enabled: widget.enabled && widget.canRequestFocus,

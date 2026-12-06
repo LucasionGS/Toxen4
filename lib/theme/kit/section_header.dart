@@ -27,6 +27,7 @@ class SectionHeader extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.trailing,
     this.actions,
     this.bottom,
     this.backdrop,
@@ -38,8 +39,13 @@ class SectionHeader extends StatelessWidget {
   /// Section title, 28 px (22 px when [compact]), white to accent gradient.
   final String title;
 
-  /// Line under the title, 20 px secondary text.
+  /// Line under the title: 20 px bold secondary text, or 14 px medium muted
+  /// text when [compact].
   final String? subtitle;
+
+  /// Widget beside the title, at the end of its row (a count badge, a small
+  /// button). The title shortens to make room.
+  final Widget? trailing;
 
   /// Buttons or other widgets shown under the title.
   final Widget? actions;
@@ -96,17 +102,34 @@ class SectionHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _GradientTitle(title, compact: compact),
+                  if (trailing == null)
+                    _GradientTitle(title, compact: compact)
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _GradientTitle(title, compact: compact),
+                        ),
+                        const SizedBox(width: ToxenMetrics.space12),
+                        trailing!,
+                      ],
+                    ),
                   if (subtitleText != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
                         subtitleText,
-                        style: TextStyle(
-                          color: colors.textSecondary,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: compact
+                            ? TextStyle(
+                                color: colors.textMuted,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                              )
+                            : TextStyle(
+                                color: colors.textSecondary,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                              ),
                       ),
                     ),
                   if (actions != null)
@@ -138,6 +161,7 @@ class SliverSectionHeader extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.trailing,
     this.actions,
     this.bottom,
     this.backdrop,
@@ -151,6 +175,9 @@ class SliverSectionHeader extends StatelessWidget {
 
   /// See [SectionHeader.subtitle].
   final String? subtitle;
+
+  /// See [SectionHeader.trailing].
+  final Widget? trailing;
 
   /// See [SectionHeader.actions].
   final Widget? actions;
@@ -176,6 +203,7 @@ class SliverSectionHeader extends StatelessWidget {
       child: SectionHeader(
         title: title,
         subtitle: subtitle,
+        trailing: trailing,
         actions: actions,
         bottom: bottom,
         backdrop: backdrop,

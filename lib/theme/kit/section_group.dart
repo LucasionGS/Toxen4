@@ -4,6 +4,7 @@ import "../toxen_colors.dart";
 import "../toxen_metrics.dart";
 import "toxen_icon.dart";
 import "toxen_interactive.dart";
+import "toxen_press_focus.dart";
 
 /// A titled card that groups related settings, optionally collapsible
 /// (`docs/toxen3-design.md` §4.3): faint fill, dim accent border, uppercase
@@ -144,65 +145,69 @@ class _GroupHeader extends StatelessWidget {
       semanticsLabel: title,
       builder: (context, state) {
         final hot = collapsible && state.isHot;
-        return Stack(
-          children: [
-            Container(
-              padding: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: colors.accentColorDim, width: 2),
+        return ToxenFocusRing(
+          focused: state.focused,
+          borderRadius: BorderRadius.circular(ToxenMetrics.radiusXs),
+          child: Stack(
+            children: [
+              Container(
+                padding: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: colors.accentColorDim, width: 2),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    if (iconName != null)
+                      _IconChip(name: iconName, hot: hot)
+                    else
+                      Container(
+                        width: 3,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: colors.accentColor,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        title.toUpperCase(),
+                        style: TextStyle(
+                          color: hot ? colors.textPrimary : colors.accentColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                    ),
+                    ?trailing,
+                    if (collapsible)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: ToxenIcon(
+                          expanded ? "chevron-up" : "chevron-down",
+                          size: 18,
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              child: Row(
-                children: [
-                  if (iconName != null)
-                    _IconChip(name: iconName, hot: hot)
-                  else
-                    Container(
-                      width: 3,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        color: colors.accentColor,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      title.toUpperCase(),
-                      style: TextStyle(
-                        color: hot ? colors.textPrimary : colors.accentColor,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ),
-                  ?trailing,
-                  if (collapsible)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: ToxenIcon(
-                        expanded ? "chevron-up" : "chevron-down",
-                        size: 18,
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                ],
+              Positioned(
+                left: 0,
+                bottom: 0,
+                child: AnimatedContainer(
+                  duration: ToxenMetrics.normal,
+                  curve: ToxenMetrics.spring,
+                  width: hot ? 60 : 40,
+                  height: 2,
+                  color: colors.accentColor,
+                ),
               ),
-            ),
-            Positioned(
-              left: 0,
-              bottom: 0,
-              child: AnimatedContainer(
-                duration: ToxenMetrics.normal,
-                curve: ToxenMetrics.spring,
-                width: hot ? 60 : 40,
-                height: 2,
-                color: colors.accentColor,
-              ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );

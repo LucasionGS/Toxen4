@@ -113,6 +113,27 @@ class ToxenTextStyles extends ThemeExtension<ToxenTextStyles> {
         weight: FontWeight.w700,
         height: 1.1,
       ),
+      caption = _style(
+        fontFamily,
+        12,
+        colors.textSecondary,
+        weight: FontWeight.w500,
+        height: 1.3,
+      ),
+      overline = _style(
+        fontFamily,
+        11,
+        colors.textMuted,
+        weight: FontWeight.w700,
+        letterSpacing: 1,
+      ),
+      mono = TextStyle(
+        fontFamily: monoFamily,
+        fontFamilyFallback: monoFallback,
+        fontSize: 13,
+        color: colors.textPrimary,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
       code = TextStyle(
         fontFamily: "monospace",
         fontFamilyFallback: const ["Consolas", "Monaco"],
@@ -130,6 +151,21 @@ class ToxenTextStyles extends ThemeExtension<ToxenTextStyles> {
 
   /// Family name of the bundled Carlito, the Calibri substitute.
   static const carlitoFamily = "Carlito";
+
+  /// Family name of the monospace font (JetBrains Mono, where installed).
+  static const monoFamily = "JetBrains Mono";
+
+  /// Fonts tried when [monoFamily] is missing.
+  static const monoFallback = ["Consolas", "monospace"];
+
+  /// Soft dark shadow for text drawn over a background image, a visualizer or
+  /// a song cover, where the colours under it vary. Use it as
+  /// `style.copyWith(shadows: ToxenTextStyles.overMedia)`; it doesn't change the glyphs
+  /// or the layout.
+  static const overMedia = [
+    Shadow(color: Color(0x99000000), blurRadius: 6, offset: Offset(0, 1)),
+    Shadow(color: Color(0x66000000), blurRadius: 14),
+  ];
 
   /// The colours the styles were built from.
   final ToxenColors colors;
@@ -201,6 +237,20 @@ class ToxenTextStyles extends ThemeExtension<ToxenTextStyles> {
 
   /// App bar title: `h2` at 1.1em, bold.
   final TextStyle appBarTitle;
+
+  /// Small supporting text (counts, durations, row meta): 12 px 500 in the
+  /// secondary colour. Between [help] (muted, for explanations) and
+  /// [input].
+  final TextStyle caption;
+
+  /// Tiny section label, 11 px 700 muted with letter spacing 1, like the
+  /// storyboard inspector's "EVENT". Callers pass an upper-cased string.
+  final TextStyle overline;
+
+  /// Times, ids and other fixed-width values: 13 px JetBrains Mono (then
+  /// Consolas, then the system monospace) with tabular figures, so digits
+  /// don't jitter as they change.
+  final TextStyle mono;
 
   /// Inline `code`: 12 px monospace in the warning colour.
   final TextStyle code;

@@ -1,9 +1,11 @@
 import "package:material_ui/material_ui.dart";
 
 import "../toxen_colors.dart";
+import "../toxen_layout_scope.dart";
 import "../toxen_metrics.dart";
 import "toxen_icon.dart";
 import "toxen_interactive.dart";
+import "toxen_press_focus.dart";
 
 /// One tab of a [ToxenTabs] strip.
 @immutable
@@ -29,6 +31,7 @@ class ToxenTabs extends StatelessWidget {
     required this.onChanged,
     this.bottomGap = 24,
     this.wrap = false,
+    this.dense = false,
   });
 
   /// The tabs, left to right.
@@ -47,10 +50,17 @@ class ToxenTabs extends StatelessWidget {
   /// Otherwise the strip is one line that scrolls sideways.
   final bool wrap;
 
+  /// Whether the tabs are tight: 12 px text, 10 px padding sideways instead
+  /// of 20, and 8 px tall on desktop (the touch layout keeps 12 px). For a
+  /// long list that should fit in few rows, such as the 11 Settings tabs in
+  /// two rows at 430 px. The default keeps Toxen3's look.
+  final bool dense;
+
   List<Widget> _tabWidgets() => [
     for (var i = 0; i < tabs.length; i++)
       _Tab(
         tab: tabs[i],
+        dense: dense,
         selected: i == selectedIndex,
         onTap: () => onChanged(i),
       ),
@@ -82,9 +92,19 @@ class ToxenTabs extends StatelessWidget {
 }
 
 class _Tab extends StatelessWidget {
-  const _Tab({required this.tab, required this.selected, required this.onTap});
+  const _Tab({
+    required this.tab,
+    required this.dense,
+    required this.selected,
+    required this.onTap,
+  });
+
+  static const _radius = BorderRadius.vertical(
+    top: Radius.circular(ToxenMetrics.radiusSm),
+  );
 
   final ToxenTab tab;
+  final bool dense;
   final bool selected;
   final VoidCallback onTap;
 
@@ -92,44 +112,51 @@ class _Tab extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
     final icon = tab.icon;
+    final isTight = dense && !ToxenLayoutScope.isMobileOf(context);
     return ToxenInteractive(
       onTap: onTap,
       semanticsLabel: tab.label,
+      semanticsSelected: selected,
       builder: (context, state) {
         final Color foreground = selected
             ? colors.sidepanelColor
             : state.isHot
             ? colors.textPrimary
             : colors.textSecondary;
-        return AnimatedContainer(
-          duration: ToxenMetrics.fast,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          decoration: BoxDecoration(
-            color: selected
-                ? colors.accentColor
-                : state.isHot
-                ? colors.accentColorHover
-                : const Color(0x00000000),
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(ToxenMetrics.radiusSm),
+        return ToxenFocusRing(
+          focused: state.focused,
+          borderRadius: _radius,
+          child: AnimatedContainer(
+            duration: ToxenMetrics.fast,
+            padding: EdgeInsets.symmetric(
+              horizontal: dense ? 10 : 20,
+              vertical: isTight ? 8 : 12,
             ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                ToxenIcon(icon, size: 16, color: foreground),
-                const SizedBox(width: 8),
-              ],
-              Text(
-                tab.label,
-                style: TextStyle(
-                  color: foreground,
-                  fontSize: 14,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            decoration: BoxDecoration(
+              color: selected
+                  ? colors.accentColor
+                  : state.isHot
+                  ? colors.accentColorHover
+                  : const Color(0x00000000),
+              borderRadius: _radius,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  ToxenIcon(icon, size: 16, color: foreground),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  tab.label,
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: dense ? 12 : 14,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },

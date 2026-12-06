@@ -1,8 +1,21 @@
+import "package:flutter/foundation.dart";
 import "package:material_ui/material_ui.dart";
 
 import "toxen_colors.dart";
 import "toxen_metrics.dart";
 import "toxen_text_styles.dart";
+
+bool get _isTouchPlatform =>
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
+
+/// True while the scrollbar is hovered or dragged, on desktop only.
+final _hoverOnDesktop = WidgetStateProperty.resolveWith<bool>(
+  (states) =>
+      !_isTouchPlatform &&
+      (states.contains(WidgetState.hovered) ||
+          states.contains(WidgetState.dragged)),
+);
 
 /// Builds Toxen's dark [ThemeData] for [colors]: no ripples or highlights,
 /// Toxen3's input, slider, scrollbar, tooltip, dialog and menu looks
@@ -116,8 +129,12 @@ ThemeData toxenThemeData(ToxenColors colors) {
     scrollbarTheme: ScrollbarThemeData(
       thickness: const WidgetStatePropertyAll(ToxenMetrics.scrollbarThickness),
       radius: const Radius.circular(ToxenMetrics.scrollbarThumbRadius),
-      thumbVisibility: const WidgetStatePropertyAll(false),
-      trackVisibility: const WidgetStatePropertyAll(false),
+      interactive: !_isTouchPlatform,
+      // On desktop the thumb and its track stay up while the pointer is over
+      // the scrollbar (instead of fading after a moment), and phones keep
+      // the fade-on-scroll thumb
+      thumbVisibility: _hoverOnDesktop,
+      trackVisibility: _hoverOnDesktop,
       trackColor: const WidgetStatePropertyAll(Color(0x1A000000)),
       thumbColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.hovered)
