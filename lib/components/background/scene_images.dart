@@ -85,29 +85,41 @@ final class SceneImages {
     });
   }
 
-  /// Loads [source] and returns an image the caller owns and disposes, or
-  /// null when it can't be read or decoded. A video background is null
+  /// Loads [source] and returns a picture the caller owns and disposes, or
+  /// null when it can't be read or decoded. An animated GIF or WebP plays its
+  /// frames while the picture is listened to. A video background is null
   /// without being read: the video layer plays it (`BG-08`), and the next
   /// candidate shows underneath.
-  Future<ui.Image?> loadBackground(BackgroundSource source) async {
+  Future<BackgroundImage?> loadBackground(BackgroundSource source) async {
     if (isVideoBackground(source)) return null;
     switch (source) {
       case SongBackgroundSource(:final song, :final relPath):
         final entry = _songEntry(song, relPath);
         await entry.future;
+        if (entry.isAnimated) {
+          // The cache holds the first frame only; play the file itself
+          return _decodeBackground(() async {
+            final storage = song.storage;
+            return storage?.readBytes(song, relPath);
+          });
+        }
         // Null when the entry was dropped while loading
-        return entry.image?.clone();
+        final image = entry.image?.clone();
+        return image == null ? null : BackgroundImage.still(image);
       case PlaylistBackgroundSource():
         final library = SongLibrary.storage?.libraryPath;
         if (library == null) return null;
-        return _decodeBytes(() => _folder(library).readBytes(source.relPath));
+        return _decodeBackground(
+          () => _folder(library).readBytes(source.relPath),
+        );
       case DefaultBackgroundSource(:final location):
         if (source.isUrl) return null;
-        return _decodeBytes(() => _readAbsolute(location));
+        return _decodeBackground(() => _readAbsolute(location));
       case ThemeBackgroundSource(:final theme, :final relPath):
-        return _decodeBytes(() => Themes.readImage(theme, relPath));
+        return _decodeBackground(() => Themes.readImage(theme, relPath));
       case BuiltInBackgroundSource():
-        return _decodeAsset(BuiltInBackgroundSource.asset);
+        final image = await _decodeAsset(BuiltInBackgroundSource.asset);
+        return image == null ? null : BackgroundImage.still(image.image);
     }
   }
 
@@ -133,31 +145,61 @@ final class SceneImages {
   FolderAccess _folder(String path) =>
       _folders[path] ??= platform.openFolder(path, readOnly: true);
 
-  Future<ui.Image?> _decodeAsset(String asset) => _decodeBytes(() async {
+  Future<_Decoded?> _decodeAsset(String asset) => _decodeBytes(() async {
     final data = await rootBundle.load(asset);
     return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
   });
 
-  /// Reads and decodes; a missing, unreadable or undecodable file is null.
-  Future<ui.Image?> _decodeBytes(Future<Uint8List?> Function() read) async {
+  /// Reads and decodes the first frame; a missing, unreadable or
+  /// undecodable file is null.
+  Future<_Decoded?> _decodeBytes(Future<Uint8List?> Function() read) async {
+    final codec = await _openCodec(read);
+    if (codec == null) return null;
+    try {
+      final frame = await codec.getNextFrame();
+      if (_isDisposed) {
+        frame.image.dispose();
+        return null;
+      }
+      return (image: frame.image, frameCount: codec.frameCount);
+    } on Exception {
+      return null;
+    } finally {
+      codec.dispose();
+    }
+  }
+
+  /// Reads and decodes a background, keeping the codec of an animated one.
+  Future<BackgroundImage?> _decodeBackground(
+    Future<Uint8List?> Function() read,
+  ) async {
+    final codec = await _openCodec(read);
+    if (codec == null) return null;
+    try {
+      final frame = await codec.getNextFrame();
+      if (_isDisposed) {
+        frame.image.dispose();
+        codec.dispose();
+        return null;
+      }
+      if (codec.frameCount > 1) return BackgroundImage._animated(codec, frame);
+      codec.dispose();
+      return BackgroundImage.still(frame.image);
+    } on Exception {
+      codec.dispose();
+      return null;
+    }
+  }
+
+  Future<ui.Codec?> _openCodec(Future<Uint8List?> Function() read) async {
     try {
       final bytes = await read();
       if (bytes == null || bytes.isEmpty || _isDisposed) return null;
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-      final codec = await ui.instantiateImageCodecWithSize(
+      return await ui.instantiateImageCodecWithSize(
         buffer,
         getTargetSize: _targetSize,
       );
-      try {
-        final frame = await codec.getNextFrame();
-        if (_isDisposed) {
-          frame.image.dispose();
-          return null;
-        }
-        return frame.image;
-      } finally {
-        codec.dispose();
-      }
     } on ToxenException {
       return null;
     } on Exception {
@@ -192,24 +234,31 @@ final class SceneImages {
   }
 }
 
+/// The first frame of a file and how many frames it has.
+typedef _Decoded = ({ui.Image image, int frameCount});
+
 /// One image that is loading or loaded. [previous], the image of the same
 /// file before a save, is shown while this one loads and freed once it has.
 final class _Entry {
   _Entry(this.future, {this.hash, this._previous}) {
     unawaited(
-      future.then((image) {
+      future.then((decoded) {
         _previous?.dispose();
         _previous = null;
         if (_isDisposed) {
-          image?.dispose();
+          decoded?.image.dispose();
           return;
         }
-        _image = image;
+        _image = decoded?.image;
+        isAnimated = (decoded?.frameCount ?? 1) > 1;
       }),
     );
   }
 
-  final Future<ui.Image?> future;
+  final Future<_Decoded?> future;
+
+  /// Whether the file has more than one frame (an animated GIF or WebP).
+  bool isAnimated = false;
 
   /// [Song.hash] of the song when the file was read.
   final String? hash;
@@ -226,5 +275,101 @@ final class _Entry {
     _image = null;
     _previous?.dispose();
     _previous = null;
+  }
+}
+
+/// A decoded background the caller owns: a still image, or an animated GIF
+/// or WebP that steps through its frames while anything listens. Listeners
+/// hear each new frame; [image] is always the frame to draw.
+final class BackgroundImage extends ChangeNotifier {
+  /// A background of one frame.
+  BackgroundImage.still(ui.Image image) : _image = image, _codec = null;
+
+  BackgroundImage._animated(ui.Codec codec, ui.FrameInfo first)
+    : _codec = codec,
+      _image = first.image,
+      _duration = first.duration;
+
+  final ui.Codec? _codec;
+  ui.Image _image;
+  Duration _duration = Duration.zero;
+  Timer? _timer;
+  int _shown = 1; // Frames shown, the first included
+  bool _isDecoding = false;
+  bool _isDisposed = false;
+
+  /// The frame to draw now.
+  ui.Image get image => _image;
+
+  /// Whether the background has more than one frame.
+  bool get isAnimated => _codec != null;
+
+  @override
+  void addListener(VoidCallback listener) {
+    final wasIdle = !hasListeners;
+    super.addListener(listener);
+    if (wasIdle) _schedule();
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    // A painter lets go after the picture it drew was disposed
+    if (_isDisposed) return;
+    super.removeListener(listener);
+    if (hasListeners) return;
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  void _schedule() {
+    final codec = _codec;
+    if (codec == null || _isDisposed || _timer != null || _isDecoding) return;
+    if (!hasListeners || _isFinished(codec)) return;
+    // A frame of 0 ms (common in GIFs) is shown for 100 ms, as browsers do
+    final wait = _duration > const Duration(milliseconds: 10)
+        ? _duration
+        : const Duration(milliseconds: 100);
+    _timer = Timer(wait, () {
+      _timer = null;
+      unawaited(_advance(codec));
+    });
+  }
+
+  /// Whether the last loop of a GIF that doesn't repeat forever has played.
+  bool _isFinished(ui.Codec codec) {
+    final repeats = codec.repetitionCount;
+    if (repeats < 0) return false; // Forever
+    return _shown >= codec.frameCount * (repeats + 1);
+  }
+
+  Future<void> _advance(ui.Codec codec) async {
+    _isDecoding = true;
+    try {
+      final frame = await codec.getNextFrame();
+      if (_isDisposed) {
+        frame.image.dispose();
+        return;
+      }
+      _image.dispose();
+      _image = frame.image;
+      _duration = frame.duration;
+      _shown++;
+      notifyListeners();
+    } on Exception {
+      return; // Keep the last frame
+    } finally {
+      _isDecoding = false;
+    }
+    _schedule();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    _timer?.cancel();
+    _timer = null;
+    _codec?.dispose();
+    _image.dispose();
+    super.dispose();
   }
 }

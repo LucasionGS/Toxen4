@@ -1,5 +1,4 @@
 import "dart:async";
-import "dart:ui" as ui;
 
 import "package:flutter/foundation.dart";
 import "package:flutter/scheduler.dart";
@@ -10,6 +9,7 @@ import "../../toxen/settings.dart";
 import "../shell/toxen_scope.dart";
 import "../subtitles/subtitles_overlay.dart";
 import "background_scene.dart";
+import "scene_images.dart";
 import "video_layer.dart";
 
 /// Everything behind the panels: the background image, the visualizer layer
@@ -168,7 +168,7 @@ class _BackgroundImage extends StatefulWidget {
 
 class _BackgroundImageState extends State<_BackgroundImage> {
   final BackgroundSwap _swap = BackgroundSwap();
-  ui.Image? _image;
+  BackgroundImage? _image;
 
   @override
   void initState() {
@@ -229,17 +229,23 @@ class _BackgroundImageState extends State<_BackgroundImage> {
 }
 
 /// Draws an image like CSS `object-fit: cover`, scaled about the centre.
+/// Listening to an animated [background] plays it.
 class _ImagePainter extends CustomPainter {
-  _ImagePainter(this.image, this.scale) : super(repaint: scale);
+  _ImagePainter(this.background, this.scale)
+    : super(
+        repaint: background == null
+            ? scale
+            : Listenable.merge([scale, background]),
+      );
 
-  final ui.Image? image;
+  final BackgroundImage? background;
   final ValueListenable<double> scale;
 
   static final Paint _paint = Paint()..filterQuality = FilterQuality.medium;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final image = this.image;
+    final image = background?.image;
     if (image == null || size.isEmpty) return;
     final imageSize = Size(image.width.toDouble(), image.height.toDouble());
     final fitted = applyBoxFit(BoxFit.cover, imageSize, size);
@@ -266,7 +272,7 @@ class _ImagePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ImagePainter oldDelegate) =>
-      !identical(oldDelegate.image, image) ||
+      !identical(oldDelegate.background, background) ||
       !identical(oldDelegate.scale, scale);
 
   @override
