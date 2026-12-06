@@ -4,9 +4,11 @@ import "../../theme/kit/toxen_checkbox.dart";
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_icon_button.dart";
 import "../../theme/toxen_colors.dart";
+import "../../theme/toxen_layout_scope.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../toxen/subtitles/subtitle_draft.dart";
 import "subtitle_editor_controller.dart";
+import "subtitle_editor_metrics.dart";
 import "subtitle_style_form.dart";
 import "subtitle_timestamp_input.dart";
 
@@ -30,6 +32,9 @@ class SubtitleStyleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
+    final isMobile = ToxenLayoutScope.isMobileOf(context);
+    final size = SubtitleEditorMetrics.buttonSize(isMobile: isMobile);
+    final iconSize = SubtitleEditorMetrics.iconSize(isMobile: isMobile);
     return CustomPaint(
       foregroundPainter: _DashedBorderPainter(
         color: colors.accentColorDim,
@@ -61,6 +66,9 @@ class SubtitleStyleRow extends StatelessWidget {
                   ),
                 ),
                 SubtitleTimestampInput(
+                  width: isMobile
+                      ? SubtitleTimestampInput.touchWidth
+                      : SubtitleTimestampInput.defaultWidth,
                   value: event.time,
                   onCommit: (time) => controller.updateStyleEvent(
                     event.uid,
@@ -70,9 +78,9 @@ class SubtitleStyleRow extends StatelessWidget {
                 ),
                 ToxenIconButton(
                   icon: "clock",
-                  size: 24,
-                  iconSize: 14,
-                  subtle: true,
+                  size: size,
+                  iconSize: iconSize,
+                  subtle: !isMobile,
                   tooltip: "Set to playhead",
                   onPressed: () => controller.updateStyleEvent(
                     event.uid,
@@ -91,9 +99,9 @@ class SubtitleStyleRow extends StatelessWidget {
                 ),
                 ToxenIconButton(
                   icon: "trash",
-                  size: 24,
-                  iconSize: 14,
-                  subtle: true,
+                  size: size,
+                  iconSize: iconSize,
+                  subtle: !isMobile,
                   danger: true,
                   tooltip: "Delete style change",
                   onPressed: () => controller.removeStyleEvent(event.uid),

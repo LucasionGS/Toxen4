@@ -73,8 +73,10 @@ class SubtitleStyleForm extends StatelessWidget {
           double.tryParse(value),
         ),
       ),
-      Row(
-        mainAxisSize: MainAxisSize.min,
+      // A wrap rather than a shrink-wrapped row: the checkbox's own row has a
+      // flexible label and needs a bounded width
+      Wrap(
+        spacing: ToxenMetrics.space16,
         children: [
           ToxenCheckbox(
             label: "Bold",
@@ -82,7 +84,6 @@ class SubtitleStyleForm extends StatelessWidget {
             onChanged: (value) =>
                 onChanged(SubtitleStyleField.bold, value ? true : null),
           ),
-          const SizedBox(width: ToxenMetrics.space16),
           ToxenCheckbox(
             label: "Italic",
             value: style.italic ?? false,
