@@ -64,6 +64,7 @@ class StartupResult {
     required this.discordPresenceBridge,
     required this.deepLinks,
     this.taskbarBridge,
+    this.trayBridge,
     required this.importer,
     required this.server,
     required this.cloudSync,
@@ -91,6 +92,10 @@ class StartupResult {
 
   /// Mirrors [player] into the Windows taskbar, or `null` elsewhere.
   final TaskbarBridge? taskbarBridge;
+
+  /// The tray icon and its menu, or `null` where there is no tray. Disposed
+  /// on exit.
+  final TrayBridge? trayBridge;
 
   /// Imports a Toxen3 installation.
   final Toxen3Importer importer;
@@ -248,6 +253,7 @@ Future<StartupResult> bootstrap({ServerSocket? socket}) async {
   );
 
   // The tray icon (P-12). Without a tray host the icon just isn't shown
+  TrayBridge? trayBridge;
   if (platform.tray.isAvailable) {
     final tray = TrayBridge(
       tray: platform.tray,
@@ -260,6 +266,7 @@ Future<StartupResult> bootstrap({ServerSocket? socket}) async {
         () async => tray.start() ? "shown" : "not available",
       ),
     );
+    trayBridge = tray;
   }
 
   // Never awaited: it needs the network and must not hold up startup
@@ -339,6 +346,7 @@ Future<StartupResult> bootstrap({ServerSocket? socket}) async {
     discordPresenceBridge: discordPresenceBridge,
     deepLinks: deepLinks,
     taskbarBridge: taskbarBridge,
+    trayBridge: trayBridge,
     importer: Toxen3Importer(platform),
     server: server,
     cloudSync: cloudSync,

@@ -7,6 +7,7 @@ import "components/shell/shell_events_host.dart";
 import "components/shell/toxen_root.dart";
 import "components/shell/toxen_scope.dart";
 import "toxen/integrations/hue/hue_manager.dart";
+import "toxen/platform/process_exit.dart";
 import "toxen/settings.dart";
 import "toxen/statistics.dart";
 import "toxen/toxen_exception.dart";
@@ -53,8 +54,9 @@ class _ToxenAppState extends State<ToxenApp> {
   }
 
   /// Saves the window size, the statistics and the settings, then removes
-  /// the OS media controls and frees the player and the engine. A failed save is logged and doesn't keep the app
-  /// from closing.
+  /// the tray icon and the OS media controls, frees the player and the
+  /// engine, and on desktop ends the process. A failed save is logged and
+  /// doesn't keep the app from closing.
   ///
   /// The services stay alive: the tree is still mounted and keeps drawing
   /// until the process ends, so freeing what it listens to would only race
@@ -72,6 +74,7 @@ class _ToxenAppState extends State<ToxenApp> {
       debugPrint("Saving on exit failed: $error");
     }
     _services.background.stop();
+    widget.startup.trayBridge?.dispose();
     // Flushes sync.json; a sync that doesn't stop in time resumes its queue
     // on the next start
     try {
@@ -104,6 +107,9 @@ class _ToxenAppState extends State<ToxenApp> {
     }
     player.dispose();
     await player.engine.dispose();
+    // Everything is saved; letting Flutter tear the engine down from here
+    // only crashes native libraries on the way out (see endDesktopProcess)
+    endDesktopProcess();
     return AppExitResponse.exit;
   }
 
