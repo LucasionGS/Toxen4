@@ -431,6 +431,54 @@ void main() {
       expect(find.byType(SongElement), findsNothing);
     });
 
+    testWidgets("grabbing the list with the mouse scrolls it", (tester) async {
+      await pumpPanel(tester, isMobile: false, size: const Size(480, 900));
+      final list = find.byType(CustomScrollView);
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(of: list, matching: find.byType(Scrollable)).first,
+          )
+          .position;
+      expect(position.pixels, 0);
+
+      final mouse = await tester.startGesture(
+        tester.getCenter(list),
+        kind: PointerDeviceKind.mouse,
+      );
+      for (var i = 0; i < 10; i++) {
+        await mouse.moveBy(const Offset(0, -30));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await mouse.up();
+      await frames(tester);
+      expect(position.pixels, greaterThan(250));
+    });
+
+    testWidgets("the mouse doesn't grab the list with Drag To Scroll off", (
+      tester,
+    ) async {
+      Settings.set(SettingKeys.dragToScroll, false);
+      await pumpPanel(tester, isMobile: false, size: const Size(480, 900));
+      final list = find.byType(CustomScrollView);
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(of: list, matching: find.byType(Scrollable)).first,
+          )
+          .position;
+
+      final mouse = await tester.startGesture(
+        tester.getCenter(list),
+        kind: PointerDeviceKind.mouse,
+      );
+      for (var i = 0; i < 10; i++) {
+        await mouse.moveBy(const Offset(0, -30));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await mouse.up();
+      await frames(tester);
+      expect(position.pixels, 0);
+    });
+
     testWidgets("right-clicking a tile opens the menu on desktop", (
       tester,
     ) async {
