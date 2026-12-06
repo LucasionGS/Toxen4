@@ -367,7 +367,10 @@ class _MobileShellState extends State<MobileShell> {
     final shell = services.shell;
     final safe = MediaQuery.viewPaddingOf(context);
     final railWidth = MobileNavRail.width + safe.left;
-    final miniHeight = showMini ? ToxenMetrics.mobileMiniPlayerHeight : 0.0;
+    final compactMini = MiniPlayer.prefersCompact(context);
+    final miniHeight = showMini
+        ? MiniPlayer.heightFor(compact: compactMini)
+        : 0.0;
     final isPanelShown = shell.isPanelOpen && !shell.isPanelHidden;
     _setNotifyInset(miniHeight);
     return Stack(
@@ -382,7 +385,8 @@ class _MobileShellState extends State<MobileShell> {
             isCovered: _isBackgroundCovered(isHeroOpen, isPanelShown),
             child: BackgroundStack(
               scene: services.background,
-              bottomInset: ToxenMetrics.mobileMiniPlayerHeight + safe.bottom,
+              bottomInset:
+                  MiniPlayer.heightFor(compact: compactMini) + safe.bottom,
             ),
           ),
         ),
@@ -419,6 +423,7 @@ class _MobileShellState extends State<MobileShell> {
                 player: services.player,
                 onOpen: ui.openHero,
                 bottomPadding: safe.bottom,
+                compact: compactMini,
               ),
             ),
           ),
