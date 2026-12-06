@@ -85,8 +85,11 @@ lib/
     edit_song/              EditSongPanel + tabs, BackgroundFileSelector, ScreenPositionSelector
     theme_editor/           ThemeEditorPanel
     subtitle_editor/        SubtitlePanel (the editor itself is Phase 7)
-    storyboard_editor/      StoryboardEditor (mode), StoryboardEditorController (open/close, edits, save), EditorToolbar,
-                            TimelineCanvas + TimelineGeometry (CustomPainter), EventDialog, StoryboardHistory, BpmFinder/BpmTapper, NumpadPulses
+    storyboard_editor/      StoryboardEditor (entry, layout switch, keys), StoryboardEditorController (open/close/active only),
+                            StoryboardEditorSession over StoryboardEditorHost; model/ (pure: EditorState, EditorDocument with
+                            EventIds, commands + EditorHistory, BeatGrid, EditorViewport, clipboard, ComponentCatalog), timeline/
+                            (LaneLayout pure, TimelineView + painter, mouse/touch inputs), inspector/ (EventInspector, argument
+                            editors, ComponentPicker), tempo/, layouts/ (desktop/mobile shells), waveform/. See docs/storyboard-editor.md
     import_panel/           ImportSection, Toxen3ImportPanel, showToxen3ImportModal
     about/  changes/  whats_new/   About section, Changes panel, What's New modal
     mobile/                 MobileShell, MobileNavBar, MoreSheet, MiniPlayer (cover, swipe to skip), HeroPlayer (Now playing: cover/visualizer/lyrics modes in now_playing_*.dart, nowPlayingMode setting), MobileQueueSheet, MobileUiController (also the open settings page), fold_posture.dart (FoldPosture from `MediaQuery.displayFeaturesOf`: a separating hinge/half-opened fold gives tabletop = Now playing split above/below it, book = two panes on either side; FoldLocalizer in MobileShell moves the features into the body's coordinates)
