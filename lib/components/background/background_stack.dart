@@ -198,6 +198,31 @@ class _BackgroundImageState extends State<_BackgroundImage> {
   final BackgroundSwap _swap = BackgroundSwap();
   BackgroundImage? _image;
 
+  // Kept between builds: a new merge each build would make the image lose
+  // its listener for a moment and restart its frame wait
+  Listenable? _repaint;
+  BackgroundImage? _repaintImage;
+  bool _repaintAnimates = false;
+
+  /// What the painter listens to. An animated image only plays while it is
+  /// listened to, so it is left out while a screen covers the background
+  /// (`TickerMode` off).
+  Listenable _repaintFor(bool animate) {
+    final image = _image;
+    final current = _repaint;
+    if (current != null &&
+        identical(_repaintImage, image) &&
+        _repaintAnimates == animate) {
+      return current;
+    }
+    _repaintImage = image;
+    _repaintAnimates = animate;
+    final scale = widget.scene.backgroundScale;
+    return _repaint = image != null && image.isAnimated && animate
+        ? Listenable.merge([scale, image])
+        : scale;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -209,6 +234,7 @@ class _BackgroundImageState extends State<_BackgroundImage> {
   void didUpdateWidget(_BackgroundImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.scene, widget.scene)) return;
+    _repaint = null;
     oldWidget.scene.backgroundSources.removeListener(_request);
     widget.scene.backgroundSources.addListener(_request);
     _request();
@@ -250,21 +276,22 @@ class _BackgroundImageState extends State<_BackgroundImage> {
 
   @override
   Widget build(BuildContext context) {
+    final animate = TickerMode.valuesOf(context).enabled;
     return CustomPaint(
-      painter: _ImagePainter(_image, widget.scene.backgroundScale),
+      painter: _ImagePainter(
+        _image,
+        widget.scene.backgroundScale,
+        _repaintFor(animate),
+      ),
     );
   }
 }
 
 /// Draws an image like CSS `object-fit: cover`, scaled about the centre.
-/// Listening to an animated [background] plays it.
+/// Repaints on `repaint`; listening to an animated [background] plays it.
 class _ImagePainter extends CustomPainter {
-  _ImagePainter(this.background, this.scale)
-    : super(
-        repaint: background == null
-            ? scale
-            : Listenable.merge([scale, background]),
-      );
+  _ImagePainter(this.background, this.scale, Listenable repaint)
+    : super(repaint: repaint);
 
   final BackgroundImage? background;
   final ValueListenable<double> scale;
