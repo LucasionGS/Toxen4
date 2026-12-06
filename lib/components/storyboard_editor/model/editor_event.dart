@@ -30,3 +30,30 @@ final class EditorEvent {
   /// A copy holding [event] under the same [id].
   EditorEvent withEvent(StoryboardEvent event) => EditorEvent(id, event);
 }
+
+/// A copy of [event] without a `source`, moved by [shift], with its data
+/// copied so the two share nothing. The clipboard, duplicate and split make
+/// their copies with it.
+StoryboardEvent copyEvent(
+  StoryboardEvent event, {
+  Duration shift = Duration.zero,
+}) {
+  return StoryboardEvent(
+    start: event.start + shift,
+    end: event.end + shift,
+    component: event.component,
+    data: copyValue(event.data) as Map<String, Object?>,
+    once: event.once,
+  );
+}
+
+/// A deep copy of plain storyboard values (maps, lists and scalars).
+Object? copyValue(Object? value) {
+  if (value is Map) {
+    return <String, Object?>{
+      for (final entry in value.entries) "${entry.key}": copyValue(entry.value),
+    };
+  }
+  if (value is List) return [for (final item in value) copyValue(item)];
+  return value;
+}

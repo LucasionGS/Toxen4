@@ -1,5 +1,8 @@
+import "../../../toxen/storyboard/components/number_transition_component.dart";
+import "../../../toxen/storyboard/components/set_value_component.dart";
 import "../../../toxen/storyboard/storyboard.dart";
 import "../../../toxen/storyboard/storyboard_component.dart";
+import "../../../toxen/storyboard/storyboard_components.dart";
 import "../../../toxen/storyboard/storyboard_values.dart";
 
 /// The groups lanes are sorted into, top to bottom. The component picker
@@ -56,38 +59,75 @@ final class ClipSummary {
 /// table when the prefix doesn't fit. Nothing else needs a change for it to
 /// get a lane, a picker entry and an inspector.
 abstract final class ComponentCatalog {
+  // Components whose id prefix doesn't say where they belong.
+  static const _categoryTable = {
+    "setBackground": ComponentCategory.background,
+    "background": ComponentCategory.background,
+    "dynamicLighting": ComponentCategory.background,
+    "floatingTitleReactive": ComponentCategory.text,
+    "text": ComponentCategory.text,
+    "pulse": ComponentCategory.pulse,
+    "cornerPulseSingle": ComponentCategory.pulse,
+  };
+
+  // Id prefix, checked in order, for components not in the table.
+  static const _categoryPrefixes = [
+    ("visualizer", ComponentCategory.visualizer),
+    ("hue", ComponentCategory.hue),
+    ("rainfall", ComponentCategory.effects),
+    ("starRush", ComponentCategory.effects),
+    ("background", ComponentCategory.background),
+    ("text", ComponentCategory.text),
+    ("pulse", ComponentCategory.pulse),
+    ("cornerPulse", ComponentCategory.pulse),
+  ];
+
   /// The category of [componentId]. Uses the explicit table first, then
   /// the id prefix (`visualizer*`, `hue*`, `rainfall*`, ...). Ids with no
   /// registered component get [ComponentCategory.other].
   static ComponentCategory category(String componentId) {
-    // TODO(builder)
-    throw UnimplementedError();
+    if (component(componentId) == null) return ComponentCategory.other;
+    final listed = _categoryTable[componentId];
+    if (listed != null) return listed;
+    for (final (prefix, category) in _categoryPrefixes) {
+      if (componentId.startsWith(prefix)) return category;
+    }
+    return ComponentCategory.other;
   }
 
   /// The registered component [componentId], or null.
-  static StoryboardComponent? component(String componentId) {
-    // TODO(builder): storyboardComponentsById
-    throw UnimplementedError();
-  }
+  static StoryboardComponent? component(String componentId) =>
+      storyboardComponentsById[componentId];
 
   /// The component's display name, or the id when the component isn't
   /// registered.
-  static String name(String componentId) {
-    // TODO(builder)
-    throw UnimplementedError();
-  }
+  static String name(String componentId) =>
+      component(componentId)?.name ?? componentId;
 
   /// The registered components of [category], in registry order.
   static List<StoryboardComponent> inCategory(ComponentCategory category) {
-    // TODO(builder)
-    throw UnimplementedError();
+    return [
+      for (final component in storyboardComponents)
+        if (ComponentCatalog.category(component.id) == category) component,
+    ];
   }
 
   /// The `data` of a new event of [componentId]: white for colour
   /// arguments and true for boolean ones. Other arguments are left out.
   static Map<String, Object?> defaultData(String componentId) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final data = <String, Object?>{};
+    final arguments =
+        component(componentId)?.arguments ?? const <ComponentArgument>[];
+    for (final argument in arguments) {
+      switch (argument.type) {
+        case ComponentArgumentType.color:
+          data[argument.identifier] = [255, 255, 255, 255];
+        case ComponentArgumentType.boolean:
+          data[argument.identifier] = true;
+        default:
+      }
+    }
+    return data;
   }
 
   /// The slider range of a number argument, from the component's `min` and
@@ -98,13 +138,95 @@ abstract final class ComponentCatalog {
     String componentId,
     String identifier,
   ) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final target = component(componentId);
+    final double? min;
+    final double? max;
+    switch (target) {
+      case SetValueComponent(arguments: [final argument, ...])
+          when argument.identifier == identifier:
+        min = target.min;
+        max = target.max;
+      case NumberTransitionComponent(arguments: [final from, final to, ...])
+          when identifier == from.identifier || identifier == to.identifier:
+        min = target.min;
+        max = target.max;
+      default:
+        return null;
+    }
+    if (min == null || max == null) return null;
+    return (min: min, max: max);
   }
 
   /// The key argument of [event] for its clip label.
   static ClipSummary summary(StoryboardEvent event) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final target = component(event.component);
+    if (target == null) return const ClipSummary();
+    final colors = <StoryboardColor>[];
+    String? image;
+    for (final argument in target.arguments) {
+      final value = event.data[argument.identifier];
+      switch (argument.type) {
+        case ComponentArgumentType.color:
+          final color = value is String
+              ? StoryboardColor.tryParseHex(value)
+              : StoryboardColor.tryFromList(value);
+          if (color != null) colors.add(color);
+        case ComponentArgumentType.selectImage:
+          if (value is String && value.isNotEmpty) image ??= value;
+        default:
+      }
+    }
+    return ClipSummary(
+      text: _summaryText(target, event.data),
+      color: colors.isEmpty ? null : colors[0],
+      toColor: colors.length < 2 ? null : colors[1],
+      image: image,
+    );
+  }
+
+  static String? _summaryText(
+    StoryboardComponent component,
+    Map<String, Object?> data,
+  ) {
+    if (component.id == "text") return _string(data["text"]);
+    if (component is NumberTransitionComponent) {
+      final from = _number(data[component.arguments[0].identifier]);
+      final to = _number(data[component.arguments[1].identifier]);
+      if (from == null && to == null) return null;
+      return "${from ?? "?"} → ${to ?? "?"}";
+    }
+    if (component is SetValueComponent) {
+      final argument = component.arguments.first;
+      final value = data[argument.identifier];
+      return switch (argument.type) {
+        ComponentArgumentType.number => _number(value),
+        ComponentArgumentType.boolean => switch (value) {
+          true => "on",
+          false => "off",
+          _ => null,
+        },
+        ComponentArgumentType.visualizerStyle ||
+        ComponentArgumentType.select ||
+        ComponentArgumentType.string => _string(value),
+        _ => null,
+      };
+    }
+    return null;
+  }
+
+  static String? _string(Object? value) {
+    if (value == null) return null;
+    final text = "$value";
+    return text.isEmpty ? null : text;
+  }
+
+  // A number with at most two decimals and no trailing zeros.
+  static String? _number(Object? value) {
+    if (value is! num || !value.isFinite) return null;
+    if (value == value.roundToDouble()) return "${value.round()}";
+    return value
+        .toStringAsFixed(2)
+        .replaceFirst(RegExp(r"0+$"), "")
+        .replaceFirst(RegExp(r"\.$"), "");
   }
 }

@@ -1,8 +1,13 @@
 import "package:flutter/foundation.dart";
 
 import "../../toxen/song.dart";
+import "../../toxen/song_library.dart";
+import "../../toxen/storage/song_storage.dart";
 import "../../toxen/storyboard/storyboard.dart";
+import "../../toxen/storyboard/storyboard_writer.dart";
+import "../../toxen/toxen_exception.dart";
 import "../edit_song/background_file_source.dart";
+import "../notifications/notify.dart";
 import "../shell/toxen_scope.dart";
 
 /// What the storyboard editor needs from the rest of the app: the playhead
@@ -119,15 +124,59 @@ class PlayerStoryboardEditorHost implements StoryboardEditorHost {
       services.storyboard.setStoryboard(storyboard);
 
   @override
-  Future<Storyboard?> loadStoryboard() {
-    // TODO(builder): move StoryboardEditorController._load's reading here
-    throw UnimplementedError();
+  Future<Storyboard?> loadStoryboard() async {
+    final path = song.paths.storyboard;
+    final storage = song.storage;
+    if (path == null || path.isEmpty || storage == null) return null;
+    try {
+      final text = await storage.readText(song, path);
+      if (text == null) {
+        Notify.error("Storyboard file \"$path\" not found.");
+        return null;
+      }
+      return parseStoryboard(text, validateFields: false);
+    } on ToxenException catch (error) {
+      Notify.error("Failed to load storyboard: ${error.message}");
+      return null;
+    }
   }
 
   @override
-  Future<bool> saveStoryboard(Storyboard storyboard) {
-    // TODO(builder): move StoryboardEditorController.save here
-    throw UnimplementedError();
+  Future<bool> saveStoryboard(Storyboard storyboard) async {
+    if (SongLibrary.isReadOnly) {
+      Notify.error(
+        "The library is read-only until the Toxen3 import is applied or "
+        "skipped, so the storyboard can't be saved yet.",
+      );
+      return false;
+    }
+    final storage = song.storage;
+    if (storage == null) {
+      Notify.error(
+        "Failed to save storyboard: the song isn't part of a library.",
+      );
+      return false;
+    }
+    final current = song.paths.storyboard;
+    final path = current == null || current.isEmpty
+        ? defaultStoryboardFile
+        : current;
+    try {
+      await storage.writeFile(
+        song,
+        path,
+        SongWriteText(serializeStoryboard(storyboard)),
+      );
+      if (current != path) {
+        song.paths.storyboard = path;
+        await SongLibrary.saveSong(song);
+      }
+      Notify.log("Storyboard saved", expiresIn: const Duration(seconds: 2));
+      return true;
+    } on ToxenException catch (error) {
+      Notify.error("Failed to save storyboard: ${error.message}");
+      return false;
+    }
   }
 
   @override
@@ -139,9 +188,31 @@ class PlayerStoryboardEditorHost implements StoryboardEditorHost {
   bool get canConvertToOgg => services.platform.mediaTools.canTranscode;
 
   @override
-  Future<bool> convertToOgg() {
-    // TODO(builder): move StoryboardEditorController.convertToOgg here
-    throw UnimplementedError();
+  Future<bool> convertToOgg() async {
+    final storage = song.storage;
+    final media = song.paths.media;
+    final input = media == null ? null : storage?.fileLocation(song, media);
+    if (storage == null || media == null || input == null) {
+      Notify.error("Failed to convert: the song has no local media file.");
+      return false;
+    }
+    final dot = media.lastIndexOf(".");
+    final slash = media.lastIndexOf("/");
+    final target = "${dot > slash ? media.substring(0, dot) : media}.ogg";
+    final output = storage.fileLocation(song, target);
+    if (output == null) {
+      Notify.error("Failed to convert: the song's folder isn't on disk.");
+      return false;
+    }
+    try {
+      await services.platform.mediaTools.convertToOgg(input, output);
+      song.paths.media = target;
+      await SongLibrary.saveSong(song);
+      return true;
+    } on ToxenException catch (error) {
+      Notify.error("Failed to convert to .OGG: ${error.message}");
+      return false;
+    }
   }
 
   @override

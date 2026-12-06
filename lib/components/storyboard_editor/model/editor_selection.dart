@@ -28,40 +28,46 @@ final class EditorSelection {
   bool contains(EventId id) => ids.contains(id);
 
   /// Only [id], made primary (a plain click).
-  static EditorSelection only(EventId id) {
-    // TODO(builder)
-    throw UnimplementedError();
-  }
+  static EditorSelection only(EventId id) =>
+      EditorSelection(ids: {id}, primary: id);
 
   /// This selection with [id] added or taken out (Shift or Ctrl click). An
   /// added id becomes primary. When the primary is taken out, the primary
   /// becomes null.
   EditorSelection toggle(EventId id) {
-    // TODO(builder)
-    throw UnimplementedError();
+    if (ids.contains(id)) {
+      return EditorSelection(
+        ids: {...ids}..remove(id),
+        primary: primary == id ? null : primary,
+      );
+    }
+    return EditorSelection(ids: {...ids, id}, primary: id);
   }
 
   /// This selection with [more] added (a marquee with Shift held).
-  EditorSelection union(Iterable<EventId> more) {
-    // TODO(builder)
-    throw UnimplementedError();
-  }
+  EditorSelection union(Iterable<EventId> more) =>
+      EditorSelection(ids: {...ids, ...more}, primary: primary);
 
   /// This selection without the ids [document] no longer has.
   EditorSelection retainIn(EditorDocument document) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final kept = {
+      for (final id in ids)
+        if (document.byId(id) != null) id,
+    };
+    if (kept.length == ids.length) return this;
+    return EditorSelection(
+      ids: kept,
+      primary: kept.contains(primary) ? primary : null,
+    );
   }
 
   @override
-  bool operator ==(Object other) {
-    // TODO(builder): set equality on ids plus primary
-    throw UnimplementedError();
-  }
+  bool operator ==(Object other) =>
+      other is EditorSelection &&
+      other.primary == primary &&
+      other.ids.length == ids.length &&
+      other.ids.containsAll(ids);
 
   @override
-  int get hashCode {
-    // TODO(builder)
-    throw UnimplementedError();
-  }
+  int get hashCode => Object.hash(primary, Object.hashAllUnordered(ids));
 }

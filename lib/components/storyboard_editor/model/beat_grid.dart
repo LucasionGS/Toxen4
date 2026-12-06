@@ -87,22 +87,36 @@ final class BeatGrid {
 
   /// The grid line of [division] nearest to [ms].
   double snap(double ms) {
-    // TODO(builder)
-    throw UnimplementedError();
+    return offsetMs + ((ms - offsetMs) / stepMs).roundToDouble() * stepMs;
   }
 
   /// The first grid line after [ms]. Pass a negative [steps] to go back
   /// instead.
   double nextStep(double ms, {int steps = 1}) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final index = (ms - offsetMs) / stepMs;
+    final line = switch (steps) {
+      > 0 => (index + _epsilon).floor() + steps,
+      < 0 => (index - _epsilon).ceil() + steps,
+      _ => index.round(),
+    };
+    return offsetMs + line * stepMs;
   }
+
+  // Absorbs floating point drift when a time sits on a line.
+  static const _epsilon = 1e-6;
 
   /// The bar and the beat (1-based) that [ms] falls in.
   ({int bar, int beat}) barBeatAt(double ms) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final beatIndex = ((ms - offsetMs) / beatMs + _epsilon).floor();
+    return _barBeatOfBeat(beatIndex);
   }
+
+  static ({int bar, int beat}) _barBeatOfBeat(int beatIndex) {
+    final bar = _floorDiv(beatIndex, beatsPerBar);
+    return (bar: bar + 1, beat: beatIndex - bar * beatsPerBar + 1);
+  }
+
+  static int _floorDiv(int a, int b) => (a / b).floor();
 
   /// The lines between [startMs] and [endMs] that are at least
   /// [minSpacingMs] apart. Steps are dropped first, then beats, then every
@@ -112,8 +126,45 @@ final class BeatGrid {
     double endMs, {
     required double minSpacingMs,
   }) {
-    // TODO(builder)
-    throw UnimplementedError();
+    // Levels keep fewer lines: 0 every step, 1 beats and bars, 2 bars, then
+    // every 2nd, 4th... bar. `stride` is the distance in steps between the
+    // lines kept.
+    final perBeat = division.perBar > beatsPerBar
+        ? division.perBar ~/ beatsPerBar
+        : 1;
+    var level = 0;
+    var stride = 1;
+    while (stride * stepMs < minSpacingMs - _epsilon && level < 40) {
+      level++;
+      stride = switch (level) {
+        1 => perBeat,
+        2 => division.perBar,
+        _ => division.perBar * (1 << (level - 2)),
+      };
+    }
+    final first = ((startMs - offsetMs) / stepMs / stride - _epsilon).ceil();
+    final last = ((endMs - offsetMs) / stepMs / stride + _epsilon).floor();
+    final lines = <GridLine>[];
+    for (var n = first; n <= last; n++) {
+      final index = n * stride;
+      final (:bar, :beat) = _barBeatOfBeat(
+        _floorDiv(index * beatsPerBar, division.perBar),
+      );
+      final kind = switch (index) {
+        _ when index % division.perBar == 0 => GridLineKind.bar,
+        _ when index % perBeat == 0 => GridLineKind.beat,
+        _ => GridLineKind.step,
+      };
+      lines.add(
+        GridLine(
+          ms: offsetMs + index * stepMs,
+          kind: kind,
+          bar: bar,
+          beat: beat,
+        ),
+      );
+    }
+    return lines;
   }
 
   /// A copy with another [division].

@@ -1,3 +1,4 @@
+import "dart:math" as math;
 import "dart:ui" show Offset, Rect;
 
 import "../model/component_catalog.dart";
@@ -81,8 +82,75 @@ final class LaneLayout {
     Set<String> extraLanes = const {},
     required TimelineMetrics metrics,
   }) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final eventsOf = <String, List<EditorEvent>>{};
+    for (final event in document.events) {
+      (eventsOf[event.component] ??= []).add(event);
+    }
+    for (final component in extraLanes) {
+      eventsOf.putIfAbsent(component, () => []);
+    }
+
+    final order = {
+      for (final category in ComponentCategory.values)
+        category: [
+          for (final component in ComponentCatalog.inCategory(category))
+            component.id,
+        ],
+    };
+    int registryIndex(String component) {
+      final index = order[ComponentCatalog.category(component)]!.indexOf(
+        component,
+      );
+      return index < 0 ? order.length * 1000 : index;
+    }
+
+    final components = eventsOf.keys.toList()
+      ..sort((a, b) {
+        final byCategory = ComponentCatalog.category(a).index
+            .compareTo(ComponentCatalog.category(b).index);
+        if (byCategory != 0) return byCategory;
+        final byRegistry = registryIndex(a).compareTo(registryIndex(b));
+        return byRegistry != 0 ? byRegistry : a.compareTo(b);
+      });
+
+    final lanes = <Lane>[];
+    var top = 0.0;
+    for (final component in components) {
+      final events = eventsOf[component]!;
+      final rowEnds = <Duration>[];
+      final clips = <LaneClip>[];
+      for (final event in events) {
+        final start = event.event.start;
+        var row = rowEnds.indexWhere((end) => end <= start);
+        if (row < 0) {
+          row = rowEnds.length;
+          rowEnds.add(event.event.end);
+        } else {
+          rowEnds[row] = event.event.end;
+        }
+        clips.add(LaneClip(event: event, row: row));
+      }
+      final rowCount = math.max(1, rowEnds.length);
+      final height = clips.isEmpty
+          ? metrics.emptyLaneHeight
+          : rowCount * metrics.rowHeight + 2 * metrics.lanePadding;
+      lanes.add(
+        Lane(
+          component: component,
+          category: ComponentCatalog.category(component),
+          rowCount: rowCount,
+          top: top,
+          height: height,
+          clips: List.unmodifiable(clips),
+        ),
+      );
+      top += height + metrics.laneGap;
+    }
+    return LaneLayout(
+      lanes: List.unmodifiable(lanes),
+      contentHeight: lanes.isEmpty ? 0 : top - metrics.laneGap,
+      metrics: metrics,
+    );
   }
 
   /// The lanes, top to bottom.
@@ -95,21 +163,53 @@ final class LaneLayout {
 
   /// [component]'s lane, or null.
   Lane? laneOf(String component) {
-    // TODO(builder)
-    throw UnimplementedError();
+    for (final lane in lanes) {
+      if (lane.component == component) return lane;
+    }
+    return null;
   }
 
   /// The lane at content y [contentY], or null in a gap or below the last
   /// lane.
   Lane? laneAt(double contentY) {
-    // TODO(builder)
-    throw UnimplementedError();
+    for (final lane in lanes) {
+      if (contentY >= lane.top && contentY < lane.top + lane.height) {
+        return lane;
+      }
+    }
+    return null;
   }
 
   /// The clip of event [id], or null.
   LaneClip? clipOf(EventId id) {
-    // TODO(builder)
-    throw UnimplementedError();
+    for (final lane in lanes) {
+      for (final clip in lane.clips) {
+        if (clip.id == id) return clip;
+      }
+    }
+    return null;
+  }
+
+  Rect _rectIn(
+    Lane lane,
+    LaneClip clip,
+    EditorViewport viewport,
+    double tracksTop,
+  ) {
+    final left = viewport.xOf(clip.event.startMs);
+    final right = viewport.xOf(clip.event.endMs);
+    final top =
+        tracksTop +
+        lane.top -
+        viewport.scrollY +
+        metrics.lanePadding +
+        clip.row * metrics.rowHeight;
+    return Rect.fromLTWH(
+      left,
+      top,
+      math.max(right - left, metrics.minClipWidth),
+      metrics.rowHeight,
+    );
   }
 
   /// [clip]'s rectangle on the canvas. It is at least
@@ -119,8 +219,11 @@ final class LaneLayout {
     EditorViewport viewport, {
     required double tracksTop,
   }) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final lane = laneOf(clip.event.component);
+    if (lane == null) {
+      throw ArgumentError.value(clip, "clip", "The clip isn't in this layout.");
+    }
+    return _rectIn(lane, clip, viewport, tracksTop);
   }
 
   /// What is at canvas [point]. A clip's edges are grabbed within
@@ -134,9 +237,60 @@ final class LaneLayout {
     required double tracksTop,
     Set<EventId> withHandles = const {},
   }) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final time = viewport.timeAt(point.dx);
+    if (point.dy < tracksTop) return RulerHit(time);
+    final contentY = point.dy - tracksTop + viewport.scrollY;
+    if (lanes.isEmpty || contentY >= contentHeight || contentY < 0) {
+      return EmptyHit(time);
+    }
+    // A point in the gap between two lanes belongs to the lane above
+    final lane =
+        laneAt(contentY) ??
+        lanes.lastWhere(
+          (lane) => lane.top <= contentY,
+          orElse: () => lanes.first,
+        );
+
+    final rects = [
+      for (final clip in lane.clips)
+        (clip, _rectIn(lane, clip, viewport, tracksTop)),
+    ];
+    final inRow = rects
+        .where(
+          (entry) => point.dy >= entry.$2.top && point.dy < entry.$2.bottom,
+        )
+        .toList()
+        .reversed
+        .toList();
+
+    if (metrics.handleWidth > 0) {
+      for (final (clip, rect) in inRow) {
+        if (!withHandles.contains(clip.id)) continue;
+        if (point.dx >= rect.left - metrics.handleWidth &&
+            point.dx < rect.left + _grabWidth(rect)) {
+          return ClipHit(time, id: clip.id, part: ClipPart.startEdge);
+        }
+        if (point.dx > rect.right - _grabWidth(rect) &&
+            point.dx <= rect.right + metrics.handleWidth) {
+          return ClipHit(time, id: clip.id, part: ClipPart.endEdge);
+        }
+      }
+    }
+    for (final (clip, rect) in inRow) {
+      if (point.dx < rect.left || point.dx > rect.right) continue;
+      final grab = _grabWidth(rect);
+      final part = point.dx < rect.left + grab
+          ? ClipPart.startEdge
+          : point.dx > rect.right - grab
+          ? ClipPart.endEdge
+          : ClipPart.body;
+      return ClipHit(time, id: clip.id, part: part);
+    }
+    return LaneHit(time, component: lane.component);
   }
+
+  // The edge zone inside a clip. A narrow clip keeps a body in the middle.
+  double _grabWidth(Rect rect) => math.min(metrics.edgeGrab, rect.width / 3);
 
   /// The ids of the clips that a marquee from canvas [rect] touches.
   Set<EventId> clipsIn(
@@ -144,7 +298,14 @@ final class LaneLayout {
     EditorViewport viewport, {
     required double tracksTop,
   }) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final ids = <EventId>{};
+    for (final lane in lanes) {
+      for (final clip in lane.clips) {
+        if (rect.overlaps(_rectIn(lane, clip, viewport, tracksTop))) {
+          ids.add(clip.id);
+        }
+      }
+    }
+    return ids;
   }
 }

@@ -1,3 +1,5 @@
+import "dart:math" as math;
+
 import "package:flutter/foundation.dart";
 
 /// What part of the song the timeline shows: a horizontal scroll and zoom
@@ -14,9 +16,8 @@ import "package:flutter/foundation.dart";
 /// while the song plays.
 class EditorViewport extends ChangeNotifier {
   /// Creates a viewport at the song start.
-  EditorViewport({double msPerPx = defaultMsPerPx}) {
-    // TODO(builder): store msPerPx
-  }
+  EditorViewport({double msPerPx = defaultMsPerPx})
+    : _msPerPx = msPerPx.clamp(minMsPerPx, maxMsPerPx);
 
   /// Zoom limits. A smaller value is zoomed in further.
   static const minMsPerPx = 0.5;
@@ -31,42 +32,44 @@ class EditorViewport extends ChangeNotifier {
   /// How much one zoom step (+/-, a wheel notch) changes [msPerPx].
   static const zoomStep = 1.25;
 
+  // How much of the view may be empty past the song's end, as a fraction of
+  // the view.
+  static const _pastEnd = 0.1;
+
+  // The gap [reveal] leaves, in pixels.
+  static const _revealMargin = 24.0;
+
+  double _scrollMs = 0;
+  double _msPerPx;
+  double _scrollY = 0;
+  double _width = 0;
+  double _height = 0;
+  double _contentHeight = 0;
+  double _durationMs = 0;
+  bool _isFollowing = true;
+
   /// The song time at x = 0. It is never below 0.
-  double get scrollMs {
-    // TODO(builder)
-    throw UnimplementedError();
-  }
+  double get scrollMs => _scrollMs;
 
   /// The zoom, in milliseconds per pixel.
-  double get msPerPx {
-    // TODO(builder)
-    throw UnimplementedError();
-  }
+  double get msPerPx => _msPerPx;
 
   /// The vertical scroll of the lanes, in pixels.
-  double get scrollY {
-    // TODO(builder)
-    throw UnimplementedError();
-  }
+  double get scrollY => _scrollY;
 
   /// The width of the lane area, in pixels.
-  double get width {
-    // TODO(builder)
-    throw UnimplementedError();
-  }
+  double get width => _width;
 
   /// The song time at the right edge.
   double get endMs => scrollMs + width * msPerPx;
 
   /// Whether the view scrolls with the playhead while the song plays.
-  bool get isFollowing {
-    // TODO(builder)
-    throw UnimplementedError();
-  }
+  bool get isFollowing => _isFollowing;
 
   set isFollowing(bool value) {
-    // TODO(builder): notify
-    throw UnimplementedError();
+    if (value == _isFollowing) return;
+    _isFollowing = value;
+    notifyListeners();
   }
 
   /// The x of song time [ms].
@@ -74,6 +77,15 @@ class EditorViewport extends ChangeNotifier {
 
   /// The song time at [x].
   double timeAt(double x) => scrollMs + x * msPerPx;
+
+  double get _maxScrollMs {
+    if (_durationMs <= 0) return double.infinity;
+    return math.max(0, _durationMs - _width * _msPerPx * (1 - _pastEnd));
+  }
+
+  double _clampScroll(double ms) => ms.clamp(0, _maxScrollMs).toDouble();
+
+  double get _maxScrollY => math.max(0, _contentHeight - _height);
 
   /// Records the size the timeline has: the lane area [width], the visible
   /// lane [height], and the [contentHeight] of all lanes. Clamps [scrollY]
@@ -83,61 +95,97 @@ class EditorViewport extends ChangeNotifier {
     required double height,
     required double contentHeight,
   }) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final scrollMs = _scrollMs;
+    final scrollY = _scrollY;
+    final changed =
+        width != _width || height != _height || contentHeight != _contentHeight;
+    _width = width;
+    _height = height;
+    _contentHeight = contentHeight;
+    _scrollMs = _clampScroll(_scrollMs);
+    _scrollY = _scrollY.clamp(0, _maxScrollY).toDouble();
+    if (changed || scrollMs != _scrollMs || scrollY != _scrollY) {
+      notifyListeners();
+    }
   }
 
   /// Sets the song length, which limits horizontal scrolling. The view can
-  /// go a little past the end.
+  /// go a little past the end. A zero length means it is unknown, and then
+  /// there is no limit.
   void setDuration(Duration duration) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final ms = duration.inMicroseconds / 1000;
+    if (ms == _durationMs) return;
+    _durationMs = ms;
+    _scrollMs = _clampScroll(_scrollMs);
+    notifyListeners();
   }
 
   /// Scrolls so [ms] is at x = 0, and stops following.
   void scrollTo(double ms) {
-    // TODO(builder)
-    throw UnimplementedError();
+    _isFollowing = false;
+    _scrollMs = _clampScroll(ms);
+    notifyListeners();
   }
 
   /// Scrolls by [dx] pixels (positive moves later in the song), and stops
   /// following.
-  void scrollByPx(double dx) {
-    // TODO(builder)
-    throw UnimplementedError();
-  }
+  void scrollByPx(double dx) => scrollTo(_scrollMs + dx * _msPerPx);
 
   /// Scrolls the lanes by [dy] pixels.
   void scrollYBy(double dy) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final next = (_scrollY + dy).clamp(0, _maxScrollY).toDouble();
+    if (next == _scrollY) return;
+    _scrollY = next;
+    notifyListeners();
   }
 
   /// Multiplies [msPerPx] by [factor], within the limits, keeping the time
   /// under [anchorX] in place. With no anchor it zooms around the playhead
-  /// while following, otherwise around the centre.
+  /// while following (which sits at [followAnchor] of the width), otherwise
+  /// around the centre.
   void zoomBy(double factor, {double? anchorX}) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final next = (_msPerPx * factor).clamp(minMsPerPx, maxMsPerPx).toDouble();
+    if (next == _msPerPx) return;
+    final anchor = anchorX ?? _width * (_isFollowing ? followAnchor : 0.5);
+    final anchorMs = timeAt(anchor);
+    _msPerPx = next;
+    _scrollMs = _clampScroll(anchorMs - anchor * next);
+    notifyListeners();
   }
 
   /// Zooms and scrolls so that [startMs] to [endMs] fills the width.
   void fit(double startMs, double endMs) {
-    // TODO(builder)
-    throw UnimplementedError();
+    if (_width <= 0) return;
+    final span = math.max(endMs - startMs, 1);
+    _msPerPx = (span / _width).clamp(minMsPerPx, maxMsPerPx).toDouble();
+    _scrollMs = _clampScroll(startMs);
+    notifyListeners();
   }
 
   /// Scrolls the least distance that brings [ms] into view, leaving a small
   /// margin. Used for seeks, nudges and new events.
   void reveal(double ms) {
-    // TODO(builder)
-    throw UnimplementedError();
+    if (_width <= 0) return;
+    final margin = math.min(_revealMargin, _width / 4) * _msPerPx;
+    var next = _scrollMs;
+    if (ms < _scrollMs + margin) {
+      next = ms - margin;
+    } else if (ms > endMs - margin) {
+      next = ms + margin - _width * _msPerPx;
+    }
+    next = _clampScroll(next);
+    if (next == _scrollMs) return;
+    _scrollMs = next;
+    notifyListeners();
   }
 
   /// While following, keeps [playheadMs] at [followAnchor]. Does nothing
   /// when not following. Called once per frame while the song plays.
   void follow(double playheadMs) {
-    // TODO(builder)
-    throw UnimplementedError();
+    if (!_isFollowing) return;
+    final next = _clampScroll(playheadMs - _width * followAnchor * _msPerPx);
+    if (next == _scrollMs) return;
+    _scrollMs = next;
+    notifyListeners();
   }
 }

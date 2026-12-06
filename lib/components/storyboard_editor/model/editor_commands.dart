@@ -1,4 +1,6 @@
 import "../../../toxen/storyboard/storyboard.dart";
+import "../../../toxen/storyboard/storyboard_writer.dart";
+import "component_catalog.dart";
 import "editor_command.dart";
 import "editor_document.dart";
 import "editor_event.dart";
@@ -10,6 +12,28 @@ import "editor_selection.dart";
 
 /// The shortest an edit makes an event.
 const minEventLength = Duration(milliseconds: 1);
+
+Duration _later(Duration a, Duration b) => a > b ? a : b;
+
+Duration _earlier(Duration a, Duration b) => a < b ? a : b;
+
+/// [event] with its start at 0 or later and its length at least
+/// [minEventLength]. Gives the same object when it is fine already.
+StoryboardEvent _normalized(StoryboardEvent event) {
+  final start = _later(event.start, Duration.zero);
+  final end = _later(event.end, start + minEventLength);
+  if (start == event.start && end == event.end) return event;
+  return event.copyWith(start: start, end: end);
+}
+
+/// The selection of a command that made [ids]: one new event is the
+/// primary, several are not.
+EditorSelection _selectionOf(List<EventId> ids) => ids.length == 1
+    ? EditorSelection.only(ids.single)
+    : EditorSelection(ids: ids.toSet());
+
+String _idsKey(Set<EventId> ids) =>
+    (ids.map((id) => id.value).toList()..sort()).join(",");
 
 /// Adds [events] with new ids and selects them (new event, paste, numpad
 /// pulse).
@@ -45,8 +69,19 @@ final class AddEvents extends EditorCommand {
     EditorSelection selection,
     EditContext context,
   ) {
-    // TODO(builder)
-    throw UnimplementedError();
+    if (events.isEmpty) return EditResult(document, selection);
+    final given = ids;
+    final newIds = [
+      for (var i = 0; i < events.length; i++)
+        if (given != null && i < given.length) given[i] else context.newId(),
+    ];
+    final result = document.edit(
+      add: [
+        for (var i = 0; i < events.length; i++)
+          EditorEvent(newIds[i], _normalized(events[i])),
+      ],
+    );
+    return EditResult(result, select ? _selectionOf(newIds) : selection);
   }
 }
 
@@ -66,8 +101,13 @@ final class DeleteEvents extends EditorCommand {
     EditorSelection selection,
     EditContext context,
   ) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final present = {
+      for (final id in ids)
+        if (document.byId(id) != null) id,
+    };
+    if (present.isEmpty) return EditResult(document, selection);
+    final result = document.edit(remove: present);
+    return EditResult(result, selection.retainIn(result));
   }
 }
 
@@ -86,10 +126,7 @@ final class MoveEvents extends EditorCommand {
   String get label => ids.length == 1 ? "Move event" : "Move events";
 
   @override
-  Object? get coalesceKey {
-    // TODO(builder): "nudge:<sorted ids>" when isNudge, else null
-    throw UnimplementedError();
-  }
+  Object? get coalesceKey => isNudge ? "nudge:${_idsKey(ids)}" : null;
 
   @override
   EditResult apply(
@@ -97,8 +134,23 @@ final class MoveEvents extends EditorCommand {
     EditorSelection selection,
     EditContext context,
   ) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final targets = document.byIds(ids);
+    if (targets.isEmpty) return EditResult(document, selection);
+    // The events are sorted by start, so the first one starts earliest
+    final shift = _later(delta, -targets.first.event.start);
+    if (shift == Duration.zero) return EditResult(document, selection);
+    return EditResult(
+      document.edit(
+        replace: {
+          for (final target in targets)
+            target.id: target.event.copyWith(
+              start: target.event.start + shift,
+              end: target.event.end + shift,
+            ),
+        },
+      ),
+      selection,
+    );
   }
 }
 
@@ -117,10 +169,8 @@ final class SetEventTimes extends EditorCommand {
   String get label => "Change event time";
 
   @override
-  Object? get coalesceKey {
-    // TODO(builder): "times:<id>:<start?><end?>" so typing in one field merges
-    throw UnimplementedError();
-  }
+  Object? get coalesceKey =>
+      "times:${id.value}:${start != null ? "s" : ""}${end != null ? "e" : ""}";
 
   @override
   EditResult apply(
@@ -128,8 +178,25 @@ final class SetEventTimes extends EditorCommand {
     EditorSelection selection,
     EditContext context,
   ) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final target = document.byId(id);
+    if (target == null) return EditResult(document, selection);
+    final old = target.event;
+    var newStart = start ?? old.start;
+    var newEnd = end ?? old.end;
+    if (start != null && end == null) {
+      newStart = _earlier(newStart, newEnd - minEventLength);
+    }
+    newStart = _later(newStart, Duration.zero);
+    newEnd = _later(newEnd, newStart + minEventLength);
+    if (newStart == old.start && newEnd == old.end) {
+      return EditResult(document, selection);
+    }
+    return EditResult(
+      document.edit(
+        replace: {id: old.copyWith(start: newStart, end: newEnd)},
+      ),
+      selection,
+    );
   }
 }
 
@@ -158,8 +225,27 @@ final class DuplicateEvents extends EditorCommand {
     EditorSelection selection,
     EditContext context,
   ) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final targets = document.byIds(ids);
+    if (targets.isEmpty) return EditResult(document, selection);
+    // The events are sorted by start, so the first one starts earliest
+    final firstStart = targets.first.event.start;
+    var lastEnd = firstStart;
+    for (final target in targets) {
+      lastEnd = _later(lastEnd, target.event.end);
+    }
+    final wanted = offset ?? _later(lastEnd - firstStart, minEventLength);
+    final shift = _later(wanted, -firstStart);
+    final copies = [
+      for (final target in targets)
+        EditorEvent(
+          copyIds?[target.id] ?? context.newId(),
+          _normalized(copyEvent(target.event, shift: shift)),
+        ),
+    ];
+    return EditResult(
+      document.edit(add: copies),
+      _selectionOf([for (final copy in copies) copy.id]),
+    );
   }
 }
 
@@ -182,8 +268,21 @@ final class SplitEvent extends EditorCommand {
     EditorSelection selection,
     EditContext context,
   ) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final target = document.byId(id);
+    if (target == null) return EditResult(document, selection);
+    final event = target.event;
+    if (at - event.start < minEventLength || event.end - at < minEventLength) {
+      return EditResult(document, selection);
+    }
+    final rightId = context.newId();
+    final right = copyEvent(event).copyWith(start: at);
+    return EditResult(
+      document.edit(
+        replace: {id: event.copyWith(end: at)},
+        add: [EditorEvent(rightId, right)],
+      ),
+      EditorSelection.only(rightId),
+    );
   }
 }
 
@@ -205,8 +304,27 @@ final class SetComponent extends EditorCommand {
     EditorSelection selection,
     EditContext context,
   ) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final registered = ComponentCatalog.component(component);
+    final keep = registered == null
+        ? null
+        : {for (final argument in registered.arguments) argument.identifier};
+    final replace = <EventId, StoryboardEvent>{};
+    for (final target in document.byIds(ids)) {
+      if (target.component == component) continue;
+      replace[target.id] = target.event.copyWith(
+        component: component,
+        // A component the registry doesn't know has no arguments to match
+        // against, so its data stays
+        data: keep == null
+            ? target.event.data
+            : {
+                for (final entry in target.event.data.entries)
+                  if (keep.contains(entry.key)) entry.key: entry.value,
+              },
+      );
+    }
+    if (replace.isEmpty) return EditResult(document, selection);
+    return EditResult(document.edit(replace: replace), selection);
   }
 }
 
@@ -227,10 +345,7 @@ final class SetArgument extends EditorCommand {
   String get label => "Change $identifier";
 
   @override
-  Object? get coalesceKey {
-    // TODO(builder): "arg:<sorted ids>:<identifier>"
-    throw UnimplementedError();
-  }
+  Object? get coalesceKey => "arg:${_idsKey(ids)}:$identifier";
 
   @override
   EditResult apply(
@@ -238,8 +353,25 @@ final class SetArgument extends EditorCommand {
     EditorSelection selection,
     EditContext context,
   ) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final replace = <EventId, StoryboardEvent>{};
+    for (final target in document.byIds(ids)) {
+      final data = target.event.data;
+      if (value == null) {
+        if (!data.containsKey(identifier)) continue;
+      } else if (data.containsKey(identifier) &&
+          storyboardValuesEqual(data[identifier], value)) {
+        continue;
+      }
+      final changed = Map<String, Object?>.of(data);
+      if (value == null) {
+        changed.remove(identifier);
+      } else {
+        changed[identifier] = copyValue(value);
+      }
+      replace[target.id] = target.event.copyWith(data: changed);
+    }
+    if (replace.isEmpty) return EditResult(document, selection);
+    return EditResult(document.edit(replace: replace), selection);
   }
 }
 
@@ -260,8 +392,13 @@ final class SetOnce extends EditorCommand {
     EditorSelection selection,
     EditContext context,
   ) {
-    // TODO(builder)
-    throw UnimplementedError();
+    final replace = {
+      for (final target in document.byIds(ids))
+        if (target.event.once != once)
+          target.id: target.event.copyWith(once: once),
+    };
+    if (replace.isEmpty) return EditResult(document, selection);
+    return EditResult(document.edit(replace: replace), selection);
   }
 }
 
@@ -286,7 +423,21 @@ final class SetTempo extends EditorCommand {
     EditorSelection selection,
     EditContext context,
   ) {
-    // TODO(builder): ignore a bpm that isn't finite and positive
-    throw UnimplementedError();
+    final newBpm = bpm;
+    final newOffset = bpmOffset;
+    final isBpmValid =
+        newBpm != null &&
+        newBpm.isFinite &&
+        newBpm > 0 &&
+        newBpm != document.bpm;
+    final isOffsetNew = newOffset != null && newOffset != document.bpmOffset;
+    if (!isBpmValid && !isOffsetNew) return EditResult(document, selection);
+    return EditResult(
+      document.withTempo(
+        bpm: isBpmValid ? newBpm : null,
+        bpmOffset: isOffsetNew ? newOffset : null,
+      ),
+      selection,
+    );
   }
 }
