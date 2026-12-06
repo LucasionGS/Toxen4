@@ -70,7 +70,10 @@ class _ComponentPickerState extends State<ComponentPicker> {
         (
           category: category,
           components: [
-            for (final component in ComponentCatalog.inCategory(category))
+            for (final component in ComponentCatalog.inCategory(
+              category,
+              includeAliases: false,
+            ))
               if (_matches(component, query)) component,
           ],
         ),

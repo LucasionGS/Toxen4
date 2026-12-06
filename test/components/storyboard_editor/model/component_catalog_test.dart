@@ -59,6 +59,17 @@ void main() {
       expect(ComponentCatalog.name("text"), "Text");
     });
 
+    test("inCategory leaves the aliases out when asked", () {
+      final all = ComponentCatalog.inCategory(ComponentCategory.background);
+      final pickable = ComponentCatalog.inCategory(
+        ComponentCategory.background,
+        includeAliases: false,
+      );
+      expect(all.map((c) => c.id), contains("background"));
+      expect(pickable.map((c) => c.id), isNot(contains("background")));
+      expect(pickable.map((c) => c.id), contains("setBackground"));
+    });
+
     test("inCategory keeps the registry order", () {
       final ids = [
         for (final c in ComponentCatalog.inCategory(ComponentCategory.pulse))

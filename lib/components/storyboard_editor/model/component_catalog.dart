@@ -104,11 +104,23 @@ abstract final class ComponentCatalog {
   static String name(String componentId) =>
       component(componentId)?.name ?? componentId;
 
-  /// The registered components of [category], in registry order.
-  static List<StoryboardComponent> inCategory(ComponentCategory category) {
+  /// Ids registered only so files that use them still load, under another
+  /// id that does the same: `background` is the name Toxen3's docs gave
+  /// `setBackground`. The picker leaves them out so each component is
+  /// offered once.
+  static const aliases = {"background"};
+
+  /// The registered components of [category], in registry order. Without
+  /// [includeAliases], the [aliases] are left out.
+  static List<StoryboardComponent> inCategory(
+    ComponentCategory category, {
+    bool includeAliases = true,
+  }) {
     return [
       for (final component in storyboardComponents)
-        if (ComponentCatalog.category(component.id) == category) component,
+        if (ComponentCatalog.category(component.id) == category &&
+            (includeAliases || !aliases.contains(component.id)))
+          component,
     ];
   }
 
