@@ -1,5 +1,10 @@
 import "package:material_ui/material_ui.dart";
 
+import "../../../theme/toxen_colors.dart";
+import "../../../theme/toxen_metrics.dart";
+import "../../background/background_stack.dart";
+import "../../shell/toxen_scope.dart";
+
 /// The live preview in the editor's preview area: the app's
 /// `BackgroundStack` driving the shared scene (`ToxenScope.of(context)
 /// .background`), clipped with rounded corners, so the storyboard,
@@ -14,7 +19,17 @@ class StoryboardPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // TODO(builder)
-    return const SizedBox.expand();
+    final colors = context.toxenColors;
+    final radius = BorderRadius.circular(ToxenMetrics.radiusMd);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(color: colors.borderPrimary),
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: BackgroundStack(scene: ToxenScope.of(context).background),
+      ),
+    );
   }
 }

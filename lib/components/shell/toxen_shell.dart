@@ -96,23 +96,41 @@ class _DesktopShell extends StatelessWidget {
         );
         return Stack(
           children: [
-            Positioned.fill(child: BackgroundStack(scene: services.background)),
+            // The storyboard editor previews in its own stack, and only one
+            // may tick the scene
+            Positioned.fill(
+              child: ListenableBuilder(
+                listenable: shell,
+                builder: (context, _) =>
+                    shell.mode == InteractionMode.storyboardEditor
+                    ? const SizedBox.shrink()
+                    : BackgroundStack(scene: services.background),
+              ),
+            ),
             const Positioned.fill(child: StoryboardEditor()),
             // The mini-player docks the controls full width at the bottom
             Positioned.fill(
               child: ListenableBuilder(
-                listenable: services.platform.window,
+                listenable: Listenable.merge([shell, services.platform.window]),
                 builder: (context, _) => Stack(
                   children: [
-                    if (services.platform.window.isMiniplayer)
-                      Positioned(left: 0, right: 0, bottom: 0, child: controls)
-                    else
-                      Positioned(
-                        left: (body.width - controlsWidth) / 2,
-                        width: controlsWidth,
-                        bottom: window.height * _controlsBottomFactor,
-                        child: controls,
-                      ),
+                    // The editor has its own transport
+                    if (shell.mode != InteractionMode.storyboardEditor) ...[
+                      if (services.platform.window.isMiniplayer)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: controls,
+                        )
+                      else
+                        Positioned(
+                          left: (body.width - controlsWidth) / 2,
+                          width: controlsWidth,
+                          bottom: window.height * _controlsBottomFactor,
+                          child: controls,
+                        ),
+                    ],
                   ],
                 ),
               ),

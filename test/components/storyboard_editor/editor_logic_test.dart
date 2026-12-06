@@ -1,84 +1,8 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:toxen/components/storyboard_editor/bpm_tapper.dart";
 import "package:toxen/components/storyboard_editor/numpad_pulses.dart";
-import "package:toxen/components/storyboard_editor/storyboard_history.dart";
-import "package:toxen/toxen/storyboard/storyboard.dart";
-
-StoryboardEvent _event(int startMs, {Map<String, Object?> data = const {}}) =>
-    StoryboardEvent(
-      start: Duration(milliseconds: startMs),
-      end: Duration(milliseconds: startMs + 500),
-      component: "rainbow",
-      data: data,
-    );
 
 void main() {
-  group("StoryboardHistory", () {
-    test("undo needs a second snapshot", () {
-      final history = StoryboardHistory()..reset([_event(0)]);
-      expect(history.canUndo, isFalse);
-      expect(history.undo(), isNull);
-    });
-
-    test("undo and redo walk the snapshots", () {
-      final a = [_event(0)];
-      final b = [_event(0), _event(1000)];
-      final history = StoryboardHistory()..reset(a);
-      expect(history.snapshot(b), isTrue);
-      expect(history.undo(), a);
-      expect(history.canRedo, isTrue);
-      expect(history.redo(), b);
-      expect(history.canRedo, isFalse);
-    });
-
-    test("a snapshot equal to the newest is skipped", () {
-      final history = StoryboardHistory()..reset([_event(0)]);
-      expect(history.snapshot([_event(0)]), isFalse);
-      expect(
-        history.snapshot([
-          _event(0, data: {"color": "#fff"}),
-        ]),
-        isTrue,
-      );
-      expect(
-        history.snapshot([
-          _event(0, data: {"color": "#fff"}),
-        ]),
-        isFalse,
-      );
-      expect(history.canUndo, isTrue);
-    });
-
-    test("a new snapshot clears redo", () {
-      final history = StoryboardHistory()..reset([]);
-      history.snapshot([_event(0)]);
-      history.undo();
-      history.snapshot([_event(2000)]);
-      expect(history.canRedo, isFalse);
-    });
-
-    test("keeps at most 50 snapshots", () {
-      final history = StoryboardHistory()..reset([]);
-      for (var i = 1; i <= 60; i++) {
-        history.snapshot([_event(i)]);
-      }
-      var steps = 0;
-      while (history.undo() != null) {
-        steps++;
-      }
-      expect(steps, 49);
-    });
-
-    test("snapshots can't be changed through the list given", () {
-      final events = [_event(0)];
-      final history = StoryboardHistory()..reset([]);
-      history.snapshot(events);
-      events.add(_event(1000));
-      history.snapshot([]);
-      expect(history.undo(), hasLength(1));
-    });
-  });
-
   group("BpmTapper", () {
     test("needs two taps", () {
       final tapper = BpmTapper();

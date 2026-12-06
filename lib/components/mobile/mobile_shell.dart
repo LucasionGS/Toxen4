@@ -178,6 +178,9 @@ class _MobileShellState extends State<MobileShell> {
     if (ui.isHeroOpen && !showMini) {
       SchedulerBinding.instance.addPostFrameCallback((_) => ui.closeHero());
     }
+    if (shell.mode == InteractionMode.storyboardEditor) {
+      return _buildEditor(context);
+    }
     return switch (formFactor) {
       MobileFormFactor.phone => _buildPhone(
         context,
@@ -195,6 +198,28 @@ class _MobileShellState extends State<MobileShell> {
       ),
       MobileFormFactor.twoPane => _buildTwoPane(context, services),
     };
+  }
+
+  /// The storyboard editor takes the whole body: no tab bar, rail, mini
+  /// player or background, since the editor previews in its own stack.
+  Widget _buildEditor(BuildContext context) {
+    final safe = MediaQuery.viewPaddingOf(context);
+    _setNotifyInset(0);
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: ColoredBox(color: context.toxenColors.primaryBg),
+        ),
+        Positioned(
+          left: safe.left,
+          right: safe.right,
+          top: 0,
+          bottom: safe.bottom,
+          child: const StoryboardEditor(),
+        ),
+        const Positioned.fill(child: LoadingScreen()),
+      ],
+    );
   }
 
   /// An upright phone: the tab bar at the bottom, the mini player above it.
@@ -228,13 +253,6 @@ class _MobileShellState extends State<MobileShell> {
             scene: services.background,
             bottomInset: ToxenMetrics.mobileMiniPlayerHeight,
           ),
-        ),
-        Positioned(
-          left: safe.left,
-          right: safe.right,
-          top: 0,
-          bottom: navHeight,
-          child: const StoryboardEditor(),
         ),
         if (shell.isPanelOpen && !shell.isPanelHidden)
           Positioned(
@@ -312,13 +330,6 @@ class _MobileShellState extends State<MobileShell> {
             scene: services.background,
             bottomInset: ToxenMetrics.mobileMiniPlayerHeight + safe.bottom,
           ),
-        ),
-        Positioned(
-          left: railWidth,
-          right: safe.right,
-          top: 0,
-          bottom: safe.bottom,
-          child: const StoryboardEditor(),
         ),
         if (shell.isPanelOpen && !shell.isPanelHidden)
           Positioned(
@@ -407,13 +418,6 @@ class _MobileShellState extends State<MobileShell> {
           top: 0,
           bottom: 0,
           child: BackgroundStack(scene: services.background),
-        ),
-        Positioned(
-          left: railWidth,
-          right: safe.right,
-          top: 0,
-          bottom: safe.bottom,
-          child: const StoryboardEditor(),
         ),
         if (isPlayerMode)
           AnimatedPositioned(

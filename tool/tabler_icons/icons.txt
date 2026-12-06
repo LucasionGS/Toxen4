@@ -1,6 +1,9 @@
+activity
+adjustments
 alert-circle
 alert-triangle
 align-center
+arrow-autofit-right
 arrow-back
 arrow-back-up
 arrow-down-circle
@@ -67,15 +70,20 @@ grip-vertical
 guitar-pick
 heading
 heartbeat
+help
 info-circle
+keyboard
 language
 layout-grid
 layout-navbar-expand
 link
 list
+magnet
+magnet-off
 mail-opened
 maximize
 menu-2
+metronome
 microphone
 minimize
 minus
@@ -86,6 +94,7 @@ photo
 player-pause
 player-play
 player-skip-back
+player-skip-forward
 player-stop
 playlist
 plug
@@ -98,6 +107,7 @@ search
 select
 settings
 shield-check
+sparkles
 stack-2
 star
 sun
@@ -112,7 +122,10 @@ user-minus
 user-plus
 users
 wand
+wave-sine
 wave-square
 window-maximize
 window-minimize
 x
+zoom-in
+zoom-out
