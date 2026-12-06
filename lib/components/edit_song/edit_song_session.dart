@@ -117,6 +117,7 @@ class EditSongSession extends ChangeNotifier {
   void _changed(bool save, bool debounced) {
     _isDirty = true;
     if (!_isDisposed) notifyListeners();
+    SongLibrary.markEdited(song);
     if (debounced) {
       _debounce?.cancel();
       _debounce = Timer(_debounceDelay, () => unawaited(commit()));

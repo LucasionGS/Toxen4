@@ -42,6 +42,16 @@ abstract final class SongLibrary {
   static Listenable get listenable => _signal;
   static final _signal = ChangeSignal();
 
+  /// Notifies when a song is edited in place (Edit Song), as the edit is
+  /// made and before it is saved, so what shows the song (the background,
+  /// the visualizer) follows at once. [listenable] doesn't, as the list of
+  /// songs stays the same.
+  static Listenable get edits => _edits;
+  static final _edits = ChangeSignal();
+
+  /// Tells [edits] listeners that [song]'s info changed in memory.
+  static void markEdited(Song song) => _edits.notify();
+
   /// Progress of the running [load] as song folders read and the total, or
   /// `null` while no load runs or before the first folder is read. Every
   /// load reports here, whoever started it, so the shell's loading screen

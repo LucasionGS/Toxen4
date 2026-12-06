@@ -57,6 +57,19 @@ void main() {
     expect(saved["uid"], "song-a");
   });
 
+  test("an edit tells SongLibrary.edits at once, before it is saved", () async {
+    await SongLibrary.load(LocalSongStorage(library));
+    var edits = 0;
+    void listener() => edits++;
+    SongLibrary.edits.addListener(listener);
+    addTearDown(() => SongLibrary.edits.removeListener(listener));
+    final session = EditSongSession(SongLibrary.getSong("song-a")!);
+    session.setPath("background", "b.jpg", save: false);
+    expect(edits, 1);
+    expect(SongLibrary.getSong("song-a")!.paths.background, "b.jpg");
+    session.dispose();
+  });
+
   test("a read-only library is not written", () async {
     final before = info().readAsStringSync();
     await SongLibrary.load(LocalSongStorage(library, isReadOnly: true));

@@ -61,6 +61,7 @@ class BackgroundScene extends ChangeNotifier {
       Settings.listenable,
       Playlists.listenable,
       SongLibrary.listenable,
+      SongLibrary.edits,
       Themes.listenable,
       player,
       player.queue,
