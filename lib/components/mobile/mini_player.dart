@@ -108,14 +108,18 @@ class _MiniPlayerState extends State<MiniPlayer> {
     _pull?.start();
   }
 
+  // Only the start checks for a song: one that goes away mid-swipe must
+  // still end the pull, or the hero stays half raised
   void _onDragUpdate(DragUpdateDetails details) {
-    if (player.current == null) return;
     _dragDy += details.delta.dy;
     _pull?.update(details.delta.dy);
   }
 
   void _onDragEnd(DragEndDetails details) {
-    if (player.current == null) return;
+    if (player.current == null) {
+      _onDragCancel();
+      return;
+    }
     final velocity = details.primaryVelocity ?? 0;
     final pull = _pull;
     _pull = null;

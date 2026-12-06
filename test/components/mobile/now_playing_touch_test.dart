@@ -273,6 +273,36 @@ void main() {
     });
   });
 
+  group("mini player swipe up, song gone", () {
+    testWidgets("a song that goes away mid-swipe lets the player fall back", (
+      tester,
+    ) async {
+      var opened = 0;
+      await pumpPhone(
+        tester,
+        Stack(
+          children: [
+            Positioned.fill(child: HeroPlayer(isOpen: false, onClose: () {})),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: MiniPlayer(player: player, onOpen: () => opened++),
+            ),
+          ],
+        ),
+      );
+      final gesture = await slowDrag(
+        tester,
+        tester.getCenter(find.text("Playing now")),
+        const Offset(0, -420),
+      );
+      player.playing = null;
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(opened, 0);
+      expect(find.byType(NowPlayingView), findsNothing);
+    });
+  });
+
   group("More sheet", () {
     testWidgets("follows a slow drag, springs back, and closes past 35 %", (
       tester,
