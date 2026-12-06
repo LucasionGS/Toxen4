@@ -124,6 +124,11 @@ class _SubtitleTimestampInputState extends State<SubtitleTimestampInput> {
                 selectionColor: colors.accentColorActive,
                 keyboardType: TextInputType.datetime,
                 inputFormatters: [
+                  // An SRT time ("00:01:02,500") pastes with a comma
+                  TextInputFormatter.withFunction(
+                    (old, value) =>
+                        value.copyWith(text: value.text.replaceAll(",", ".")),
+                  ),
                   FilteringTextInputFormatter.allow(RegExp(r"[0-9:.\s]")),
                 ],
                 onSubmitted: (_) => _focus.unfocus(),
