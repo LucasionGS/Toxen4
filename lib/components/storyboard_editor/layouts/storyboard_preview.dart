@@ -7,8 +7,11 @@ import "../../shell/toxen_scope.dart";
 
 /// The live preview in the editor's preview area: the app's
 /// `BackgroundStack` driving the shared scene (`ToxenScope.of(context)
-/// .background`), clipped with rounded corners, so the storyboard,
-/// visualizer and subtitles draw at the preview's size.
+/// .background`), clipped with rounded corners.
+///
+/// The storyboard places text and effects in window pixels, as Toxen3 does,
+/// so the scene is laid out at the window's size and scaled down to fit:
+/// the preview shows what playback will show, not a crop of it.
 ///
 /// Only one `BackgroundStack` may tick the scene at a time, so the shells
 /// don't build their full-window one while
@@ -21,14 +24,27 @@ class StoryboardPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
     final radius = BorderRadius.circular(ToxenMetrics.radiusMd);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        border: Border.all(color: colors.borderPrimary),
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: BackgroundStack(scene: ToxenScope.of(context).background),
+    final window = MediaQuery.sizeOf(context);
+    return Center(
+      child: AspectRatio(
+        aspectRatio: window.width / window.height,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(color: colors.borderPrimary),
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: FittedBox(
+              child: SizedBox.fromSize(
+                size: window,
+                child: BackgroundStack(
+                  scene: ToxenScope.of(context).background,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
