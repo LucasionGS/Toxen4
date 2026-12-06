@@ -8,6 +8,7 @@ import "../../toxen/song.dart";
 import "../shell/toxen_scope.dart";
 import "storyboard_editor_host.dart";
 import "storyboard_editor_session.dart";
+import "waveform/waveform_source_factory.dart";
 
 /// Wires one storyboard editor into the app (Toxen3 `setMode(
 /// "StoryboardEditor")`; `SB-24`): the shell mode, the player's editor
@@ -20,7 +21,13 @@ import "storyboard_editor_session.dart";
 class StoryboardEditorController {
   StoryboardEditorController._(this.services, this.song)
     : host = PlayerStoryboardEditorHost(services, song) {
-    session = StoryboardEditorSession(host: host);
+    session = StoryboardEditorSession(
+      host: host,
+      waveform: createWaveformSource(
+        mediaTools: services.platform.mediaTools,
+        appData: services.platform.appData,
+      ),
+    );
   }
 
   /// The editor that is open, or null. The shell shows the editor while set.

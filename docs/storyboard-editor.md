@@ -61,6 +61,12 @@ lib/components/storyboard_editor/
     storyboard_preview.dart         StoryboardPreview (BackgroundStack on the shared scene)
   waveform/
     waveform_source.dart            WaveformSource, WaveformPeaks, NoWaveformSource (implemented)
+    decoded_waveform_source.dart    DecodedWaveformSource over a WaveformDecoder, with a WaveformCache (implemented)
+    peak_reducer.dart               PeakReducer: 16-bit PCM chunks -> normalised 10 ms peaks
+    waveform_cache.dart             WaveformMedia, WaveformCache (app data `waveforms/<hash>.peaks`, keyed by path, size, mtime)
+    io_waveform_decoder.dart        IoWaveformDecoder: ffmpeg piped s16le at 8 kHz, else the Rust decoder to a temp WAV
+    wav_peaks.dart                  reduceWavFile (run in an isolate)
+    waveform_source_factory*.dart   createWaveformSource: io builds the real source, web gives NoWaveformSource
 ```
 
 Old files that go away: `editor_toolbar.dart`, `event_dialog.dart`, `timeline_canvas.dart`, `timeline_geometry.dart`, `storyboard_history.dart` and `bpm_finder.dart`, plus `test/components/storyboard_editor/timeline_geometry_test.dart` and the `StoryboardHistory` group in `editor_logic_test.dart`. Parcel D deletes them when it rewrites the controller and the entry widget. Until then the old editor still runs, and the new files sit beside it.
