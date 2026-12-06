@@ -236,6 +236,22 @@ void main() {
       expect(toast.bottom, lessThanOrEqualTo(controls(tester).top));
     });
 
+    testWidgets("a toast with an action lays out its button", (tester) async {
+      await pumpShell(tester);
+      var undone = false;
+      Notify.notify(
+        message: "Removed from the queue.",
+        expiresIn: null,
+        actions: [ToastAction(label: "Undo", onPressed: () => undone = true)],
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.text("Undo")).width, greaterThan(10));
+      await tester.tap(find.text("Undo"));
+      expect(undone, isTrue);
+    });
+
     testWidgets("info takes the info colour", (tester) async {
       await pumpShell(tester);
       Notify.log("Library reloaded.", expiresIn: null);

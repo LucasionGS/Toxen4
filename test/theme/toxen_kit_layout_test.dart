@@ -24,8 +24,23 @@ void main() {
         tester,
         const SizedBox(width: 120, child: ToxenButton(label: longLabel)),
       );
+      // Learnt after layout, so the tooltip comes a frame later
+      await tester.pump();
       final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
       expect(tooltip.message, longLabel);
+    });
+
+    testWidgets("lays out inside IntrinsicWidth, as a toast's actions do", (
+      tester,
+    ) async {
+      await pumpKit(
+        tester,
+        const Center(
+          child: IntrinsicWidth(child: ToxenButton(label: "Undo")),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.text("Undo")).width, greaterThan(10));
     });
 
     testWidgets("has no tooltip when the label fits", (tester) async {

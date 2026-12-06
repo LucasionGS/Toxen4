@@ -1,3 +1,4 @@
+import "package:flutter/rendering.dart";
 import "package:material_ui/material_ui.dart";
 
 import "../toxen_colors.dart";
@@ -264,34 +265,88 @@ class _Content extends StatelessWidget {
 
 /// The label of a button: one line, cut with an ellipsis, and in a tooltip
 /// with the full text when it is cut and [showFullLabel] is set.
-class _LabelText extends StatelessWidget {
+///
+/// Whether it is cut is learnt after layout rather than with a
+/// `LayoutBuilder`, which can't answer the intrinsic sizes that a button in
+/// an `IntrinsicWidth` (a toast's actions) is asked for.
+class _LabelText extends StatefulWidget {
   const _LabelText(this.text, {required this.showFullLabel});
 
   final String text;
   final bool showFullLabel;
 
-  bool _isCut(BuildContext context, double maxWidth) {
+  @override
+  State<_LabelText> createState() => _LabelTextState();
+}
+
+class _LabelTextState extends State<_LabelText> {
+  bool _isCut = false;
+  TextStyle _style = const TextStyle();
+  TextDirection _direction = TextDirection.ltr;
+  TextScaler _scaler = TextScaler.noScaling;
+
+  void _onLaidOut(double maxWidth) {
     final painter = TextPainter(
-      text: TextSpan(text: text, style: DefaultTextStyle.of(context).style),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
+      text: TextSpan(text: widget.text, style: _style),
+      textDirection: _direction,
+      textScaler: _scaler,
       maxLines: 1,
     )..layout();
-    final width = painter.width;
+    final isCut = maxWidth.isFinite && painter.width > maxWidth + 0.5;
     painter.dispose();
-    return width > maxWidth + 0.5;
+    if (isCut == _isCut) return;
+    // Layout can't rebuild; the tooltip follows in the next frame
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _isCut != isCut) setState(() => _isCut = isCut);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final label = Text(text, softWrap: false, overflow: TextOverflow.ellipsis);
-    if (!showFullLabel) return label;
-    return LayoutBuilder(
-      builder: (context, constraints) =>
-          constraints.hasBoundedWidth && _isCut(context, constraints.maxWidth)
-          ? ToxenTooltip(message: text, child: label)
-          : label,
+    final label = Text(
+      widget.text,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
     );
+    if (!widget.showFullLabel) return label;
+    _style = DefaultTextStyle.of(context).style;
+    _direction = Directionality.of(context);
+    _scaler = MediaQuery.textScalerOf(context);
+    final measured = _AfterLayout(onLayout: _onLaidOut, child: label);
+    return _isCut
+        ? ToxenTooltip(message: widget.text, child: measured)
+        : measured;
+  }
+}
+
+/// Tells [onLayout] the width its child was allowed, after each layout.
+class _AfterLayout extends SingleChildRenderObjectWidget {
+  const _AfterLayout({required this.onLayout, required super.child});
+
+  final ValueChanged<double> onLayout;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderAfterLayout(onLayout);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderAfterLayout renderObject,
+  ) {
+    renderObject.onLayout = onLayout;
+  }
+}
+
+class _RenderAfterLayout extends RenderProxyBox {
+  _RenderAfterLayout(this.onLayout);
+
+  ValueChanged<double> onLayout;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    onLayout(constraints.maxWidth);
   }
 }
 
