@@ -1,3 +1,4 @@
+import "package:flutter/rendering.dart" show OverflowBoxFit;
 import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_icon.dart";
@@ -515,13 +516,17 @@ class _NarrowClip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
+      // The same widgets either way, so crossing [minWidth] while the strip
+      // animates keeps the item's state
       builder: (context, constraints) {
-        if (constraints.maxWidth >= minWidth) return child;
+        final isNarrow = constraints.maxWidth < minWidth;
         return ClipRect(
+          clipBehavior: isNarrow ? Clip.hardEdge : Clip.none,
           child: OverflowBox(
             alignment: AlignmentDirectional.centerStart,
-            minWidth: minWidth,
-            maxWidth: minWidth,
+            minWidth: isNarrow ? minWidth : constraints.minWidth,
+            maxWidth: isNarrow ? minWidth : constraints.maxWidth,
+            fit: OverflowBoxFit.deferToChild,
             child: child,
           ),
         );

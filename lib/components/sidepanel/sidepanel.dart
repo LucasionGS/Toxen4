@@ -108,6 +108,15 @@ class _SidepanelState extends State<Sidepanel>
       _shell.removeListener(_onShellChanged);
       _openCurve.removeListener(_publishOpen);
     }
+    if (_dragWidth != null) {
+      // Gone mid-resize (an editor or the mini player took over): the
+      // controls mustn't keep the dragged width. After the frame, as the
+      // tree is locked while it unmounts
+      final shell = _shell;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        shell.panelDragWidth.value = null;
+      });
+    }
     _hovered.dispose();
     _openCurve.dispose();
     _open.dispose();
