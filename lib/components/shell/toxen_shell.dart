@@ -178,12 +178,14 @@ class _DesktopControlsState extends State<_DesktopControls> {
   final _panelSettings = Settings.listenableFor(const [
     SettingKeys.panelWidth,
     SettingKeys.panelDirection,
+    SettingKeys.panelVerticalTransition,
   ]);
 
   Widget? _controls;
   double _height = 0;
   double _bottom = 0;
   bool _isShown = false;
+  bool _fits = true;
 
   @override
   void dispose() {
@@ -200,7 +202,8 @@ class _DesktopControlsState extends State<_DesktopControls> {
   void _publishInset() {
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      Notify.bottomInset.value = _isShown ? _bottom + _height : 0;
+      // Faded-out controls leave the toasts nothing to clear
+      Notify.bottomInset.value = _isShown && _fits ? _bottom + _height : 0;
     });
   }
 
@@ -247,14 +250,19 @@ class _DesktopControlsState extends State<_DesktopControls> {
           );
         }
         final body = widget.body;
+        final openWidth = Sidepanel.openWidthFor(
+          body,
+          shell.panelDragWidth.value ?? Settings.get(SettingKeys.panelWidth),
+        );
+        final fraction = shell.panelOpenFraction.value.clamp(0.0, 1.0);
+        // A vertical panel rises at its full width, so the controls move
+        // aside at once (animated) instead of with the slide
+        final isVertical = Settings.get(SettingKeys.panelVerticalTransition);
         final cover = shell.isPanelHidden
             ? 0.0
-            : Sidepanel.openWidthFor(
-                    body,
-                    shell.panelDragWidth.value ??
-                        Settings.get(SettingKeys.panelWidth),
-                  ) *
-                  shell.panelOpenFraction.value.clamp(0.0, 1.0);
+            : isVertical
+            ? (fraction > 0 ? openWidth : 0.0)
+            : openWidth * fraction;
         final isRight = Settings.get(SettingKeys.panelDirection) == "right";
         final free = body.width - cover;
         final width = math.max(
@@ -266,9 +274,15 @@ class _DesktopControlsState extends State<_DesktopControls> {
             .clamp(0.0, math.max(0.0, body.width - width))
             .toDouble();
         final fits = cover == 0 || free >= _minWidth;
+        if (fits != _fits) {
+          _fits = fits;
+          _publishInset();
+        }
         return Stack(
           children: [
-            Positioned(
+            AnimatedPositioned(
+              duration: isVertical ? ToxenMetrics.fast : Duration.zero,
+              curve: Curves.easeOut,
               left: left,
               width: width,
               bottom: bottom,

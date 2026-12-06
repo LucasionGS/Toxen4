@@ -178,6 +178,32 @@ void main() {
             .first,
       );
       expect(opacity.opacity, 0);
+      // Toasts don't keep clearing controls that aren't there
+      await tester.pump();
+      expect(Notify.bottomInset.value, 0);
+    });
+
+    testWidgets("move aside at once for a vertical panel", (tester) async {
+      Settings.set(SettingKeys.panelVerticalTransition, true);
+      await pumpShell(tester);
+      services.shell.openSection("settings");
+      await tester.pump();
+      // Early in the rise the panel already has its full width, so the
+      // controls head beside it, not to where a sideways slide would be
+      while (services.shell.panelOpenFraction.value == 0) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(services.shell.panelOpenFraction.value, lessThan(0.5));
+      final target = tester.widget<AnimatedPositioned>(
+        find.ancestor(
+          of: find.byType(MusicControls),
+          matching: find.byType(AnimatedPositioned),
+        ),
+      );
+      const panel = 640.0;
+      expect(target.left, greaterThan(panel));
+      await tester.pump(const Duration(seconds: 1));
+      expect(controls(tester).left, greaterThan(panel));
     });
 
     testWidgets("show on/off toggles with a dot and a tooltip", (tester) async {
