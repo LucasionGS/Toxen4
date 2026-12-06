@@ -433,29 +433,32 @@ class _ItemBody extends StatelessWidget {
       size: _StripItem._iconSize,
       color: colors.textPrimary,
     );
-    final row = Row(
-      mainAxisAlignment: isOpen
-          ? MainAxisAlignment.start
-          : MainAxisAlignment.center,
-      children: [
-        item.iconBuilder == null ? icon : item.iconBuilder!(context, icon),
-        if (isOpen)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(left: 16),
-              child: _SlideInLabel(
-                animation: item.labelAnimation,
-                child: Text(
-                  item.title,
-                  style: labelStyle,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
+    final row = _NarrowClip(
+      minWidth: _StripItem._iconSize,
+      child: Row(
+        mainAxisAlignment: isOpen
+            ? MainAxisAlignment.start
+            : MainAxisAlignment.center,
+        children: [
+          item.iconBuilder == null ? icon : item.iconBuilder!(context, icon),
+          if (isOpen)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 16),
+                child: _SlideInLabel(
+                  animation: item.labelAnimation,
+                  child: Text(
+                    item.title,
+                    style: labelStyle,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
 
     final duration = pressed ? ToxenMetrics.fast : ToxenMetrics.normal;
@@ -488,6 +491,33 @@ class _ItemBody extends StatelessWidget {
             child: Center(child: _ActiveMarker(color: colors.accentColor)),
           ),
       ],
+    );
+  }
+}
+
+/// Lays [child] out at least [minWidth] wide and clips what doesn't fit,
+/// so an item squeezed by the strip's open and close animation is cut off
+/// instead of overflowing.
+class _NarrowClip extends StatelessWidget {
+  const _NarrowClip({required this.minWidth, required this.child});
+
+  final double minWidth;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= minWidth) return child;
+        return ClipRect(
+          child: OverflowBox(
+            alignment: AlignmentDirectional.centerStart,
+            minWidth: minWidth,
+            maxWidth: minWidth,
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

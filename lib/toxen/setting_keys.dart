@@ -205,7 +205,8 @@ abstract final class SettingKeys {
     isSynced: true,
   );
 
-  /// Declared by Toxen3, never read.
+  /// An image drawn under the sidepanel (an absolute path), over the
+  /// theme's sidepanel image. `null` = the theme's.
   static const sidepanelBackground = SettingKey<String?>(
     "sidepanelBackground",
     SettingType.string,
