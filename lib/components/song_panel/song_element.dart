@@ -361,7 +361,7 @@ class _RowFrame extends StatelessWidget {
             ? colors.accentColorHover
             : colors.borderSecondary,
       ),
-      boxShadow: _shadows(colors),
+      boxShadow: ToxenMetrics.fadingShadows(_shadows(colors), 3),
     );
     return AnimatedContainer(
       duration: ToxenMetrics.normal,

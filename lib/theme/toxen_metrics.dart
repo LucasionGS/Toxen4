@@ -83,6 +83,19 @@ abstract final class ToxenMetrics {
     BoxShadow(color: Color(0x1A000000), blurRadius: 8, offset: Offset(0, 2)),
   ];
 
+  /// [shadows] padded with transparent ones to [count], for a decoration
+  /// that animates between states (`AnimatedContainer`).
+  ///
+  /// `BoxDecoration.lerp` pairs shadows by index. One without a partner
+  /// shrinks but keeps its full colour until the very end, so a hover glow
+  /// hangs on as a solid tint. With every state padded to the same count it
+  /// fades instead, as a CSS shadow transition to `none` does.
+  static List<BoxShadow> fadingShadows(List<BoxShadow> shadows, int count) => [
+    ...shadows,
+    for (var i = shadows.length; i < count; i++)
+      const BoxShadow(color: Color(0x00000000)),
+  ];
+
   // Opacity (§3.10)
   static const panelOpacity = 0.96;
   static const disabledOpacity = 0.4;

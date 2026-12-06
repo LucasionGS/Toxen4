@@ -1,5 +1,6 @@
 import "dart:typed_data";
 
+import "package:flutter/gestures.dart";
 import "package:flutter/rendering.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
@@ -8,6 +9,7 @@ import "package:toxen/components/shell/toxen_scope.dart";
 import "package:toxen/components/shell/toxen_shell.dart";
 import "package:toxen/components/sidepanel/sidepanel.dart";
 import "package:toxen/components/sidepanel/sidepanel_content.dart";
+import "package:toxen/components/sidepanel/sidepanel_strip.dart";
 import "package:toxen/toxen/import/toxen3_importer.dart";
 import "package:toxen/toxen/music_player_controller.dart";
 import "package:toxen/toxen/platform/folder_access.dart";
@@ -194,4 +196,52 @@ void main() {
       same(before),
     );
   });
+
+  testWidgets("a strip item's hover glow fades out instead of lingering", (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    // The open strip labels its items
+    final item = find.ancestor(
+      of: find.descendant(
+        of: find.byType(SidepanelStrip),
+        matching: find.text("About"),
+      ),
+      matching: find.byType(AnimatedContainer),
+    );
+    expect(item, findsOneWidget);
+    // The strongest shadow the item paints now, as an alpha from 0 to 1
+    double glow() {
+      var alpha = 0.0;
+      for (final box in tester.widgetList<DecoratedBox>(
+        find.descendant(of: item, matching: find.byType(DecoratedBox)),
+      )) {
+        final decoration = box.decoration;
+        if (decoration is! BoxDecoration) continue;
+        for (final shadow in decoration.boxShadow ?? const <BoxShadow>[]) {
+          if (shadow.color.a > alpha) alpha = shadow.color.a;
+        }
+      }
+      return alpha;
+    }
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(item));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final hovered = glow();
+    expect(hovered, greaterThan(0));
+
+    await mouse.moveTo(const Offset(640, 700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    // Halfway through the 300 ms fade the glow is mostly gone, as a CSS
+    // shadow transition to none fades its colour
+    expect(glow(), lessThan(hovered / 2));
+    await tester.pump(const Duration(seconds: 1));
+    expect(glow(), 0);
+    // Hover highlights show in the desktop (traditional) highlight mode
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

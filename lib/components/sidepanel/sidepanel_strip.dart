@@ -383,6 +383,25 @@ class _ItemBody extends StatelessWidget {
       }
     }
 
+    // Every state draws the same two shadows, transparent when off. Flutter
+    // shrinks a shadow that has no partner to fade to but keeps its colour
+    // until the end, so a hover glow would hang on as a solid tint instead
+    // of fading the way a CSS transition to `none` does
+    const clear = Color(0x00000000);
+    final isGlowing = isActive && !item.pulse;
+    final List<BoxShadow> shadows = [
+      BoxShadow(
+        color: isGlowing ? colors.accentColorDim : clear,
+        spreadRadius: isGlowing ? 2 : 0,
+      ),
+      BoxShadow(
+        color: isGlowing || (hovered && !isActive)
+            ? colors.accentColorDim
+            : clear,
+        blurRadius: isActive ? 24 : 16,
+        offset: Offset(0, isActive ? 8 : 4),
+      ),
+    ];
     final BoxDecoration decoration;
     if (isActive) {
       decoration = BoxDecoration(
@@ -393,34 +412,21 @@ class _ItemBody extends StatelessWidget {
         ),
         borderRadius: BorderRadius.circular(_StripItem._radius),
         border: Border.all(color: colors.accentColor),
-        boxShadow: item.pulse
-            ? null
-            : [
-                BoxShadow(color: colors.accentColorDim, spreadRadius: 2),
-                BoxShadow(
-                  color: colors.accentColorDim,
-                  blurRadius: 24,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+        boxShadow: shadows,
       );
     } else if (hovered) {
       decoration = BoxDecoration(
         color: colors.accentColorHover,
         borderRadius: BorderRadius.circular(_StripItem._radius),
         border: Border.all(color: colors.accentColorDim),
-        boxShadow: [
-          BoxShadow(
-            color: colors.accentColorDim,
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        boxShadow: shadows,
       );
     } else {
       decoration = BoxDecoration(
+        color: colors.accentColorHover.withValues(alpha: 0),
         borderRadius: BorderRadius.circular(_StripItem._radius),
-        border: Border.all(color: const Color(0x00000000)),
+        border: Border.all(color: clear),
+        boxShadow: shadows,
       );
     }
 

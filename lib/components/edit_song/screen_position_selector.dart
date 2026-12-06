@@ -162,7 +162,7 @@ class _Cell extends StatelessWidget {
                   ? colors.accentColor
                   : colors.accentColorDim,
             ),
-            boxShadow: [
+            boxShadow: ToxenMetrics.fadingShadows([
               if (isSelected)
                 BoxShadow(
                   color: colors.accentColor.withValues(alpha: 0.4),
@@ -175,7 +175,7 @@ class _Cell extends StatelessWidget {
                   blurRadius: 12,
                   offset: const Offset(0, 4),
                 ),
-            ],
+            ], 1),
           ),
           child: Text(
             text,

@@ -320,14 +320,14 @@ class _PlaylistRowState extends State<_PlaylistRow> {
         transform: Matrix4.translationValues(0, _isHovering ? -2 : 0, 0),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(ToxenMetrics.radiusSm),
-          boxShadow: [
+          boxShadow: ToxenMetrics.fadingShadows([
             if (_isHovering)
               BoxShadow(
                 color: colors.shadowMedium,
                 blurRadius: 12,
                 offset: const Offset(0, 4),
               ),
-          ],
+          ], 1),
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(ToxenMetrics.radiusSm),

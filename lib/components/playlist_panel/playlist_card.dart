@@ -149,7 +149,7 @@ class _PlaylistCardState extends State<PlaylistCard>
                     color: border,
                     width: PlaylistCard._borderWidth,
                   ),
-                  boxShadow: [
+                  boxShadow: ToxenMetrics.fadingShadows([
                     if (isCurrent) ...[
                       BoxShadow(color: colors.accentColor, spreadRadius: 1),
                       BoxShadow(
@@ -163,7 +163,7 @@ class _PlaylistCardState extends State<PlaylistCard>
                         blurRadius: 12,
                         offset: const Offset(0, 4),
                       ),
-                  ],
+                  ], 2),
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(
