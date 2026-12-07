@@ -1,4 +1,5 @@
 import "dart:math";
+import "dart:ui" show FontFeature, ImageFilter;
 
 import "package:flutter/foundation.dart";
 import "package:flutter/gestures.dart";
@@ -126,6 +127,9 @@ class _ProgressBarState extends State<ProgressBar>
   // The slide distance is `5vh`
   static const _slideFactor = 0.05;
   static const _defaultFill = ProgressFill(color: Color(0xFFFFFFFF));
+  // The hover needle, reaching a little past the track's edges
+  static const _needleWidth = 2.0;
+  static const _needleOverhang = 3.0;
 
   final _trackKey = GlobalKey();
   late final AnimationController _slideController = AnimationController(
@@ -306,6 +310,16 @@ class _ProgressBarState extends State<ProgressBar>
     } else {
       tooltipX = null;
     }
+    // Where a click would land, marked on the desktop track while hovering
+    final previewFraction = !isTouch && !_isDragging && tooltipX != null
+        ? _fractionAt(tooltipX, width)
+        : null;
+    final tooltipText = tooltipX == null
+        ? null
+        : formatTimestamp(
+            _timeAt(_fractionAt(tooltipX, width)),
+            showMs: widget.showMs,
+          );
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       // A finger reports an enter too; only a hovering pointer grows the bar
@@ -351,6 +365,7 @@ class _ProgressBarState extends State<ProgressBar>
                           : _buildTrack(
                               isExpanded: isExpanded,
                               fraction: fraction,
+                              previewFraction: previewFraction,
                               width: width,
                               grow: grow,
                             );
@@ -362,16 +377,16 @@ class _ProgressBarState extends State<ProgressBar>
             if (tooltipX != null)
               Positioned(
                 left: tooltipX,
-                bottom: boxHeight - slotTop + (isTouch ? 10 : 12),
+                bottom: boxHeight - slotTop + (isTouch ? 10 : 9),
                 child: FractionalTranslation(
                   translation: const Offset(-0.5, 0),
                   child: IgnorePointer(
-                    child: _TimeTooltip(
-                      text: formatTimestamp(
-                        _timeAt(_fractionAt(tooltipX, width)),
-                        showMs: widget.showMs,
+                    child: _withFill(
+                      (look) => _TimeTooltip(
+                        text: tooltipText!,
+                        accent: look.color,
+                        textColor: colors.textPrimary,
                       ),
-                      color: colors.primaryBg,
                     ),
                   ),
                 ),
@@ -393,10 +408,12 @@ class _ProgressBarState extends State<ProgressBar>
   }
 
   /// The desktop track: Toxen3's bordered grey bar that grows and glows under
-  /// the pointer.
+  /// the pointer. With a [previewFraction] it washes the stretch a click would
+  /// skip (or dims the stretch it would rewind) and puts a needle there.
   Widget _buildTrack({
     required bool isExpanded,
     required double fraction,
+    required double? previewFraction,
     required double width,
     required Duration grow,
   }) {
@@ -406,6 +423,9 @@ class _ProgressBarState extends State<ProgressBar>
       // Inside the 1 px border
       final inner = max(0.0, width - 2);
       final fillWidth = inner * fraction;
+      final previewWidth = previewFraction == null
+          ? null
+          : inner * previewFraction;
       final bufferedStart = widget.bufferedStart.clamp(0.0, 1.0);
       final bufferedEnd = widget.bufferedEnd.clamp(bufferedStart, 1.0);
       return AnimatedContainer(
@@ -472,6 +492,39 @@ class _ProgressBarState extends State<ProgressBar>
                 ),
               ),
             ),
+            if (previewWidth != null) ...[
+              Positioned(
+                left: min(fillWidth, previewWidth),
+                top: 0,
+                bottom: 0,
+                width: (previewWidth - fillWidth).abs(),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    // Ahead lights up in the fill colour, behind dims the fill
+                    color: previewWidth > fillWidth
+                        ? glow.withValues(alpha: 0.3)
+                        : const Color(0x59000000),
+                    borderRadius: BorderRadius.circular(ToxenMetrics.radiusXs),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: previewWidth - _needleWidth / 2,
+                top: -_needleOverhang,
+                bottom: -_needleOverhang,
+                width: _needleWidth,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFFFF),
+                    borderRadius: BorderRadius.circular(_needleWidth),
+                    boxShadow: [
+                      BoxShadow(color: glow, blurRadius: 6),
+                      const BoxShadow(color: Color(0x99000000), blurRadius: 2),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             Positioned(
               left: fillWidth - knob / 2,
               top: 0,
@@ -621,40 +674,88 @@ class _ProgressBarState extends State<ProgressBar>
   }
 }
 
-/// The time bubble over the bar (`Tooltip.scss`): a dark box with rounded
-/// top corners and a tail pointing at the bar.
+/// The time bubble over the bar: a frosted pill in the popover look with a
+/// rim and glow in the fill colour, pointing down at the track.
 class _TimeTooltip extends StatelessWidget {
-  const _TimeTooltip({required this.text, required this.color});
+  const _TimeTooltip({
+    required this.text,
+    required this.accent,
+    required this.textColor,
+  });
 
   final String text;
-  final Color color;
+  final Color accent;
+  final Color textColor;
 
-  static const _tailSize = Size(50, 20);
+  static const _pointerSize = Size(12, 6);
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(ToxenMetrics.radiusSm);
+    final rim = accent.withValues(alpha: 0.55);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         DecoratedBox(
           decoration: BoxDecoration(
-            color: color,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+            borderRadius: radius,
+            boxShadow: [
+              const BoxShadow(
+                color: Color(0x80000000),
+                offset: Offset(0, 2),
+                blurRadius: 8,
+              ),
+              BoxShadow(
+                color: accent.withValues(alpha: 0.3),
+                blurRadius: 12,
+                spreadRadius: -2,
+              ),
+            ],
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: Text(
-              text,
-              style: const TextStyle(
-                color: Color(0xFFFFFFFF),
-                fontSize: 14,
-                height: 1.3,
-                decoration: TextDecoration.none,
+          child: ClipRRect(
+            borderRadius: radius,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [ToxenColors.popoverBg, ToxenColors.popoverBgEnd],
+                  ),
+                  borderRadius: radius,
+                  border: Border.all(color: rim),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: ToxenMetrics.space10,
+                    vertical: ToxenMetrics.space4,
+                  ),
+                  child: Text(
+                    text,
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      height: 1.3,
+                      letterSpacing: 0.4,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
         ),
-        CustomPaint(size: _tailSize, painter: _TailPainter(color)),
+        // Pulled up over the pill's bottom rim so the two read as one shape
+        Transform.translate(
+          offset: const Offset(0, -1),
+          child: CustomPaint(
+            size: _pointerSize,
+            painter: _PointerPainter(fill: ToxenColors.popoverBgEnd, rim: rim),
+          ),
+        ),
       ],
     );
   }
@@ -700,24 +801,38 @@ class _RenderMoveReporter extends RenderProxyBox {
   }
 }
 
-class _TailPainter extends CustomPainter {
-  const _TailPainter(this.color);
+/// The tooltip's pointer: a small triangle in the pill's colour with the rim
+/// on its two slanted sides.
+class _PointerPainter extends CustomPainter {
+  const _PointerPainter({required this.fill, required this.rim});
 
-  final Color color;
+  final Color fill;
+  final Color rim;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // A trapezoid narrowing from the full width to 10 px, as the CSS border
-    // triangle does
-    final path = Path()
+    final tip = Offset(size.width / 2, size.height);
+    final body = Path()
       ..moveTo(0, 0)
       ..lineTo(size.width, 0)
-      ..lineTo(size.width / 2 + 5, size.height)
-      ..lineTo(size.width / 2 - 5, size.height)
+      ..lineTo(tip.dx, tip.dy)
       ..close();
-    canvas.drawPath(path, Paint()..color = color);
+    canvas.drawPath(body, Paint()..color = fill);
+    final sides = Path()
+      ..moveTo(0, 0)
+      ..lineTo(tip.dx, tip.dy)
+      ..lineTo(size.width, 0);
+    canvas.drawPath(
+      sides,
+      Paint()
+        ..color = rim
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..strokeJoin = StrokeJoin.round,
+    );
   }
 
   @override
-  bool shouldRepaint(_TailPainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(_PointerPainter oldDelegate) =>
+      oldDelegate.fill != fill || oldDelegate.rim != rim;
 }
