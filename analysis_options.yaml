@@ -9,6 +9,7 @@ analyzer:
     - build/**
     - lib/src/rust/**
     - rust_builder/**
+    - packages/**
     - android/**
     - ios/**
     - web/**
