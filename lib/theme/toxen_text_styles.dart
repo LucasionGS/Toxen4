@@ -104,14 +104,15 @@ class ToxenTextStyles extends ThemeExtension<ToxenTextStyles> {
           Shadow(color: Color(0xCC000000), blurRadius: 2, offset: Offset(0, 1)),
         ],
       ),
-      // Toxen3's `* { font-size: 1.1em }` compounds over three nested
-      // elements: 18 × 1.1³
+      // Sized to sit inside the 32 px bar with room around it, not at
+      // Toxen3's compounded 18 × 1.1³
       appBarTitle = _style(
         fontFamily,
-        23.96,
+        15,
         colors.textPrimary,
-        weight: FontWeight.w700,
-        height: 1.1,
+        weight: FontWeight.w600,
+        height: 1.2,
+        letterSpacing: 0.2,
       ),
       caption = _style(
         fontFamily,
@@ -235,7 +236,7 @@ class ToxenTextStyles extends ThemeExtension<ToxenTextStyles> {
   /// Artist line in a row: 12 px 500 muted with a shadow.
   final TextStyle songArtist;
 
-  /// App bar title: `h2` at 1.1em, bold.
+  /// App bar title: 15 px semibold, the song title in the bar.
   final TextStyle appBarTitle;
 
   /// Small supporting text (counts, durations, row meta): 12 px 500 in the

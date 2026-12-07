@@ -7,10 +7,10 @@ import "../../theme/kit/toxen_tooltip.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
 
-/// One button of the app bar (Toxen3 `.appBarButton`, design §4.1): at least
-/// 50 px wide, the bar's full height, transparent, `surfaceBgHover` on hover
-/// and the error colour behind a white icon for the close button. Reached
-/// with Tab, it shows the accent focus ring just inside its edges.
+/// One button of the app bar (design §4.1): a muted icon that brightens on
+/// hover over a rounded pill inset from the bar's edges, and the error colour
+/// behind a white icon for the close button. Reached with Tab, it shows the
+/// accent focus ring around the pill.
 class AppBarButton extends StatelessWidget {
   /// Creates a button drawing the Tabler icon [icon].
   const AppBarButton({
@@ -21,11 +21,17 @@ class AppBarButton extends StatelessWidget {
     this.danger = false,
   });
 
-  /// Narrowest a button gets.
-  static const minWidth = 50.0;
+  /// Width of a button.
+  static const width = 40.0;
 
-  /// Time of the hover fill, `0.1s ease-in-out`.
-  static const hoverDuration = Duration(milliseconds: 100);
+  /// Gap between the hover pill and the button's edges.
+  static const pillInset = EdgeInsets.symmetric(horizontal: 2, vertical: 4);
+
+  /// Size of the icon.
+  static const iconSize = 16.0;
+
+  /// Time of the hover fill.
+  static const hoverDuration = Duration(milliseconds: 120);
 
   /// Tabler icon name.
   final String icon;
@@ -48,43 +54,46 @@ class AppBarButton extends StatelessWidget {
       semanticsLabel: tooltip,
       builder: (context, state) {
         final hovered = state.isHot;
-        final box = AnimatedContainer(
-          duration: hoverDuration,
-          curve: Curves.easeInOut,
-          constraints: const BoxConstraints(minWidth: minWidth),
-          alignment: Alignment.center,
-          color: !hovered
-              ? const Color(0x00000000)
-              : danger
-              ? colors.errorColor
-              : colors.surfaceBgHover,
-          child: ToxenIcon(
-            icon,
-            color: hovered && danger
-                ? const Color(0xFFFFFFFF)
-                : colors.textPrimary,
-          ),
-        );
-        // Inside the button: outside, the bar's edges would cut it off
-        return Stack(
-          fit: StackFit.passthrough,
-          children: [
-            box,
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Padding(
-                  padding: const EdgeInsets.all(ToxenFocusRing.thickness),
+        const radius = BorderRadius.all(Radius.circular(ToxenMetrics.radiusSm));
+        return SizedBox(
+          width: width,
+          child: Padding(
+            padding: pillInset,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AnimatedContainer(
+                  duration: hoverDuration,
+                  curve: Curves.easeInOut,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    color: !hovered
+                        ? const Color(0x00000000)
+                        : danger
+                        ? colors.errorColor
+                        : colors.surfaceBgHover,
+                  ),
+                  child: ToxenIcon(
+                    icon,
+                    size: iconSize,
+                    color: !hovered
+                        ? colors.textSecondary
+                        : danger
+                        ? const Color(0xFFFFFFFF)
+                        : colors.textPrimary,
+                  ),
+                ),
+                IgnorePointer(
                   child: ToxenFocusRing(
                     focused: state.focused,
-                    borderRadius: const BorderRadius.all(
-                      Radius.circular(ToxenMetrics.radiusSm),
-                    ),
+                    borderRadius: radius,
                     child: const SizedBox.expand(),
                   ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         );
       },
     );
