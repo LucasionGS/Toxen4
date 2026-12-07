@@ -28,6 +28,25 @@ class PointArgumentEditor extends StatefulWidget {
 class _PointArgumentEditorState extends State<PointArgumentEditor> {
   late final _x = TextEditingController(text: _shown(true));
   late final _y = TextEditingController(text: _shown(false));
+  final _xFocus = FocusNode();
+  final _yFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _xFocus.addListener(() => _showStored(_xFocus, _x, true));
+    _yFocus.addListener(() => _showStored(_yFocus, _y, false));
+  }
+
+  // When the field loses focus or is submitted, the text becomes what was
+  // stored, so "1.5" shows as the clamped "1"
+  void _showStored(
+    FocusNode focus,
+    TextEditingController controller,
+    bool isX,
+  ) {
+    if (!focus.hasFocus) controller.text = _shown(isX);
+  }
 
   ArgumentField get _field => widget.field;
 
@@ -66,6 +85,8 @@ class _PointArgumentEditorState extends State<PointArgumentEditor> {
   void dispose() {
     _x.dispose();
     _y.dispose();
+    _xFocus.dispose();
+    _yFocus.dispose();
     super.dispose();
   }
 
@@ -96,7 +117,9 @@ class _PointArgumentEditorState extends State<PointArgumentEditor> {
         inputFormatters: [
           FilteringTextInputFormatter.allow(RegExp(r"^\d*\.?\d*")),
         ],
+        focusNode: isX ? _xFocus : _yFocus,
         onChanged: (text) => _onText(text, isX: isX),
+        onSubmitted: (_) => controller.text = _shown(isX),
       ),
     );
   }

@@ -14,6 +14,7 @@ import "../../toxen/settings_resolver.dart";
 import "../../toxen/song.dart";
 import "../../toxen/song_library.dart";
 import "../../toxen/storyboard/storyboard.dart";
+import "../../toxen/storyboard/storyboard_component.dart";
 import "../../toxen/storyboard/storyboard_overlay.dart";
 import "../../toxen/storyboard/storyboard_runtime.dart";
 import "../../toxen/subtitles/subtitle_markup.dart";
@@ -214,7 +215,12 @@ class BackgroundScene extends ChangeNotifier {
     if (_isLowPerformance || song == null) {
       storyboard.clearFrame();
     } else {
-      storyboard.onFrame(_songTime);
+      storyboard.onFrame(
+        _songTime,
+        aspect: size.height > 0
+            ? size.width / size.height
+            : StoryboardEventContext.defaultAspect,
+      );
     }
     subtitles.tick(_songTime);
 

@@ -119,81 +119,110 @@ final class StoryboardOverlayRenderer {
     _paint.shader = null;
   }
 
+  /// Largest blur sigma of a beam's haze and glow, px. A blur costs by its
+  /// sigma, so a wide beam with a strong glow and four mirrors stays cheap.
+  static const _maxBlurSigma = 48.0;
+
   /// Each beam is added to the scene with `plus` blending, as light in haze
   /// is: a wide soft haze, a tighter glow, a mid layer in the colour and a
-  /// thin core close to white. A small flare sits at the projector.
+  /// thin core close to white. A small flare sits at the projector. A beam
+  /// whose ends aren't finite is skipped, and the paint is put back whatever
+  /// happens, so the overlays after it draw as usual.
   void _drawLaser(Canvas canvas, Size size, StoryboardLaser laser) {
-    if (laser.beams.isEmpty) return;
+    if (laser.beams.isEmpty || !laser.width.isFinite || !laser.glow.isFinite) {
+      return;
+    }
     final base = Color(laser.color);
     final width = laser.width.clamp(0.5, 40.0);
     final glow = laser.glow.clamp(0.0, 1.0);
     final core = Color.lerp(base, const Color(0xFFFFFFFF), 0.8)!;
 
     final hazeBlur = glow > 0
-        ? MaskFilter.blur(BlurStyle.normal, (12 + width * 4) * (0.5 + glow))
+        ? MaskFilter.blur(
+            BlurStyle.normal,
+            math.min((12 + width * 4) * (0.5 + glow), _maxBlurSigma),
+          )
         : null;
     final glowBlur = glow > 0
-        ? MaskFilter.blur(BlurStyle.normal, (3 + width * 1.5) * (0.5 + glow))
+        ? MaskFilter.blur(
+            BlurStyle.normal,
+            math.min((3 + width * 1.5) * (0.5 + glow), _maxBlurSigma),
+          )
         : null;
 
-    _paint
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..blendMode = BlendMode.plus
-      ..shader = null;
-    for (final beam in laser.beams) {
-      final from = Offset(beam.from.x * size.width, beam.from.y * size.height);
-      final aim = Offset(beam.to.x * size.width, beam.to.y * size.height);
-      final end = laser.extendToEdge ? _extendToEdge(from, aim, size) : aim;
-      if (end == null || (end - from).distanceSquared < 1e-6) continue;
+    try {
+      _paint
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..blendMode = BlendMode.plus
+        ..shader = null;
+      final projectors = <Offset>[];
+      for (final beam in laser.beams) {
+        final from = Offset(
+          beam.from.x * size.width,
+          beam.from.y * size.height,
+        );
+        final aim = Offset(beam.to.x * size.width, beam.to.y * size.height);
+        if (!from.isFinite || !aim.isFinite) continue;
+        final end = laser.extendToEdge ? _extendToEdge(from, aim, size) : aim;
+        if (end == null ||
+            !end.isFinite ||
+            (end - from).distanceSquared < 1e-6) {
+          continue;
+        }
+        projectors.add(from);
 
-      if (hazeBlur != null && glowBlur != null) {
+        if (hazeBlur != null && glowBlur != null) {
+          _paint
+            ..maskFilter = hazeBlur
+            ..strokeWidth = width * 5 + 16
+            ..color = base.withValues(alpha: base.a * 0.28 * glow);
+          canvas.drawLine(from, end, _paint);
+          _paint
+            ..maskFilter = glowBlur
+            ..strokeWidth = width * 2.5 + 4
+            ..color = base.withValues(alpha: base.a * (0.25 + 0.5 * glow));
+          canvas.drawLine(from, end, _paint);
+        }
         _paint
-          ..maskFilter = hazeBlur
-          ..strokeWidth = width * 5 + 16
-          ..color = base.withValues(alpha: base.a * 0.28 * glow);
+          ..maskFilter = null
+          ..strokeWidth = width * 1.6
+          ..color = base.withValues(alpha: base.a * 0.85);
         canvas.drawLine(from, end, _paint);
         _paint
-          ..maskFilter = glowBlur
-          ..strokeWidth = width * 2.5 + 4
-          ..color = base.withValues(alpha: base.a * (0.25 + 0.5 * glow));
+          ..strokeWidth = width
+          ..color = core.withValues(alpha: base.a);
         canvas.drawLine(from, end, _paint);
       }
-      _paint
-        ..maskFilter = null
-        ..strokeWidth = width * 1.6
-        ..color = base.withValues(alpha: base.a * 0.85);
-      canvas.drawLine(from, end, _paint);
-      _paint
-        ..strokeWidth = width
-        ..color = core.withValues(alpha: base.a);
-      canvas.drawLine(from, end, _paint);
-    }
 
-    // The flares are small radial gradients, well inside the 256 px a GPU
-    // can handle (see `_drawCornerGlow`)
-    final flareRadius = 14 + width * 4 + glow * 10;
-    final flareColors = [
-      core.withValues(alpha: base.a * 0.9),
-      base.withValues(alpha: base.a * 0.35),
-      base.withValues(alpha: 0),
-    ];
-    _paint
-      ..style = PaintingStyle.fill
-      ..maskFilter = null;
-    for (final beam in laser.beams) {
-      final from = Offset(beam.from.x * size.width, beam.from.y * size.height);
-      _paint.shader = ui.Gradient.radial(from, flareRadius, flareColors, const [
-        0,
-        0.35,
-        1,
-      ]);
-      canvas.drawCircle(from, flareRadius, _paint);
+      // The flares are small radial gradients, well inside the 256 px a GPU
+      // can handle (see `_drawCornerGlow`)
+      final flareRadius = 14 + width * 4 + glow * 10;
+      final flareColors = [
+        core.withValues(alpha: base.a * 0.9),
+        base.withValues(alpha: base.a * 0.35),
+        base.withValues(alpha: 0),
+      ];
+      _paint
+        ..style = PaintingStyle.fill
+        ..maskFilter = null;
+      for (final from in projectors) {
+        _paint.shader = ui.Gradient.radial(
+          from,
+          flareRadius,
+          flareColors,
+          const [0, 0.35, 1],
+        );
+        canvas.drawCircle(from, flareRadius, _paint);
+      }
+    } finally {
+      _paint
+        ..shader = null
+        ..maskFilter = null
+        ..style = PaintingStyle.fill
+        ..strokeCap = StrokeCap.butt
+        ..blendMode = BlendMode.srcOver;
     }
-    _paint
-      ..shader = null
-      ..strokeCap = StrokeCap.butt
-      ..blendMode = BlendMode.srcOver;
   }
 
   /// Where the ray from [from] through [aim] leaves the canvas, or null when

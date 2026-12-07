@@ -10,6 +10,7 @@ import "../model/editor_commands.dart";
 import "../model/editor_event.dart";
 import "../model/point_data.dart";
 import "../storyboard_editor_session.dart";
+import "inflated_stack.dart";
 
 /// The editing overlay of the live preview: when exactly one event is
 /// selected and its component has `point` or `path` arguments, they are
@@ -30,11 +31,14 @@ import "../storyboard_editor_session.dart";
 /// by [size], and clamped to 0 to 1.
 ///
 /// The overlay belongs inside the preview's window-sized box, so its local
-/// coordinates are window pixels. [scale] is how much the preview shrinks
-/// that box on screen, which keeps handles the same size on screen and at
-/// least 44 px to hit with [isTouch]. Without a selection to edit it draws
-/// nothing and takes no pointer events, and elsewhere only the handles do
-/// (everything, while drawing).
+/// coordinates are window pixels, and that box must give it tight
+/// constraints. [scale] is how much the preview shrinks that box on screen,
+/// which keeps handles the same size on screen and at least 44 px to hit with
+/// [isTouch]. Without a selection to edit it draws nothing and takes no
+/// pointer events, and elsewhere only the handles do (everything, while
+/// drawing). A handle on the edge of the box can be hit on its whole hit
+/// box, also the half outside it, if every box above the overlay takes
+/// events that far out too (`InflatedStack`, `Transform`).
 class PreviewHandles extends StatefulWidget {
   /// Creates the overlay of [session] for a preview of window [size] shown at
   /// [scale].
@@ -188,11 +192,7 @@ class _PreviewHandlesState extends State<PreviewHandles> {
               argument,
         ];
         if (arguments.isEmpty) return const SizedBox.shrink();
-        return SizedBox.fromSize(
-          key: _overlayKey,
-          size: widget.size,
-          child: _overlay(context, event, arguments, state.drawingPath),
-        );
+        return _overlay(context, event, arguments, state.drawingPath);
       },
     );
   }
@@ -279,8 +279,11 @@ class _PreviewHandlesState extends State<PreviewHandles> {
         );
       }
     }
-    return Stack(
+    return InflatedStack(
+      key: _overlayKey,
+      fit: StackFit.expand,
       clipBehavior: Clip.none,
+      inset: hit / 2,
       children: [
         if (drawing != null)
           Positioned.fill(

@@ -162,6 +162,9 @@ class _Content extends StatelessWidget {
                     : null,
                 onChanged: (value) =>
                     state.execute(SetArgument(ids, argument.identifier, value)),
+                onStep: (value) => state.execute(
+                  SetArgument(ids, argument.identifier, value, merges: false),
+                ),
               ),
             )
         else if (isSameComponent)

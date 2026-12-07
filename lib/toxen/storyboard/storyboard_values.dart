@@ -129,11 +129,12 @@ Duration? parseStoryboardTime(Object? value) {
 /// data as `[x, y]`.
 typedef StoryboardPoint = ({double x, double y});
 
-/// Reads `[x, y]` (two numbers) as a [StoryboardPoint], or returns null.
+/// Reads `[x, y]` (two finite numbers) as a [StoryboardPoint], or returns
+/// null.
 StoryboardPoint? tryStoryboardPoint(Object? value) {
   if (value is! List || value.length != 2) return null;
   final [x, y] = value;
-  if (x is! num || y is! num || x.isNaN || y.isNaN) return null;
+  if (x is! num || y is! num || !x.isFinite || !y.isFinite) return null;
   return (x: x.toDouble(), y: y.toDouble());
 }
 

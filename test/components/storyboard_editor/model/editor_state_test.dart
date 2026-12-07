@@ -450,4 +450,72 @@ void main() {
       expect(state.selection.primary, state.document.events.single.id);
     });
   });
+  group("drawing a path", () {
+    EditorState laserState() {
+      final state = stateWith([
+        ev(0, 4000, component: "laser"),
+        ev(5000, 9000, component: "laser"),
+      ]);
+      state.select(EditorSelection(ids: {idAt(state, 0)}));
+      state.setDrawingPath("path");
+      return state;
+    }
+
+    test("a duplicate drag, which selects the copy, ends drawing", () {
+      final state = laserState();
+      state.beginGesture();
+      state.updateGesture(DuplicateEvents({idAt(state, 0)}));
+      expect(state.selection.ids, isNot({idAt(state, 0)}));
+      expect(state.drawingPath, isNull);
+    });
+
+    test("cancelling a gesture that changed the selection ends drawing", () {
+      final state = laserState();
+      state.beginGesture();
+      state.updateGesture(DuplicateEvents({idAt(state, 0)}));
+      // Drawing on the copy, then Esc cancels the drag and selects the
+      // original again
+      state.setDrawingPath("path");
+      state.cancelGesture();
+      expect(state.selection.ids, hasLength(1));
+      expect(state.drawingPath, isNull);
+    });
+
+    test("another component for the event ends drawing, undo too", () {
+      final state = laserState();
+      state.execute(SetComponent({idAt(state, 0)}, "text"));
+      expect(state.drawingPath, isNull);
+      state.undo();
+      state.setDrawingPath("path");
+      state.execute(SetComponent({idAt(state, 0)}, "laser"));
+      expect(state.drawingPath, "path");
+      state.execute(SetComponent({idAt(state, 0)}, "text"));
+      expect(state.drawingPath, isNull);
+      state.setDrawingPath("path");
+      state.undo();
+      expect(state.drawingPath, isNull);
+    });
+
+    test("an argument that isn't a path ends drawing", () {
+      final state = laserState();
+      state.setDrawingPath("projector");
+      state.execute(SetArgument({idAt(state, 0)}, "size", 0.3));
+      expect(state.drawingPath, isNull);
+    });
+
+    test("editing the path keeps drawing", () {
+      final state = laserState();
+      state.execute(
+        SetArgument(
+          {idAt(state, 0)},
+          "path",
+          [
+            [0.1, 0.1],
+          ],
+          merges: false,
+        ),
+      );
+      expect(state.drawingPath, "path");
+    });
+  });
 }

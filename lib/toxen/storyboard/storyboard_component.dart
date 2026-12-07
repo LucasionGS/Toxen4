@@ -99,7 +99,13 @@ final class StoryboardEventContext {
     required this.data,
     required this.overrides,
     required StoryboardEventState eventState,
-  }) : _eventState = eventState; // ignore: prefer_initializing_formals, a private field has no named formal
+    double aspect = defaultAspect,
+  }) : aspect = aspect.isFinite && aspect > 0 ? aspect : defaultAspect,
+       _eventState = eventState; // ignore: prefer_initializing_formals, a private field has no named formal
+
+  /// The aspect ratio (width over height) assumed when the background's size
+  /// is unknown.
+  static const defaultAspect = 16 / 9;
 
   /// Position of the song.
   final Duration songTime;
@@ -121,6 +127,11 @@ final class StoryboardEventContext {
   /// Where a component writes the settings it overrides this frame, under
   /// the names in `StoryboardKeys`.
   final Map<String, Object?> overrides;
+
+  /// The background's width over its height, [defaultAspect] when unknown or
+  /// not a positive number. Components that draw in fractions of the
+  /// background use it to keep shapes round.
+  final double aspect;
 
   final StoryboardEventState _eventState;
 
@@ -151,10 +162,11 @@ final class StoryboardEventContext {
     _eventState.value = value;
   }
 
-  /// The number argument [identifier], or null when missing or not a number.
+  /// The number argument [identifier], or null when missing, not a number
+  /// or not finite (NaN, infinity).
   double? number(String identifier) {
     final value = data[identifier];
-    if (value is! num || value.isNaN) return null;
+    if (value is! num || !value.isFinite) return null;
     return value.toDouble();
   }
 

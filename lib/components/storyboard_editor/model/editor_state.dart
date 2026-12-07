@@ -1,7 +1,9 @@
 import "package:flutter/foundation.dart";
 
 import "../../../toxen/storyboard/storyboard.dart";
+import "../../../toxen/storyboard/storyboard_component.dart";
 import "beat_grid.dart";
+import "component_catalog.dart";
 import "editor_clipboard.dart";
 import "editor_command.dart";
 import "editor_document.dart";
@@ -141,6 +143,26 @@ class EditorState extends ChangeNotifier implements EditContext {
     notifyListeners();
   }
 
+  // Ends drawing when the event being drawn on now uses another component
+  // than in [before], or its component has no path argument by that name.
+  void _dropStaleDrawingPath(EditorDocument before) {
+    final identifier = _drawingPath;
+    if (identifier == null) return;
+    final now = _document.byIds(_selection.ids);
+    final was = before.byIds(_selection.ids);
+    final isStale =
+        now.length != 1 ||
+        was.length != 1 ||
+        now.single.component != was.single.component ||
+        !(ComponentCatalog.component(now.single.component)?.arguments.any(
+              (argument) =>
+                  argument.identifier == identifier &&
+                  argument.type == ComponentArgumentType.path,
+            ) ??
+            false);
+    if (isStale) _drawingPath = null;
+  }
+
   //#endregion
 
   //#region Grid and lanes
@@ -227,9 +249,11 @@ class EditorState extends ChangeNotifier implements EditContext {
         coalesceKey: command.coalesceKey,
       ),
     );
+    final before = _document;
     _document = result.document;
     if (selection != _selection) _drawingPath = null;
     _selection = selection;
+    _dropStaleDrawingPath(before);
     _revision++;
     notifyListeners();
   }
@@ -259,6 +283,7 @@ class EditorState extends ChangeNotifier implements EditContext {
     final isChanged =
         !identical(result.document, _document) || selection != _selection;
     if (!identical(result.document, _document)) _revision++;
+    if (selection != _selection) _drawingPath = null;
     _document = result.document;
     _selection = selection;
     if (isChanged) notifyListeners();
@@ -292,6 +317,7 @@ class EditorState extends ChangeNotifier implements EditContext {
     if (start == null) return;
     _gestureDocument = null;
     if (!identical(_document, start)) _revision++;
+    if (_gestureSelection != _selection) _drawingPath = null;
     _document = start;
     _selection = _gestureSelection;
     notifyListeners();
@@ -315,10 +341,12 @@ class EditorState extends ChangeNotifier implements EditContext {
   }
 
   void _restore(EditorDocument document, EditorSelection selection) {
-    _document = document;
     final restored = selection.retainIn(document);
     if (restored != _selection) _drawingPath = null;
+    final before = _document;
     _selection = restored;
+    _document = document;
+    _dropStaleDrawingPath(before);
     _revision++;
     notifyListeners();
   }

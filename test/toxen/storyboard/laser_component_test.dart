@@ -19,6 +19,7 @@ StoryboardLaser _run(
   double elapsed = 0,
   double length = 20,
   double bpm = 120,
+  double aspect = 16 / 9,
 }) {
   const start = 10.0;
   final overlay = _laser.run(
@@ -32,6 +33,7 @@ StoryboardLaser _run(
       data: data,
       overrides: {},
       eventState: StoryboardEventState(),
+      aspect: aspect,
     ),
   );
   return overlay! as StoryboardLaser;
@@ -123,6 +125,221 @@ void main() {
         final dy = (to.y - 0.35) * 900;
         expect(math.sqrt(dx * dx + dy * dy), closeTo(400, 1e-6));
       }
+    });
+  });
+
+  group("aspect ratio", () {
+    // A portrait phone: 900 x 1950 px
+    const portrait = 900 / 1950;
+
+    test("a circle is round on a portrait background too", () {
+      for (var i = 0; i < 20; i++) {
+        final to = _run(
+          {"pattern": "Circle"},
+          elapsed: i * 0.1,
+          aspect: portrait,
+        ).beams.single.to;
+        final dx = (to.x - 0.5) * 900;
+        final dy = (to.y - 0.35) * 1950;
+        expect(math.sqrt(dx * dx + dy * dy), closeTo(0.25 * 900, 1e-6));
+      }
+    });
+
+    test("a circle is round at 16:9", () {
+      final to = _run({"pattern": "Circle"}, elapsed: 0.5).beams.single.to;
+      expect((to.y - 0.35) * 900, closeTo(0.25 * 1600, 1e-6));
+    });
+
+    test("a custom path moves at a steady speed on a portrait background", () {
+      // Down 1950 * 0.1 px then right 900 * 0.2 px, 195 and 180 px
+      const points = [(x: 0.1, y: 0.2), (x: 0.1, y: 0.3), (x: 0.3, y: 0.3)];
+      final p = 195 / (195 + 180);
+      final at = LaserComponent.pathPoint(
+        points,
+        p,
+        closed: false,
+        fallback: (x: 0.5, y: 0.5),
+        aspect: portrait,
+      );
+      _expectPoint(at, 0.1, 0.3);
+    });
+
+    test("the context's aspect is 16:9 unless it is a positive number", () {
+      StoryboardEventContext context(double aspect) => StoryboardEventContext(
+        songTime: _s(0),
+        songDuration: _s(1),
+        isPaused: false,
+        eventStart: _s(0),
+        eventEnd: _s(1),
+        bpm: 120,
+        data: const {},
+        overrides: {},
+        eventState: StoryboardEventState(),
+        aspect: aspect,
+      );
+      expect(context(0.5).aspect, 0.5);
+      for (final bad in [0.0, -1.0, double.nan, double.infinity]) {
+        expect(context(bad).aspect, 16 / 9);
+      }
+    });
+
+    test("the evaluator passes the aspect on", () {
+      final storyboard = parseStoryboard(
+        "storyboard:\n"
+        "  - start: 1\n    end: 9\n    component: laser\n"
+        "    data: {color: [255, 0, 0, 255], pattern: Circle, size: 0.2}\n",
+      );
+      final evaluator = StoryboardEvaluator()..load(storyboard);
+      evaluator.evaluate(_s(1.5), aspect: 0.5);
+      final laser = evaluator.overlays.single as StoryboardLaser;
+      // A quarter pass in (0.5 s at 120 bpm): straight down by size * aspect
+      expect(laser.beams.single.to.y, closeTo(0.35 + 0.2 * 0.5, 1e-9));
+    });
+  });
+
+  group("non-finite input", () {
+    void expectFinite(StoryboardLaser laser) {
+      for (final beam in laser.beams) {
+        for (final v in [beam.from.x, beam.from.y, beam.to.x, beam.to.y]) {
+          expect(v.isFinite, isTrue);
+        }
+      }
+      expect(laser.width.isFinite, isTrue);
+      expect(laser.glow.isFinite, isTrue);
+    }
+
+    test("an infinite bpm uses the storyboard's", () {
+      expect(LaserComponent.tempo(double.infinity, 90), 90);
+      expect(LaserComponent.tempo(null, double.infinity), 120);
+      final laser = _run({"bpm": double.infinity}, elapsed: 0.5);
+      expectFinite(laser);
+      _expectPoint(laser.beams.single.to, 0.75, 0.35);
+    });
+
+    test("an infinite or tiny loopBeats stays finite", () {
+      expect(
+        LaserComponent.passSeconds(double.infinity, 120),
+        2,
+        reason: "infinity is the default",
+      );
+      expect(LaserComponent.passSeconds(4, double.infinity), 2);
+      for (final beats in [1e-320, 5e-324, double.infinity]) {
+        for (final playback in ["Loop", "Ping-pong", "Once"]) {
+          final laser = _run({
+            "loopBeats": beats,
+            "playback": playback,
+          }, elapsed: 1);
+          expectFinite(laser);
+        }
+      }
+      final pass = LaserComponent.passSeconds(1e-320, 120);
+      expect(
+        LaserComponent.phase(
+          playback: "Loop",
+          elapsed: 1,
+          passSeconds: pass,
+          eventSeconds: 10,
+        ),
+        0,
+      );
+    });
+
+    test("phase is 0 when it isn't finite", () {
+      for (final playback in ["Loop", "Ping-pong", "Once"]) {
+        for (final elapsed in [double.infinity, double.nan]) {
+          expect(
+            LaserComponent.phase(
+              playback: playback,
+              elapsed: elapsed,
+              passSeconds: 2,
+              eventSeconds: 10,
+            ),
+            0,
+            reason: "$playback $elapsed",
+          );
+        }
+      }
+    });
+
+    test("an infinite size, width or glow uses the defaults", () {
+      final laser = _run({
+        "size": double.infinity,
+        "width": double.infinity,
+        "glow": double.negativeInfinity,
+      }, elapsed: 0.5);
+      expectFinite(laser);
+      _expectPoint(laser.beams.single.to, 0.75, 0.35);
+      expect(laser.width, 3);
+      expect(laser.glow, 0.6);
+      _expectPoint(
+        LaserComponent.patternPoint("Sweep", 0.25, (
+          x: 0.5,
+          y: 0.35,
+        ), double.infinity),
+        0.75,
+        0.35,
+      );
+    });
+
+    test("a point with an infinite coordinate isn't a point", () {
+      expect(tryStoryboardPoint([double.infinity, 0.5]), isNull);
+      expect(tryStoryboardPoint([0.5, double.negativeInfinity]), isNull);
+      expect(tryStoryboardPoint([double.nan, 0.5]), isNull);
+      final laser = _run({
+        "projector": [double.infinity, 0.5],
+        "pattern": "Custom path",
+        "path": [
+          [0.2, 0.2],
+          [double.infinity, 0.5],
+          [0.4, 0.2],
+        ],
+      }, elapsed: 0.5);
+      expectFinite(laser);
+      _expectPoint(laser.beams.single.from, 0.5, 1);
+    });
+
+    test("pathPoint ignores points that aren't finite", () {
+      _expectPoint(
+        LaserComponent.pathPoint(
+          const [(x: 0.0, y: 0.0), (x: double.infinity, y: 0.5)],
+          0,
+          closed: true,
+          fallback: (x: 0.5, y: 0.35),
+        ),
+        0,
+        0,
+      );
+    });
+  });
+
+  group("path default", () {
+    const custom = {"pattern": "Custom path"};
+
+    test("an unset path uses the default points", () {
+      // The default path is 0.25,0.3 -> 0.75,0.3 -> 0.5,0.15, closed. The
+      // start of a pass is its first point
+      _expectPoint(_run(custom).beams.single.to, 0.25, 0.3);
+      // 1/3 of the way round the 1 + 0.4 + 0.4 long loop is 0.4667 along
+      // the first leg
+      final to = _run(custom, elapsed: 0.5).beams.single.to;
+      expect(to.y, closeTo(0.3, 1e-9));
+      expect(to.x, greaterThan(0.25));
+    });
+
+    test("a null path counts as unset", () {
+      _expectPoint(_run({...custom, "path": null}).beams.single.to, 0.25, 0.3);
+    });
+
+    test("an empty path aims at the centre", () {
+      _expectPoint(
+        _run({
+          ...custom,
+          "path": <Object?>[],
+          "center": [0.4, 0.6],
+        }).beams.single.to,
+        0.4,
+        0.6,
+      );
     });
   });
 
@@ -253,6 +470,7 @@ void main() {
       _expectPoint(at(const [(x: 0.2, y: 0.8)], 0.5), 0.2, 0.8);
       final data = {
         "pattern": "Custom path",
+        "path": <Object?>[],
         "center": [0.4, 0.4],
       };
       _expectPoint(_run(data).beams.single.to, 0.4, 0.4);

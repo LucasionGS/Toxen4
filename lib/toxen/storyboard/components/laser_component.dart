@@ -39,7 +39,6 @@ final class LaserComponent extends StoryboardComponent {
             identifier: "pattern",
             type: ComponentArgumentType.select,
             selectData: patterns,
-            required: true,
             defaultValue: patternSweep,
           ),
           ComponentArgument(
@@ -49,11 +48,7 @@ final class LaserComponent extends StoryboardComponent {
             description:
                 "The points the beam aims through with the Custom path "
                 "pattern. Place them on the preview.",
-            defaultValue: [
-              [0.25, 0.3],
-              [0.75, 0.3],
-              [0.5, 0.15],
-            ],
+            defaultValue: _defaultPathData,
           ),
           ComponentArgument(
             name: "Pattern centre",
@@ -191,10 +186,17 @@ final class LaserComponent extends StoryboardComponent {
 
   //#endregion
 
-  /// Width over height of the background, which is nominally 16:9. A
-  /// vertical offset in units of the width is multiplied by this to be
-  /// stored as a fraction of the height.
-  static const _aspect = 16 / 9;
+  static const _defaultPathData = [
+    [0.25, 0.3],
+    [0.75, 0.3],
+    [0.5, 0.15],
+  ];
+
+  /// The points of `path` when the event has none stored, as the editor shows
+  /// them.
+  static final _defaultPath = [
+    for (final point in _defaultPathData) ?tryStoryboardPoint(point),
+  ];
 
   static const _defaultProjector = (x: 0.5, y: 1.0);
   static const _defaultCenter = (x: 0.5, y: 0.35);
@@ -205,16 +207,20 @@ final class LaserComponent extends StoryboardComponent {
   /// Beats per pass used when `loopBeats` is missing or not positive.
   static const defaultLoopBeats = 4.0;
 
+  /// Pattern size used when `size` is missing or not finite.
+  static const defaultSize = 0.25;
+
   @override
   StoryboardOverlay? run(StoryboardEventContext context) {
     final projector = context.point("projector") ?? _defaultProjector;
     final center = context.point("center") ?? _defaultCenter;
-    final size = context.number("size") ?? 0.25;
+    final size = context.number("size") ?? defaultSize;
     final pattern = context.text("pattern") ?? patternSweep;
     final playback = context.text("playback") ?? playbackLoop;
     final bpm = tempo(context.number("bpm"), context.bpm);
     final loopBeats = context.number("loopBeats") ?? defaultLoopBeats;
 
+    final aspect = context.aspect;
     final p = phase(
       playback: playback,
       elapsed: context.elapsed,
@@ -223,14 +229,16 @@ final class LaserComponent extends StoryboardComponent {
     );
     final StoryboardPoint aim;
     if (pattern == patternCustom) {
+      // An unset path uses the default points, an empty one aims at the centre
       aim = pathPoint(
-        context.path("path"),
+        context.data["path"] == null ? _defaultPath : context.path("path"),
         p,
         closed: playback != playbackPingPong && playback != playbackOnce,
         fallback: center,
+        aspect: aspect,
       );
     } else {
-      aim = patternPoint(pattern, p, center, size);
+      aim = patternPoint(pattern, p, center, size, aspect: aspect);
     }
 
     return StoryboardLaser(
@@ -247,20 +255,26 @@ final class LaserComponent extends StoryboardComponent {
 
   //#region Maths
 
-  /// The beats-per-minute to use: the event's [eventBpm] when positive, else
-  /// the storyboard's [storyboardBpm] when positive, else [defaultBpm].
+  /// The beats-per-minute to use: the event's [eventBpm] when finite and
+  /// positive, else the storyboard's [storyboardBpm] when finite and
+  /// positive, else [defaultBpm].
   static double tempo(double? eventBpm, double storyboardBpm) {
-    if (eventBpm != null && eventBpm > 0) return eventBpm;
-    if (storyboardBpm > 0) return storyboardBpm;
+    if (eventBpm != null && eventBpm.isFinite && eventBpm > 0) return eventBpm;
+    if (storyboardBpm.isFinite && storyboardBpm > 0) return storyboardBpm;
     return defaultBpm;
   }
 
-  /// Seconds one pass takes: [loopBeats] (4 when not positive) at [bpm].
+  /// Seconds one pass takes: [loopBeats] (4 when not finite and positive) at
+  /// [bpm] (120 when not finite and positive). Always finite and positive.
   static double passSeconds(double loopBeats, double bpm) {
     final beats = loopBeats > 0 && loopBeats.isFinite
         ? loopBeats
         : defaultLoopBeats;
-    return beats * 60 / bpm;
+    final perMinute = bpm > 0 && bpm.isFinite ? bpm : defaultBpm;
+    final seconds = beats * 60 / perMinute;
+    return seconds > 0 && seconds.isFinite
+        ? seconds
+        : defaultLoopBeats * 60 / defaultBpm;
   }
 
   /// How far along the path the beam is, 0-1, [elapsed] seconds into the
@@ -269,7 +283,8 @@ final class LaserComponent extends StoryboardComponent {
   /// `Loop`: the fractional part of `elapsed / passSeconds`. `Ping-pong`: a
   /// triangle wave over two passes, 0 to 1 and back to 0. `Once`:
   /// `elapsed / eventSeconds` clamped to 0-1, 0 when the event has no
-  /// length. Anything else counts as `Loop`.
+  /// length. Anything else counts as `Loop`. Always finite: 0 when the
+  /// division overflows (a pass of almost no length).
   static double phase({
     required String playback,
     required double elapsed,
@@ -278,9 +293,11 @@ final class LaserComponent extends StoryboardComponent {
   }) {
     if (playback == playbackOnce) {
       if (!(eventSeconds > 0)) return 0;
-      return (elapsed / eventSeconds).clamp(0.0, 1.0);
+      final done = elapsed / eventSeconds;
+      return done.isFinite ? done.clamp(0.0, 1.0) : 0;
     }
     final passes = elapsed / passSeconds;
+    if (!passes.isFinite) return 0;
     if (playback == playbackPingPong) {
       final u = _fraction(passes / 2);
       return u < 0.5 ? u * 2 : (1 - u) * 2;
@@ -294,17 +311,17 @@ final class LaserComponent extends StoryboardComponent {
   static double _triangle(double value) => 1 - (2 * _fraction(value) - 1).abs();
 
   /// The aim point of a preset [pattern] at phase [p], around [center] with
-  /// [size] as a fraction of the width. Offsets in y are in units of the
-  /// width, so they are multiplied by 16/9 to look round on a 16:9
-  /// background.
+  /// [givenSize] as a fraction of the width (0.25 when not finite). Offsets in y
+  /// are in units of the width, so they are multiplied by [aspect] (the
+  /// background's width over its height) to look round.
   ///
   /// - Sweep: `x = cx + s sin(2πp)`, `y = cy`.
-  /// - Circle: `x = cx + s cos(2πp)`, `y = cy + s 16/9 sin(2πp)`.
+  /// - Circle: `x = cx + s cos(2πp)`, `y = cy + s a sin(2πp)`.
   /// - Figure 8 (lying): `x = cx + s sin(2πp)`,
-  ///   `y = cy + s 16/9 0.5 sin(4πp)`.
+  ///   `y = cy + s a 0.5 sin(4πp)`.
   /// - Zigzag: `x` runs linearly from `cx - s` to `cx + s` over the pass
   ///   (and snaps back when a looping pass restarts) while `y` bounces
-  ///   between `cy - s 16/9 0.25` and `cy + s 16/9 0.25` as a triangle wave
+  ///   between `cy - s a 0.25` and `cy + s a 0.25` as a triangle wave
   ///   with 4 zigzags per pass, starting at the top.
   ///
   /// An unknown [pattern] is a sweep.
@@ -312,10 +329,12 @@ final class LaserComponent extends StoryboardComponent {
     String pattern,
     double p,
     StoryboardPoint center,
-    double size,
-  ) {
+    double givenSize, {
+    double aspect = StoryboardEventContext.defaultAspect,
+  }) {
     final tau = 2 * math.pi;
-    final reach = size * _aspect;
+    final size = givenSize.isFinite ? givenSize : defaultSize;
+    final reach = size * aspect;
     switch (pattern) {
       case patternCircle:
         return (
@@ -340,22 +359,28 @@ final class LaserComponent extends StoryboardComponent {
   /// The point [p] (0-1) of the way along [points] by distance travelled.
   ///
   /// Distances are measured in units of the background's width, so a
-  /// vertical step is scaled by 9/16 (the background is nominally 16:9) and
-  /// the beam moves at a steady speed on screen. With [closed] the path
-  /// returns from the last point to the first, otherwise it ends at the last
-  /// point. No points gives [fallback] and one point gives that point.
+  /// vertical step is divided by [aspect] (the background's width over its
+  /// height) and the beam moves at a steady speed on screen. With [closed]
+  /// the path returns from the last point to the first, otherwise it ends at
+  /// the last point. Points that aren't finite are ignored. No points gives
+  /// [fallback] and one point gives that point.
   static StoryboardPoint pathPoint(
-    List<StoryboardPoint> points,
+    List<StoryboardPoint> given,
     double p, {
     required bool closed,
     required StoryboardPoint fallback,
+    double aspect = StoryboardEventContext.defaultAspect,
   }) {
+    final points = [
+      for (final point in given)
+        if (point.x.isFinite && point.y.isFinite) point,
+    ];
     if (points.isEmpty) return fallback;
     if (points.length == 1) return points.first;
     final count = closed ? points.length : points.length - 1;
     final lengths = [
       for (var i = 0; i < count; i++)
-        _distance(points[i], points[(i + 1) % points.length]),
+        _distance(points[i], points[(i + 1) % points.length], aspect),
     ];
     final total = lengths.fold(0.0, (sum, length) => sum + length);
     if (!(total > 0)) return points.first;
@@ -378,9 +403,9 @@ final class LaserComponent extends StoryboardComponent {
     return points.last;
   }
 
-  static double _distance(StoryboardPoint a, StoryboardPoint b) {
+  static double _distance(StoryboardPoint a, StoryboardPoint b, double aspect) {
     final dx = b.x - a.x;
-    final dy = (b.y - a.y) / _aspect;
+    final dy = (b.y - a.y) / aspect;
     return math.sqrt(dx * dx + dy * dy);
   }
 

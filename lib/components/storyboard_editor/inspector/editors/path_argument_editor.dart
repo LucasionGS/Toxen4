@@ -29,8 +29,9 @@ class PathArgumentEditor extends StatelessWidget {
       PointData.tryPath(field.argument.defaultValue) ??
       const [];
 
+  // A button press, so each is an undo step of its own
   void _set(List<StoryboardPoint> points) =>
-      field.onChanged(PointData.pathData(points));
+      field.changeAsStep(PointData.pathData(points));
 
   @override
   Widget build(BuildContext context) {

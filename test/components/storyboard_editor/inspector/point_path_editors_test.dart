@@ -121,6 +121,24 @@ void main() {
       expect(arg("projector"), [0.5, 1.0]);
     });
 
+    testWidgets("shows the clamped value once the field is submitted", (
+      tester,
+    ) async {
+      select([0]);
+      await pumpInspector(tester);
+      final field = find.descendant(
+        of: _coordinate("Projector", "X"),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(field, "1.5");
+      await tester.pump();
+      expect(arg("projector"), [1.0, 1.0]);
+      expect(tester.widget<TextField>(field).controller!.text, "1.5");
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(tester.widget<TextField>(field).controller!.text, "1");
+    });
+
     testWidgets("clamps to the background", (tester) async {
       select([0]);
       await pumpInspector(tester);
@@ -186,8 +204,27 @@ void main() {
       await tester.pump();
       expect(arg("path"), isEmpty);
       expect(find.text("0 points"), findsOneWidget);
+      // Each button is an undo step of its own
+      fixture.session.state.undo();
+      expect(arg("path"), hasLength(2));
       fixture.session.state.undo();
       expect(arg("path"), hasLength(3));
+    });
+
+    testWidgets("quick Remove last presses are one undo step each", (
+      tester,
+    ) async {
+      select([0]);
+      await pumpInspector(tester);
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(_button("Remove last"));
+        await tester.pump();
+      }
+      expect(arg("path"), isEmpty);
+      fixture.session.state.undo();
+      expect(arg("path"), [
+        [0.25, 0.3],
+      ]);
     });
 
     testWidgets("buttons are off for an empty path", (tester) async {

@@ -73,11 +73,13 @@ class StoryboardEvaluator {
   ///
   /// An event is active from just after its start to its end. A time that
   /// goes back or jumps forward is a seek and [reset]s first. [songDuration]
-  /// and [isPaused] are passed on to components.
+  /// and [isPaused] are passed on to components, and so is [aspect], the
+  /// background's width over its height.
   void evaluate(
     Duration songTime, {
     Duration songDuration = Duration.zero,
     bool isPaused = false,
+    double aspect = StoryboardEventContext.defaultAspect,
   }) {
     _overlays.clear();
     _overrides.clear();
@@ -121,6 +123,7 @@ class StoryboardEvaluator {
           data: event.data,
           overrides: _overrides,
           eventState: active.state,
+          aspect: aspect,
         ),
       );
       if (overlay != null) _overlays.add(overlay);

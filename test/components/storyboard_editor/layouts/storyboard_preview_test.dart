@@ -58,4 +58,35 @@ void main() {
     state.undo();
     expect(state.document.events[0].event.data["projector"], [0.5, 0.9]);
   });
+  testWidgets("a handle on the bottom edge can be grabbed below the edge", (
+    tester,
+  ) async {
+    final fixture = makeSession([
+      ev(
+        0,
+        4000,
+        component: "laser",
+        data: ComponentCatalog.defaultData("laser"),
+      ),
+    ]);
+    addTearDown(fixture.session.dispose);
+    final state = fixture.session.state;
+    await tester.pumpWidget(
+      testApp(services, StoryboardPreview(session: fixture.session)),
+    );
+    state.select(EditorSelection(ids: {idAt(state, 0)}));
+    await tester.pump();
+
+    // The default projector is at the bottom centre. Its hit box reaches
+    // 14 px below the edge, so 8 px below grabs it
+    final rect = tester.getRect(find.byType(AspectRatio));
+    await tester.dragFrom(
+      rect.bottomCenter + const Offset(0, 8),
+      Offset(-rect.width * 0.1, 0),
+    );
+    await tester.pump();
+    final projector = state.document.events[0].event.data["projector"]! as List;
+    expect(projector[0], closeTo(0.4, 0.002));
+    expect(projector[1], 1.0);
+  });
 }

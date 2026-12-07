@@ -62,6 +62,7 @@ lib/components/storyboard_editor/
     editor_dialogs.dart             showShortcutSheet, showOggWarning, confirmCloseEditor
     storyboard_preview.dart         StoryboardPreview (BackgroundStack on the shared scene, plus PreviewHandles when given a session)
     preview_handles.dart            PreviewHandles: draggable point handles and the editable path on the preview
+    inflated_stack.dart             InflatedStack: a Stack that takes pointer events a little outside its box (edge handles)
   waveform/
     waveform_source.dart            WaveformSource, WaveformPeaks, NoWaveformSource (implemented)
     decoded_waveform_source.dart    DecodedWaveformSource over a WaveformDecoder, with a WaveformCache (implemented)

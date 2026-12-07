@@ -5,6 +5,7 @@ import "package:flutter/foundation.dart";
 import "../music_player_controller.dart";
 import "../song.dart";
 import "storyboard.dart";
+import "storyboard_component.dart";
 import "storyboard_evaluator.dart";
 import "storyboard_overlay.dart";
 
@@ -78,9 +79,16 @@ class StoryboardRuntime extends ChangeNotifier {
   ///
   /// A time that goes back or jumps forward counts as a seek and resets the
   /// active events. Doesn't notify: read the results straight after.
-  void onFrame(Duration songTime) {
+  ///
+  /// [aspect] is the background's width over its height, for components that
+  /// draw shapes in fractions of it.
+  void onFrame(
+    Duration songTime, {
+    double aspect = StoryboardEventContext.defaultAspect,
+  }) {
     _evaluator.evaluate(
       songTime,
+      aspect: aspect,
       songDuration: player.duration,
       isPaused: !player.isPlaying,
     );

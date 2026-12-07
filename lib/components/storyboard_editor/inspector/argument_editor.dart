@@ -21,6 +21,7 @@ final class ArgumentField {
     required this.argument,
     required this.value,
     required this.onChanged,
+    this.onStep,
     this.isMixed = false,
     this.isTouch = false,
     this.isDrawing = false,
@@ -52,6 +53,14 @@ final class ArgumentField {
   /// Null removes the argument. The inspector turns it into a `SetArgument`,
   /// and edits in a row merge into one undo step.
   final ValueChanged<Object?> onChanged;
+
+  /// Like [onChanged], but the change is an undo step of its own and doesn't
+  /// merge with the edits before it. For a button, as opposed to typing or
+  /// dragging. Null = use [onChanged].
+  final ValueChanged<Object?>? onStep;
+
+  /// Changes the value as an undo step of its own, see [onStep].
+  void changeAsStep(Object? value) => (onStep ?? onChanged)(value);
 
   /// The label, with " *" for a required argument.
   String get label => "${argument.name}${argument.required ? " *" : ""}";
