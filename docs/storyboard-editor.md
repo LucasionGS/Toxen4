@@ -26,7 +26,8 @@ lib/components/storyboard_editor/
     editor_clipboard.dart           EditorClipboard (+ shared app-wide instance)
     beat_grid.dart                  BeatGrid, GridDivision, GridLine (snap, steps, bar.beat, ruler lines)
     editor_viewport.dart            EditorViewport (scrollMs, msPerPx, scrollY, follow)
-    editor_state.dart               EditorState: document, selection, grid prefs, extra lanes, execute/gestures/undo
+    editor_state.dart               EditorState: document, selection, grid prefs, extra lanes, path drawing mode, execute/gestures/undo
+    point_data.dart                 PointData: pure helpers for point and path values (clamp, round, append, remove, replace)
     editor_actions.dart             extension EditorActions: delete/duplicate/copy/cut/paste/nudge/split/addEventAt
     component_catalog.dart          ComponentCategory (lane order, icon, colour), ComponentCatalog (category, defaults, range, ClipSummary)
   timeline/
@@ -44,7 +45,7 @@ lib/components/storyboard_editor/
     event_inspector.dart            EventInspector (selection -> editors; none -> StoryboardSettingsPanel)
     event_time_fields.dart          start/end/length fields with Set to playhead / Go
     argument_editor.dart            ArgumentField + ArgumentEditor (dispatch per ComponentArgumentType)
-    editors/                        number_, color_, choice_, image_argument_editor.dart
+    editors/                        number_, color_, choice_, image_, point_, path_argument_editor.dart
     component_picker.dart           ComponentPicker, showComponentPicker, ComponentSelectField
     storyboard_settings_panel.dart  no-selection panel
   tempo/
@@ -59,7 +60,8 @@ lib/components/storyboard_editor/
     editor_bars.dart                EditorTopBar, MobileEditorAppBar, TransportBar
     editor_panels.dart              TimelineDock (resizable), InspectorSheet (+ InspectorSheetState)
     editor_dialogs.dart             showShortcutSheet, showOggWarning, confirmCloseEditor
-    storyboard_preview.dart         StoryboardPreview (BackgroundStack on the shared scene)
+    storyboard_preview.dart         StoryboardPreview (BackgroundStack on the shared scene, plus PreviewHandles when given a session)
+    preview_handles.dart            PreviewHandles: draggable point handles and the editable path on the preview
   waveform/
     waveform_source.dart            WaveformSource, WaveformPeaks, NoWaveformSource (implemented)
     decoded_waveform_source.dart    DecodedWaveformSource over a WaveformDecoder, with a WaveformCache (implemented)
@@ -130,6 +132,26 @@ save: TopBar/Ctrl+S -> session.save -> host.saveStoryboard(document.toStoryboard
 | Clipboard | App-wide `EditorClipboard.shared`. Copies drop `source`. | Paste works across songs, and `$variables` aren't copied into other files |
 | Prefs | Division, snap, follow and dock height last for the session only | Not in the file format. `SettingKeys` can persist them later. |
 
+## Point and path arguments, and the preview handles
+
+`ComponentArgumentType.point` is `[x, y]` and `.path` is `[[x, y], ...]`, both as fractions of the background (x 0 is the left edge and 1 the right, y 0 the top and 1 the bottom). `ComponentArgument.defaultValue` gives a new event its starting value, and an unset argument is shown as that default, as the component uses it. The laser is the first user (`projector`, `center`, `path`).
+
+**Inspector.** `PointArgumentEditor` has X and Y fields (0 to 1, three decimals, clamped), and `PathArgumentEditor` shows the point count with "Draw on preview", "Remove last" and "Clear". Both write through the same `SetArgument` as every other editor, so edits in a row merge into one undo step. Differing values show "Mixed". Drawing needs a single selected event, so with several selected only "Clear" is on.
+
+**Preview handles.** With exactly one event selected whose component has point or path arguments, `PreviewHandles` draws them over the scene, inside the window-sized box that the `FittedBox` scales, so local coordinates are window pixels and a fraction is `local / window size`, clamped to 0..1.
+
+| What | How |
+|---|---|
+| Point argument | A ringed handle in its own colour with the argument's name. Drag it. |
+| Path argument | A dashed polyline in the accent colour through dot handles, with a faint closing segment, and the name at the first dot. Drag a dot. |
+| Draw mode | "Draw on preview" sets `EditorState.drawingPath` to the argument. A click or tap on empty preview space adds a point. A right-click, or a long-press on touch, on a dot removes it. Esc, or any change of selection, stops it. |
+| Sizes | Hit targets are 28 px with a mouse and 44 px on touch (the mobile layout family), whatever the preview's scale. The cursor is a move cursor. |
+| Pass-through | Nothing is hit-testable except the handles, and the whole preview while drawing, so a preview without a selection to edit behaves as before. |
+
+**Undo.** A drag is `beginGesture`, then `updateGesture(SetArgument(...))` for every move and `endGesture`, so one drag is one undo step ("Change projector"). Adding or removing a path point is `execute(SetArgument(..., merges: false))`, one step per click, because merging clicks within a second would make "undo" take back several points.
+
+**State.** Draw mode is view state in `EditorState` (`drawingPath`, `setDrawingPath`), not saved and not undone. Inspector and preview both listen to the state, and neither holds it.
+
 ## Parcel plan
 
 Wave 1 is **A** alone, because everything else needs working state to test against. Wave 2 is **B, C and D** in parallel, each in its own worktree. The main session merges, then runs the parity screenshots and the reviewer.
@@ -159,7 +181,7 @@ Shared files that only D or the main session touch: the shells, the parity fixtu
 | Edit operation | a subclass in `model/editor_commands.dart`, plus a helper in `editor_actions.dart` if keys or menus use it |
 | Keyboard shortcut | `editor_keys.dart` (`handle`, plus a row in `mouseShortcuts`) |
 | Context-menu entry | `timeline/timeline_menu.dart` |
-| Argument type | an editor in `inspector/editors/`, plus one case in `ArgumentEditor` |
+| Argument type | an editor in `inspector/editors/`, plus one case in `ArgumentEditor` (and a handle in `PreviewHandles` if it has a place on the preview) |
 | Component category or lane order | `ComponentCategory` and `ComponentCatalog.category` |
 | Waveform decoder | a `WaveformSource` implementation, passed to `StoryboardEditorSession` |
 | Layout variant | `layouts/`, plus a case in `EditorLayoutSpec.of` |

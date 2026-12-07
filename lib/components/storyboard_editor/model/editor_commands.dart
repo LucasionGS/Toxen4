@@ -386,21 +386,31 @@ final class SetComponent extends EditorCommand {
 /// Sets the argument [identifier] of [ids] to [value]. A null value removes
 /// it. Repeated edits of one field merge into one undo step.
 final class SetArgument extends EditorCommand {
-  /// Creates the command.
-  const SetArgument(this.ids, this.identifier, this.value);
+  /// Creates the command. With [merges] false, the edit is an undo step of
+  /// its own even right after another edit of the field, as one point added
+  /// to a path is.
+  const SetArgument(
+    this.ids,
+    this.identifier,
+    this.value, {
+    this.merges = true,
+  });
 
   final Set<EventId> ids;
   final String identifier;
 
-  /// A string, a number, a bool, or a colour as `[r, g, b, a]`. Null
-  /// removes the argument.
+  /// Whether it merges with the previous edit of the same field.
+  final bool merges;
+
+  /// A string, a number, a bool, a colour as `[r, g, b, a]`, a point as
+  /// `[x, y]` or a path as `[[x, y], ...]`. Null removes the argument.
   final Object? value;
 
   @override
   String get label => "Change $identifier";
 
   @override
-  Object? get coalesceKey => "arg:${_idsKey(ids)}:$identifier";
+  Object? get coalesceKey => merges ? "arg:${_idsKey(ids)}:$identifier" : null;
 
   @override
   EditResult apply(

@@ -9,6 +9,8 @@ import "editors/choice_argument_editor.dart";
 import "editors/color_argument_editor.dart";
 import "editors/image_argument_editor.dart";
 import "editors/number_argument_editor.dart";
+import "editors/path_argument_editor.dart";
+import "editors/point_argument_editor.dart";
 import "inspector_widgets.dart";
 
 /// One argument's input: the spec, the current value and where changes go.
@@ -21,6 +23,8 @@ final class ArgumentField {
     required this.onChanged,
     this.isMixed = false,
     this.isTouch = false,
+    this.isDrawing = false,
+    this.onDrawingChanged,
   });
 
   final ComponentArgument argument;
@@ -35,6 +39,14 @@ final class ArgumentField {
 
   /// Whether to use touch sizes (the mobile inspector sheet).
   final bool isTouch;
+
+  /// Whether a click on the preview adds a point to this `path` argument
+  /// (`EditorState.drawingPath`).
+  final bool isDrawing;
+
+  /// Starts or stops drawing this `path` argument on the preview. Null when
+  /// there is no preview to draw on.
+  final ValueChanged<bool>? onDrawingChanged;
 
   /// Called on every change, as the user types or drags, with the new value.
   /// Null removes the argument. The inspector turns it into a `SetArgument`,
@@ -57,6 +69,8 @@ final class ArgumentField {
 /// | boolean | `ToxenCheckbox` |
 /// | select, visualizerStyle | [ChoiceArgumentEditor] |
 /// | selectImage | [ImageArgumentEditor]: a thumbnail and `BackgroundFileSelector` |
+/// | point | [PointArgumentEditor]: X and Y fields, 0 to 1; the point is also dragged on the preview |
+/// | path | [PathArgumentEditor]: the point count and "Draw on preview", "Remove last" and "Clear" |
 ///
 /// To support a new `ComponentArgumentType`, add an editor under `editors/`
 /// and one case here.
@@ -93,8 +107,8 @@ class ArgumentEditor extends StatelessWidget {
         source: imageSource,
       ),
       ComponentArgumentType.string => _StringEditor(field),
-      ComponentArgumentType.point ||
-      ComponentArgumentType.path => const SizedBox.shrink(),
+      ComponentArgumentType.point => PointArgumentEditor(field),
+      ComponentArgumentType.path => PathArgumentEditor(field),
       ComponentArgumentType.boolean => ToxenCheckbox(
         label: field.isMixed ? "${field.label} (Mixed)" : field.label,
         help: argument.description,

@@ -1,9 +1,11 @@
+import "../../../toxen/storyboard/components/laser_component.dart";
 import "../../../toxen/storyboard/components/number_transition_component.dart";
 import "../../../toxen/storyboard/components/set_value_component.dart";
 import "../../../toxen/storyboard/storyboard.dart";
 import "../../../toxen/storyboard/storyboard_component.dart";
 import "../../../toxen/storyboard/storyboard_components.dart";
 import "../../../toxen/storyboard/storyboard_values.dart";
+import "editor_event.dart";
 
 /// The groups lanes are sorted into, top to bottom. The component picker
 /// uses the same groups. The editor derives a component's category; the
@@ -68,6 +70,7 @@ abstract final class ComponentCatalog {
     "text": ComponentCategory.text,
     "pulse": ComponentCategory.pulse,
     "cornerPulseSingle": ComponentCategory.pulse,
+    "laser": ComponentCategory.effects,
   };
 
   // Id prefix, checked in order, for components not in the table.
@@ -124,13 +127,20 @@ abstract final class ComponentCatalog {
     ];
   }
 
-  /// The `data` of a new event of [componentId]: white for colour
-  /// arguments and true for boolean ones. Other arguments are left out.
+  /// The `data` of a new event of [componentId]: each argument's
+  /// `defaultValue` (copied, so events never share a list), else white for
+  /// colour arguments and true for boolean ones. Other arguments are left
+  /// out.
   static Map<String, Object?> defaultData(String componentId) {
     final data = <String, Object?>{};
     final arguments =
         component(componentId)?.arguments ?? const <ComponentArgument>[];
     for (final argument in arguments) {
+      final defaultValue = argument.defaultValue;
+      if (defaultValue != null) {
+        data[argument.identifier] = copyValue(defaultValue);
+        continue;
+      }
       switch (argument.type) {
         case ComponentArgumentType.color:
           data[argument.identifier] = [255, 255, 255, 255];
@@ -143,31 +153,33 @@ abstract final class ComponentCatalog {
   }
 
   /// The slider range of a number argument, from the component's `min` and
-  /// `max` (`SetValueComponent`, `NumberTransitionComponent`). Null when the
-  /// component has no range, and the inspector then shows a plain number
-  /// field.
+  /// `max` (`SetValueComponent`, `NumberTransitionComponent`), or else from
+  /// the argument's own `min` and `max`. Null when there is none, and the
+  /// inspector then shows a plain number field.
   static ({double min, double max})? range(
     String componentId,
     String identifier,
   ) {
     final target = component(componentId);
-    final double? min;
-    final double? max;
     switch (target) {
       case SetValueComponent(arguments: [final argument, ...])
           when argument.identifier == identifier:
-        min = target.min;
-        max = target.max;
+        return _bounds(target.min, target.max);
       case NumberTransitionComponent(arguments: [final from, final to, ...])
           when identifier == from.identifier || identifier == to.identifier:
-        min = target.min;
-        max = target.max;
+        return _bounds(target.min, target.max);
       default:
-        return null;
     }
-    if (min == null || max == null) return null;
-    return (min: min, max: max);
+    for (final argument in target?.arguments ?? const <ComponentArgument>[]) {
+      if (argument.identifier == identifier) {
+        return _bounds(argument.min, argument.max);
+      }
+    }
+    return null;
   }
+
+  static ({double min, double max})? _bounds(double? min, double? max) =>
+      min == null || max == null ? null : (min: min, max: max);
 
   /// The key argument of [event] for its clip label.
   static ClipSummary summary(StoryboardEvent event) {
@@ -201,6 +213,7 @@ abstract final class ComponentCatalog {
     Map<String, Object?> data,
   ) {
     if (component.id == "text") return _string(data["text"]);
+    if (component is LaserComponent) return _laserText(data);
     if (component is NumberTransitionComponent) {
       final from = _number(data[component.arguments[0].identifier]);
       final to = _number(data[component.arguments[1].identifier]);
@@ -224,6 +237,14 @@ abstract final class ComponentCatalog {
       };
     }
     return null;
+  }
+
+  // "Sweep · Left/right": the pattern, and the mirror when there is one.
+  static String _laserText(Map<String, Object?> data) {
+    final pattern = _string(data["pattern"]) ?? LaserComponent.patternSweep;
+    final mirror = _string(data["mirror"]);
+    if (mirror == null || mirror == LaserComponent.mirrorNone) return pattern;
+    return "$pattern · $mirror";
   }
 
   static String? _string(Object? value) {

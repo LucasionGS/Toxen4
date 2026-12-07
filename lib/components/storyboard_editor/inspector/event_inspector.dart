@@ -153,6 +153,13 @@ class _Content extends StatelessWidget {
                 value: primary.event.data[argument.identifier],
                 isMixed: _isMixed(argument),
                 isTouch: isTouch,
+                isDrawing: state.drawingPath == argument.identifier,
+                // Points are placed on the preview for one event at a time
+                onDrawingChanged: events.length == 1
+                    ? (isDrawing) => state.setDrawingPath(
+                        isDrawing ? argument.identifier : null,
+                      )
+                    : null,
                 onChanged: (value) =>
                     state.execute(SetArgument(ids, argument.identifier, value)),
               ),

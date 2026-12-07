@@ -48,6 +48,7 @@ class EditorState extends ChangeNotifier implements EditContext {
   GridDivision _division = GridDivision.quarter;
   bool _isSnapping = true;
   final Set<String> _extraLanes = {};
+  String? _drawingPath;
 
   // The state a gesture started from, or null while there is none.
   EditorDocument? _gestureDocument;
@@ -75,6 +76,7 @@ class EditorState extends ChangeNotifier implements EditContext {
     _document = EditorDocument.fromStoryboard(storyboard, newId);
     _saved = _document;
     _selection = EditorSelection.none;
+    _drawingPath = null;
     _extraLanes.clear();
     history.clear();
     _revision++;
@@ -108,6 +110,7 @@ class EditorState extends ChangeNotifier implements EditContext {
     final next = selection.retainIn(_document);
     if (next == _selection) return;
     _selection = next;
+    _drawingPath = null;
     notifyListeners();
   }
 
@@ -120,6 +123,23 @@ class EditorState extends ChangeNotifier implements EditContext {
 
   /// Selects nothing (Esc, a click on empty space).
   void clearSelection() => select(EditorSelection.none);
+
+  //#endregion
+
+  //#region Path drawing
+
+  /// The identifier of the `path` argument whose points a click on the
+  /// preview adds, or null when not drawing. View state: it is neither saved
+  /// nor undone, and a change of selection ends it.
+  String? get drawingPath => _drawingPath;
+
+  /// Starts drawing the path argument [identifier] of the selected event
+  /// (the path editor's "Draw on preview"), or stops drawing with null.
+  void setDrawingPath(String? identifier) {
+    if (identifier == _drawingPath) return;
+    _drawingPath = identifier;
+    notifyListeners();
+  }
 
   //#endregion
 
@@ -191,6 +211,7 @@ class EditorState extends ChangeNotifier implements EditContext {
     if (identical(result.document, _document)) {
       if (selection != _selection) {
         _selection = selection;
+        _drawingPath = null;
         notifyListeners();
       }
       return;
@@ -207,6 +228,7 @@ class EditorState extends ChangeNotifier implements EditContext {
       ),
     );
     _document = result.document;
+    if (selection != _selection) _drawingPath = null;
     _selection = selection;
     _revision++;
     notifyListeners();
@@ -294,7 +316,9 @@ class EditorState extends ChangeNotifier implements EditContext {
 
   void _restore(EditorDocument document, EditorSelection selection) {
     _document = document;
-    _selection = selection.retainIn(document);
+    final restored = selection.retainIn(document);
+    if (restored != _selection) _drawingPath = null;
+    _selection = restored;
     _revision++;
     notifyListeners();
   }

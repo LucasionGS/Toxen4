@@ -56,7 +56,7 @@ class StoryboardEditorScreen extends StatefulWidget {
     super.key,
     required this.session,
     required this.onExit,
-    this.preview = const StoryboardPreview(),
+    this.preview,
     this.timelineBuilder,
     this.inspectorBuilder,
   });
@@ -66,9 +66,10 @@ class StoryboardEditorScreen extends StatefulWidget {
   /// Leaves the editor (the app wiring in `StoryboardEditorController`).
   final VoidCallback onExit;
 
-  /// The live preview. Tests pass a placeholder, since the real one needs
-  /// the app's services.
-  final Widget preview;
+  /// The live preview. Null shows the real `StoryboardPreview`, with the
+  /// point and path handles of [session]. Tests pass a placeholder, since the
+  /// real one needs the app's services.
+  final Widget? preview;
 
   /// Replaces the timeline. Tests pass a stand-in.
   @visibleForTesting
@@ -209,7 +210,7 @@ class _StoryboardEditorScreenState extends State<StoryboardEditorScreen>
     return switch (spec.kind) {
       EditorLayoutKind.wide => DesktopEditorLayout(
         session: _session,
-        preview: widget.preview,
+        preview: widget.preview ?? StoryboardPreview(session: _session),
         onClose: onClose,
         input: spec.input,
         timelineBuilder: widget.timelineBuilder,
@@ -218,7 +219,7 @@ class _StoryboardEditorScreenState extends State<StoryboardEditorScreen>
       EditorLayoutKind.phone ||
       EditorLayoutKind.phoneLandscape => MobileEditorLayout(
         session: _session,
-        preview: widget.preview,
+        preview: widget.preview ?? StoryboardPreview(session: _session),
         onClose: onClose,
         isLandscape: spec.kind == EditorLayoutKind.phoneLandscape,
         input: spec.input,

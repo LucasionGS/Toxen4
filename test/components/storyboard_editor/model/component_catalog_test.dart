@@ -119,6 +119,36 @@ void main() {
       expect(ComponentCatalog.range("rainbow", "intensity"), isNull);
     });
 
+    test(
+      "a laser is an effect with its arguments' own defaults and ranges",
+      () {
+        expect(ComponentCatalog.category("laser"), ComponentCategory.effects);
+        final data = ComponentCatalog.defaultData("laser");
+        expect(data["projector"], [0.5, 1.0]);
+        expect(data["loopBeats"], 4);
+        expect(data.containsKey("bpm"), isFalse);
+        expect(ComponentCatalog.range("laser", "size"), (min: 0, max: 0.5));
+        expect(ComponentCatalog.range("laser", "loopBeats"), (
+          min: 0.25,
+          max: 32,
+        ));
+        expect(ComponentCatalog.range("laser", "bpm"), isNull);
+      },
+    );
+
+    test("summary of a laser is its pattern, with the mirror when set", () {
+      String? text(Map<String, Object?> data) =>
+          ComponentCatalog.summary(ev(0, 1000, component: "laser", data: data))
+              .text;
+      expect(text({"pattern": "Sweep"}), "Sweep");
+      expect(text({"pattern": "Circle", "mirror": "None"}), "Circle");
+      expect(
+        text({"pattern": "Sweep", "mirror": "Left/right"}),
+        "Sweep · Left/right",
+      );
+      expect(text({}), "Sweep");
+    });
+
     test("summary of a text event", () {
       final summary = ComponentCatalog.summary(
         ev(0, 1, data: {"text": "Glass Orchard", "color": "#ff0000"}),

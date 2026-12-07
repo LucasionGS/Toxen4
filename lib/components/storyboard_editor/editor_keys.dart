@@ -28,7 +28,7 @@ final class EditorShortcut {
 /// | Space | play/pause |
 /// | Del, Backspace | delete selection |
 /// | Ctrl+C / X / V / D | copy / cut / paste at playhead / duplicate |
-/// | Ctrl+A, Esc | select all, cancel drag or clear selection |
+/// | Ctrl+A, Esc | select all; Esc cancels a drag, stops drawing a path, or clears the selection |
 /// | Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y | undo, redo |
 /// | Ctrl+S | save |
 /// | ← / → (Shift: beat, Alt: 1 ms) | nudge selection, or move the playhead by a step with nothing selected |
@@ -66,7 +66,10 @@ final class EditorKeys {
     EditorShortcut("Ctrl+C / X / V", "Copy / cut / paste at the playhead"),
     EditorShortcut("Ctrl+D", "Duplicate"),
     EditorShortcut("Ctrl+A", "Select all"),
-    EditorShortcut("Esc", "Cancel a drag, or clear the selection"),
+    EditorShortcut(
+      "Esc",
+      "Cancel a drag, stop drawing a path, or clear the selection",
+    ),
     EditorShortcut("Ctrl+Z", "Undo"),
     EditorShortcut("Ctrl+Shift+Z / Ctrl+Y", "Redo"),
     EditorShortcut("Ctrl+S", "Save"),
@@ -175,6 +178,8 @@ final class EditorKeys {
       case LogicalKeyboardKey.escape:
         if (state.isGestureActive) {
           state.cancelGesture();
+        } else if (state.drawingPath != null) {
+          state.setDrawingPath(null);
         } else {
           state.clearSelection();
         }
