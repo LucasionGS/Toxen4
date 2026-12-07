@@ -1,3 +1,4 @@
+import "dart:math" as math;
 import "dart:ui" as ui;
 
 import "package:flutter/foundation.dart";
@@ -35,7 +36,7 @@ final class StoryboardOverlayRenderer {
         case StoryboardCornerGlow():
           _drawCornerGlow(canvas, size, overlay);
         case StoryboardLaser():
-          break;
+          _drawLaser(canvas, size, overlay);
       }
     }
   }
@@ -116,6 +117,104 @@ final class StoryboardOverlayRenderer {
     }
     canvas.restore();
     _paint.shader = null;
+  }
+
+  /// Each beam is added to the scene with `plus` blending, as light in haze
+  /// is: a wide soft haze, a tighter glow, a mid layer in the colour and a
+  /// thin core close to white. A small flare sits at the projector.
+  void _drawLaser(Canvas canvas, Size size, StoryboardLaser laser) {
+    if (laser.beams.isEmpty) return;
+    final base = Color(laser.color);
+    final width = laser.width.clamp(0.5, 40.0);
+    final glow = laser.glow.clamp(0.0, 1.0);
+    final core = Color.lerp(base, const Color(0xFFFFFFFF), 0.8)!;
+
+    final hazeBlur = glow > 0
+        ? MaskFilter.blur(BlurStyle.normal, (12 + width * 4) * (0.5 + glow))
+        : null;
+    final glowBlur = glow > 0
+        ? MaskFilter.blur(BlurStyle.normal, (3 + width * 1.5) * (0.5 + glow))
+        : null;
+
+    _paint
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..blendMode = BlendMode.plus
+      ..shader = null;
+    for (final beam in laser.beams) {
+      final from = Offset(beam.from.x * size.width, beam.from.y * size.height);
+      final aim = Offset(beam.to.x * size.width, beam.to.y * size.height);
+      final end = laser.extendToEdge ? _extendToEdge(from, aim, size) : aim;
+      if (end == null || (end - from).distanceSquared < 1e-6) continue;
+
+      if (hazeBlur != null && glowBlur != null) {
+        _paint
+          ..maskFilter = hazeBlur
+          ..strokeWidth = width * 5 + 16
+          ..color = base.withValues(alpha: base.a * 0.28 * glow);
+        canvas.drawLine(from, end, _paint);
+        _paint
+          ..maskFilter = glowBlur
+          ..strokeWidth = width * 2.5 + 4
+          ..color = base.withValues(alpha: base.a * (0.25 + 0.5 * glow));
+        canvas.drawLine(from, end, _paint);
+      }
+      _paint
+        ..maskFilter = null
+        ..strokeWidth = width * 1.6
+        ..color = base.withValues(alpha: base.a * 0.85);
+      canvas.drawLine(from, end, _paint);
+      _paint
+        ..strokeWidth = width
+        ..color = core.withValues(alpha: base.a);
+      canvas.drawLine(from, end, _paint);
+    }
+
+    // The flares are small radial gradients, well inside the 256 px a GPU
+    // can handle (see `_drawCornerGlow`)
+    final flareRadius = 14 + width * 4 + glow * 10;
+    final flareColors = [
+      core.withValues(alpha: base.a * 0.9),
+      base.withValues(alpha: base.a * 0.35),
+      base.withValues(alpha: 0),
+    ];
+    _paint
+      ..style = PaintingStyle.fill
+      ..maskFilter = null;
+    for (final beam in laser.beams) {
+      final from = Offset(beam.from.x * size.width, beam.from.y * size.height);
+      _paint.shader = ui.Gradient.radial(from, flareRadius, flareColors, const [
+        0,
+        0.35,
+        1,
+      ]);
+      canvas.drawCircle(from, flareRadius, _paint);
+    }
+    _paint
+      ..shader = null
+      ..strokeCap = StrokeCap.butt
+      ..blendMode = BlendMode.srcOver;
+  }
+
+  /// Where the ray from [from] through [aim] leaves the canvas, or null when
+  /// it has no direction or [from] is outside and moving away.
+  static Offset? _extendToEdge(Offset from, Offset aim, Size size) {
+    final direction = aim - from;
+    if (direction.distanceSquared < 1e-12) return null;
+    // Distance along `direction` (1 = the aim point) to each edge it moves
+    // towards
+    final exit = math.min(
+      _edgeDistance(from.dx, direction.dx, size.width),
+      _edgeDistance(from.dy, direction.dy, size.height),
+    );
+    if (!exit.isFinite || exit < 0) return null;
+    return from + direction * exit;
+  }
+
+  static double _edgeDistance(double start, double step, double limit) {
+    if (step > 0) return (limit - start) / step;
+    if (step < 0) return -start / step;
+    return double.infinity;
   }
 
   void _clear() {

@@ -1,5 +1,8 @@
+import "dart:math" as math;
+
 import "../storyboard_component.dart";
 import "../storyboard_overlay.dart";
+import "../storyboard_values.dart";
 
 /// `laser`: a laser-show beam from a fixed projector towards an aim point
 /// that travels along a path while the event runs.
@@ -188,6 +191,222 @@ final class LaserComponent extends StoryboardComponent {
 
   //#endregion
 
+  /// Width over height of the background, which is nominally 16:9. A
+  /// vertical offset in units of the width is multiplied by this to be
+  /// stored as a fraction of the height.
+  static const _aspect = 16 / 9;
+
+  static const _defaultProjector = (x: 0.5, y: 1.0);
+  static const _defaultCenter = (x: 0.5, y: 0.35);
+
+  /// Tempo used when neither the event nor the storyboard has a BPM.
+  static const defaultBpm = 120.0;
+
+  /// Beats per pass used when `loopBeats` is missing or not positive.
+  static const defaultLoopBeats = 4.0;
+
   @override
-  StoryboardOverlay? run(StoryboardEventContext context) => null;
+  StoryboardOverlay? run(StoryboardEventContext context) {
+    final projector = context.point("projector") ?? _defaultProjector;
+    final center = context.point("center") ?? _defaultCenter;
+    final size = context.number("size") ?? 0.25;
+    final pattern = context.text("pattern") ?? patternSweep;
+    final playback = context.text("playback") ?? playbackLoop;
+    final bpm = tempo(context.number("bpm"), context.bpm);
+    final loopBeats = context.number("loopBeats") ?? defaultLoopBeats;
+
+    final p = phase(
+      playback: playback,
+      elapsed: context.elapsed,
+      passSeconds: passSeconds(loopBeats, bpm),
+      eventSeconds: context.endSeconds - context.startSeconds,
+    );
+    final StoryboardPoint aim;
+    if (pattern == patternCustom) {
+      aim = pathPoint(
+        context.path("path"),
+        p,
+        closed: playback != playbackPingPong && playback != playbackOnce,
+        fallback: center,
+      );
+    } else {
+      aim = patternPoint(pattern, p, center, size);
+    }
+
+    return StoryboardLaser(
+      beams: mirrorBeams(
+        StoryboardBeam(from: projector, to: aim),
+        context.text("mirror") ?? mirrorNone,
+      ),
+      color: (context.color("color") ?? StoryboardColor.white).toArgb32(),
+      width: context.number("width") ?? 3,
+      glow: (context.number("glow") ?? 0.6).clamp(0.0, 1.0),
+      extendToEdge: context.flag("extend") ?? true,
+    );
+  }
+
+  //#region Maths
+
+  /// The beats-per-minute to use: the event's [eventBpm] when positive, else
+  /// the storyboard's [storyboardBpm] when positive, else [defaultBpm].
+  static double tempo(double? eventBpm, double storyboardBpm) {
+    if (eventBpm != null && eventBpm > 0) return eventBpm;
+    if (storyboardBpm > 0) return storyboardBpm;
+    return defaultBpm;
+  }
+
+  /// Seconds one pass takes: [loopBeats] (4 when not positive) at [bpm].
+  static double passSeconds(double loopBeats, double bpm) {
+    final beats = loopBeats > 0 && loopBeats.isFinite
+        ? loopBeats
+        : defaultLoopBeats;
+    return beats * 60 / bpm;
+  }
+
+  /// How far along the path the beam is, 0-1, [elapsed] seconds into the
+  /// event.
+  ///
+  /// `Loop`: the fractional part of `elapsed / passSeconds`. `Ping-pong`: a
+  /// triangle wave over two passes, 0 to 1 and back to 0. `Once`:
+  /// `elapsed / eventSeconds` clamped to 0-1, 0 when the event has no
+  /// length. Anything else counts as `Loop`.
+  static double phase({
+    required String playback,
+    required double elapsed,
+    required double passSeconds,
+    required double eventSeconds,
+  }) {
+    if (playback == playbackOnce) {
+      if (!(eventSeconds > 0)) return 0;
+      return (elapsed / eventSeconds).clamp(0.0, 1.0);
+    }
+    final passes = elapsed / passSeconds;
+    if (playback == playbackPingPong) {
+      final u = _fraction(passes / 2);
+      return u < 0.5 ? u * 2 : (1 - u) * 2;
+    }
+    return _fraction(passes);
+  }
+
+  static double _fraction(double value) => value - value.floorToDouble();
+
+  /// Triangle wave: 0 at 0, 1 at 0.5, 0 at 1, repeating.
+  static double _triangle(double value) => 1 - (2 * _fraction(value) - 1).abs();
+
+  /// The aim point of a preset [pattern] at phase [p], around [center] with
+  /// [size] as a fraction of the width. Offsets in y are in units of the
+  /// width, so they are multiplied by 16/9 to look round on a 16:9
+  /// background.
+  ///
+  /// - Sweep: `x = cx + s sin(2πp)`, `y = cy`.
+  /// - Circle: `x = cx + s cos(2πp)`, `y = cy + s 16/9 sin(2πp)`.
+  /// - Figure 8 (lying): `x = cx + s sin(2πp)`,
+  ///   `y = cy + s 16/9 0.5 sin(4πp)`.
+  /// - Zigzag: `x` runs linearly from `cx - s` to `cx + s` over the pass
+  ///   (and snaps back when a looping pass restarts) while `y` bounces
+  ///   between `cy - s 16/9 0.25` and `cy + s 16/9 0.25` as a triangle wave
+  ///   with 4 zigzags per pass, starting at the top.
+  ///
+  /// An unknown [pattern] is a sweep.
+  static StoryboardPoint patternPoint(
+    String pattern,
+    double p,
+    StoryboardPoint center,
+    double size,
+  ) {
+    final tau = 2 * math.pi;
+    final reach = size * _aspect;
+    switch (pattern) {
+      case patternCircle:
+        return (
+          x: center.x + size * math.cos(tau * p),
+          y: center.y + reach * math.sin(tau * p),
+        );
+      case patternFigure8:
+        return (
+          x: center.x + size * math.sin(tau * p),
+          y: center.y + reach * 0.5 * math.sin(2 * tau * p),
+        );
+      case patternZigzag:
+        return (
+          x: center.x - size + 2 * size * p,
+          y: center.y + reach * 0.25 * (2 * _triangle(4 * p) - 1),
+        );
+      default:
+        return (x: center.x + size * math.sin(tau * p), y: center.y);
+    }
+  }
+
+  /// The point [p] (0-1) of the way along [points] by distance travelled.
+  ///
+  /// Distances are measured in units of the background's width, so a
+  /// vertical step is scaled by 9/16 (the background is nominally 16:9) and
+  /// the beam moves at a steady speed on screen. With [closed] the path
+  /// returns from the last point to the first, otherwise it ends at the last
+  /// point. No points gives [fallback] and one point gives that point.
+  static StoryboardPoint pathPoint(
+    List<StoryboardPoint> points,
+    double p, {
+    required bool closed,
+    required StoryboardPoint fallback,
+  }) {
+    if (points.isEmpty) return fallback;
+    if (points.length == 1) return points.first;
+    final count = closed ? points.length : points.length - 1;
+    final lengths = [
+      for (var i = 0; i < count; i++)
+        _distance(points[i], points[(i + 1) % points.length]),
+    ];
+    final total = lengths.fold(0.0, (sum, length) => sum + length);
+    if (!(total > 0)) return points.first;
+
+    var remaining = p.clamp(0.0, 1.0) * total;
+    for (var i = 0; i < count; i++) {
+      if (remaining <= lengths[i] || i == count - 1) {
+        final from = points[i];
+        final to = points[(i + 1) % points.length];
+        final t = lengths[i] > 0
+            ? (remaining / lengths[i]).clamp(0.0, 1.0)
+            : 0.0;
+        return (
+          x: from.x + (to.x - from.x) * t,
+          y: from.y + (to.y - from.y) * t,
+        );
+      }
+      remaining -= lengths[i];
+    }
+    return points.last;
+  }
+
+  static double _distance(StoryboardPoint a, StoryboardPoint b) {
+    final dx = b.x - a.x;
+    final dy = (b.y - a.y) / _aspect;
+    return math.sqrt(dx * dx + dy * dy);
+  }
+
+  /// [beam] and its mirror images for [mirror], the original first: `Left/
+  /// right` adds `x -> 1 - x` of both ends, `Top/bottom` adds `y -> 1 - y`,
+  /// `Both` adds left/right, top/bottom and both together (4 beams).
+  static List<StoryboardBeam> mirrorBeams(StoryboardBeam beam, String mirror) {
+    final horizontal = mirror == mirrorLeftRight || mirror == mirrorBoth;
+    final vertical = mirror == mirrorTopBottom || mirror == mirrorBoth;
+    return [
+      beam,
+      if (horizontal) _flip(beam, x: true, y: false),
+      if (vertical) _flip(beam, x: false, y: true),
+      if (horizontal && vertical) _flip(beam, x: true, y: true),
+    ];
+  }
+
+  static StoryboardBeam _flip(
+    StoryboardBeam beam, {
+    required bool x,
+    required bool y,
+  }) {
+    StoryboardPoint flip(StoryboardPoint point) =>
+        (x: x ? 1 - point.x : point.x, y: y ? 1 - point.y : point.y);
+    return StoryboardBeam(from: flip(beam.from), to: flip(beam.to));
+  }
+
+  //#endregion
 }
