@@ -21,6 +21,14 @@ enum ComponentArgumentType {
 
   /// An image file name relative to the song folder (preloaded, `BG-09`).
   selectImage,
+
+  /// A [StoryboardPoint], `[x, y]` as fractions of the background. The
+  /// editor drags it on the preview.
+  point,
+
+  /// A list of [StoryboardPoint]s, `[[x, y], ...]`. The editor places them on
+  /// the preview.
+  path,
 }
 
 /// One argument of a storyboard component (Toxen3 `ComponentArgument`).
@@ -34,6 +42,9 @@ final class ComponentArgument {
     this.placeholder,
     this.required = false,
     this.description,
+    this.min,
+    this.max,
+    this.defaultValue,
   });
 
   /// Label shown above the input in the editor.
@@ -53,6 +64,17 @@ final class ComponentArgument {
   final bool required;
 
   final String? description;
+
+  /// Lowest value of a number argument; with [max], the editor shows a
+  /// slider. Null = no range.
+  final double? min;
+
+  /// Highest value of a number argument. Null = no range.
+  final double? max;
+
+  /// What a new event gets for this argument, as `.tsb` data. Null = the
+  /// editor's default for the type (white, true or nothing).
+  final Object? defaultValue;
 }
 
 /// The state one event keeps between frames.
@@ -148,6 +170,18 @@ final class StoryboardEventContext {
     final value = data[identifier];
     if (value == null) return null;
     return value is String ? value : "$value";
+  }
+
+  /// The point argument [identifier], or null when missing or malformed.
+  StoryboardPoint? point(String identifier) =>
+      tryStoryboardPoint(data[identifier]);
+
+  /// The path argument [identifier]: its well-formed points in order, empty
+  /// when missing.
+  List<StoryboardPoint> path(String identifier) {
+    final value = data[identifier];
+    if (value is! List) return const [];
+    return [for (final item in value) ?tryStoryboardPoint(item)];
   }
 
   /// The colour argument [identifier], or null when missing or malformed.

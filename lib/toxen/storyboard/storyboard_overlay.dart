@@ -1,3 +1,5 @@
+import "storyboard_values.dart";
+
 /// Something a storyboard component draws after the dim (Toxen3 component
 /// callbacks, `SB-14`, `SB-15`, `SB-20`).
 ///
@@ -59,6 +61,44 @@ final class StoryboardCornerGlow extends StoryboardOverlay {
   final double intensity;
 
   final Set<StoryboardCorner> corners;
+}
+
+/// Laser beams of the Laser component. Points are fractions of the
+/// background ([StoryboardPoint]); the renderer scales them to the canvas.
+final class StoryboardLaser extends StoryboardOverlay {
+  /// Creates the command.
+  const StoryboardLaser({
+    required this.beams,
+    required this.color,
+    required this.width,
+    required this.glow,
+    required this.extendToEdge,
+  });
+
+  /// One beam per mirror image, the original first.
+  final List<StoryboardBeam> beams;
+
+  final int color;
+
+  /// Width of the beam's core, px.
+  final double width;
+
+  /// Strength of the glow around the core, 0-1.
+  final double glow;
+
+  /// Whether each beam carries on past its aim point to the edge of the
+  /// background.
+  final bool extendToEdge;
+}
+
+/// One beam of a [StoryboardLaser]: from the projector [from] towards the
+/// aim point [to].
+final class StoryboardBeam {
+  /// Creates a beam.
+  const StoryboardBeam({required this.from, required this.to});
+
+  final StoryboardPoint from;
+  final StoryboardPoint to;
 }
 
 /// Corners and edges of [StoryboardCornerGlow].

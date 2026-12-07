@@ -123,3 +123,19 @@ Duration? parseStoryboardTime(Object? value) {
   final micros = (seconds * 1000000).round();
   return Duration(microseconds: negative ? -micros : micros);
 }
+
+/// A point on the background as a fraction of its size: `x` 0 is the left
+/// edge and 1 the right, `y` 0 the top and 1 the bottom. Stored in `.tsb`
+/// data as `[x, y]`.
+typedef StoryboardPoint = ({double x, double y});
+
+/// Reads `[x, y]` (two numbers) as a [StoryboardPoint], or returns null.
+StoryboardPoint? tryStoryboardPoint(Object? value) {
+  if (value is! List || value.length != 2) return null;
+  final [x, y] = value;
+  if (x is! num || y is! num || x.isNaN || y.isNaN) return null;
+  return (x: x.toDouble(), y: y.toDouble());
+}
+
+/// [point] as `.tsb` data, `[x, y]`.
+List<double> storyboardPointData(StoryboardPoint point) => [point.x, point.y];

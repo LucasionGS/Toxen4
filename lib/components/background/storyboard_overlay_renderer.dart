@@ -34,6 +34,8 @@ final class StoryboardOverlayRenderer {
           _drawFlash(canvas, size, overlay);
         case StoryboardCornerGlow():
           _drawCornerGlow(canvas, size, overlay);
+        case StoryboardLaser():
+          break;
       }
     }
   }

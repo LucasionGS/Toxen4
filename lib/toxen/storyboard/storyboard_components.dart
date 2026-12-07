@@ -1,6 +1,7 @@
 import "components/color_transition_component.dart";
 import "components/corner_pulse_component.dart";
 import "components/hue_components.dart";
+import "components/laser_component.dart";
 import "components/number_transition_component.dart";
 import "components/pulse_component.dart";
 import "components/set_value_component.dart";
@@ -287,6 +288,7 @@ final List<StoryboardComponent> storyboardComponents = List.unmodifiable([
   const TextComponent(),
   const PulseComponent(),
   const CornerPulseComponent(),
+  const LaserComponent(),
 
   // Philips Hue
   ...hueComponents,

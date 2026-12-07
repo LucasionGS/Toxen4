@@ -90,5 +90,8 @@ String _describe(StoryboardOverlay overlay) {
       "cornerGlow ${argb(overlay.color)} alpha "
           "${overlay.intensity.toStringAsFixed(4)} "
           "${overlay.corners.map((c) => c.name).toList()}",
+    StoryboardLaser() =>
+      "laser ${argb(overlay.color)} width ${overlay.width} glow "
+          "${overlay.glow} beams ${overlay.beams.map((b) => "(${b.from.x.toStringAsFixed(3)}, ${b.from.y.toStringAsFixed(3)})->(${b.to.x.toStringAsFixed(3)}, ${b.to.y.toStringAsFixed(3)})").toList()}",
   };
 }

@@ -93,6 +93,8 @@ class ArgumentEditor extends StatelessWidget {
         source: imageSource,
       ),
       ComponentArgumentType.string => _StringEditor(field),
+      ComponentArgumentType.point ||
+      ComponentArgumentType.path => const SizedBox.shrink(),
       ComponentArgumentType.boolean => ToxenCheckbox(
         label: field.isMixed ? "${field.label} (Mixed)" : field.label,
         help: argument.description,
