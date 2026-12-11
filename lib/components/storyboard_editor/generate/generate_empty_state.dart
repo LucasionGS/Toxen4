@@ -58,7 +58,7 @@ class GenerateEmptyState extends StatelessWidget {
                   icon: constraints.maxHeight >= _iconHeight ? "wand" : null,
                   title: "This storyboard is empty.",
                   message: constraints.maxHeight >= _tallHeight
-                      ? "Let Toxen listen to the song and add pulses, colour "
+                      ? "Let Toxen listen to the song and add pulses, color "
                             "changes and lasers that follow it."
                       : null,
                   actionLabel: "Generate from the music",

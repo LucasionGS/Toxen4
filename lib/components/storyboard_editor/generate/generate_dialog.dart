@@ -156,7 +156,7 @@ class GenerateForm extends StatelessWidget {
           spacing: 16,
           children: [
             Text(
-              "Builds pulses, colour changes and lasers from the song's beat "
+              "Builds pulses, color changes and lasers from the song's beat "
               "and loudness.",
               style: context.toxenText.help.copyWith(fontSize: 13),
             ),
@@ -207,7 +207,7 @@ class GenerateForm extends StatelessWidget {
                     ),
                   ),
                   _Effect(
-                    label: "Colour changes",
+                    label: "Color changes",
                     value: generation.colorChanges,
                     isBusy: isBusy,
                     onChanged: (value) => generation.update(
@@ -233,7 +233,7 @@ class GenerateForm extends StatelessWidget {
               ),
             ),
             ToxenColorInput(
-              label: "Base colour",
+              label: "Base color",
               value: generation.baseColor,
               onChanged: (value) =>
                   generation.update(() => generation.baseColor = value),

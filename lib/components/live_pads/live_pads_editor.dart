@@ -202,7 +202,7 @@ class _PadFields extends StatelessWidget {
         ),
         const SizedBox(height: _gap),
         ToxenColorInput(
-          label: "Colour",
+          label: "Color",
           value: Color(pad.color),
           onChanged: (color) =>
               onChanged(pad.copyWith(color: color.toARGB32())),
