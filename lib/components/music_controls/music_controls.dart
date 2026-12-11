@@ -260,7 +260,9 @@ class MusicControls extends StatelessWidget {
     return Center(
       child: _ButtonPill(
         isBlurred: !Settings.get(SettingKeys.lowPerformanceMode),
-        child: row,
+        // The row shrinks a little instead of overflowing where the sleep
+        // timer's countdown makes it wider than the narrowest controls
+        child: FittedBox(fit: BoxFit.scaleDown, child: row),
       ),
     );
   }
