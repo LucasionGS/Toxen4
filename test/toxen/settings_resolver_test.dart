@@ -6,6 +6,7 @@ import "package:toxen/toxen/song.dart";
 void main() {
   final global = <String, Object?>{};
   String? themeColor;
+  String? backgroundColor;
   Song? currentSong;
   Playlist? currentPlaylist;
   Map<String, Object?>? currentStoryboard;
@@ -13,6 +14,7 @@ void main() {
   setUp(() {
     global.clear();
     themeColor = null;
+    backgroundColor = null;
     currentSong = null;
     currentPlaylist = null;
     currentStoryboard = null;
@@ -25,6 +27,7 @@ void main() {
         ),
         global: (key) => global[key],
         defaultColor: () => themeColor ?? "#ffffff",
+        backgroundColor: () => backgroundColor,
         optionDefault: (style, key) =>
             style == "orb" && key == "size" ? 300 : null,
       ),
@@ -373,6 +376,89 @@ void main() {
       expect(
         SettingsResolver.explainVisualizerOption("orb", "thickness").level,
         SettingsLevel.global,
+      );
+    });
+  });
+
+  group("visualizer colour from the background", () {
+    const fromBackground = "visualizerColorFromBackground";
+
+    test("the background's colour replaces the global colour when on", () {
+      global[fromBackground] = true;
+      global["visualizerColor"] = "#00ff00";
+      backgroundColor = "#ff0000";
+      expect(SettingsResolver.explain(ResolverKeys.visualizerColor), (
+        value: "#ff0000",
+        level: SettingsLevel.background,
+      ));
+    });
+
+    test("the background's colour replaces the theme colour when on", () {
+      global[fromBackground] = true;
+      themeColor = "#123456";
+      backgroundColor = "#ff0000";
+      expect(SettingsResolver.resolve(ResolverKeys.visualizerColor), "#ff0000");
+    });
+
+    test("off or unset leaves the global colour alone", () {
+      global["visualizerColor"] = "#00ff00";
+      backgroundColor = "#ff0000";
+      expect(SettingsResolver.resolve(ResolverKeys.visualizerColor), "#00ff00");
+
+      global[fromBackground] = false;
+      expect(SettingsResolver.resolve(ResolverKeys.visualizerColor), "#00ff00");
+    });
+
+    test("a song's own colour wins over the background", () {
+      global[fromBackground] = true;
+      backgroundColor = "#ff0000";
+      currentSong = song()..settings.visualizerColor = "#0000ff";
+      expect(SettingsResolver.explain(ResolverKeys.visualizerColor), (
+        value: "#0000ff",
+        level: SettingsLevel.song,
+      ));
+    });
+
+    test("a playlist's colour for the song wins over the background", () {
+      global[fromBackground] = true;
+      backgroundColor = "#ff0000";
+      final pl = playlist();
+      currentPlaylist = pl;
+      currentSong = song()
+        ..playlistSettings[pl.id] = (SongSettings()
+          ..visualizerColor = "#abcdef");
+      expect(SettingsResolver.explain(ResolverKeys.visualizerColor), (
+        value: "#abcdef",
+        level: SettingsLevel.playlist,
+      ));
+    });
+
+    test("a storyboard's colour wins over the background", () {
+      global[fromBackground] = true;
+      backgroundColor = "#ff0000";
+      currentSong = song()..settings.visualizerColor = "#0000ff";
+      currentStoryboard = {"visualizerColor": "#ffff00"};
+      expect(SettingsResolver.explain(ResolverKeys.visualizerColor), (
+        value: "#ffff00",
+        level: SettingsLevel.storyboard,
+      ));
+    });
+
+    test("a missing colour falls back to the global setting", () {
+      global[fromBackground] = true;
+      global["visualizerColor"] = "#00ff00";
+      expect(SettingsResolver.explain(ResolverKeys.visualizerColor), (
+        value: "#00ff00",
+        level: SettingsLevel.global,
+      ));
+    });
+
+    test("only the visualizer colour follows the background", () {
+      global[fromBackground] = true;
+      backgroundColor = "#ff0000";
+      expect(
+        SettingsResolver.resolve(ResolverKeys.rainfallColor),
+        isNot("#ff0000"),
       );
     });
   });

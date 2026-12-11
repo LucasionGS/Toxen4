@@ -10,6 +10,7 @@ import "../../toxen/platform/folder_access.dart";
 import "../../toxen/platform/toxen_platform.dart";
 import "../../toxen/song.dart";
 import "../../toxen/song_library.dart";
+import "../../toxen/theme/image_palette.dart";
 import "../../toxen/theme/themes.dart";
 import "../../toxen/toxen_exception.dart";
 import "../../toxen/video/scene_video.dart";
@@ -123,6 +124,68 @@ final class SceneImages {
     }
   }
 
+  /// A copy of [source]'s first frame of at most [ImagePalette.sampleSize] px
+  /// on its long edge, as straight RGBA, for [ImagePalette.fromRgba]. Null
+  /// for a video, a URL, or a file that can't be read or decoded. Nothing is
+  /// kept: the image isn't added to the caches of [songImage] and
+  /// [loadBackground].
+  Future<ImageSample?> loadSample(BackgroundSource source) async {
+    if (isVideoBackground(source)) return null;
+    final Future<Uint8List?> Function() read;
+    switch (source) {
+      case SongBackgroundSource(:final song, :final relPath):
+        read = () async => song.storage?.readBytes(song, relPath);
+      case PlaylistBackgroundSource():
+        final library = SongLibrary.storage?.libraryPath;
+        if (library == null) return null;
+        read = () => _folder(library).readBytes(source.relPath);
+      case DefaultBackgroundSource(:final location):
+        if (source.isUrl) return null;
+        read = () => _readAbsolute(location);
+      case ThemeBackgroundSource(:final theme, :final relPath):
+        read = () => Themes.readImage(theme, relPath);
+      case BuiltInBackgroundSource():
+        read = () async {
+          final data = await rootBundle.load(BuiltInBackgroundSource.asset);
+          return data.buffer.asUint8List(
+            data.offsetInBytes,
+            data.lengthInBytes,
+          );
+        };
+    }
+    final codec = await _openCodec(read, getTargetSize: _sampleSize);
+    if (codec == null) return null;
+    try {
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+      try {
+        final data = await image.toByteData(
+          format: ui.ImageByteFormat.rawStraightRgba,
+        );
+        if (data == null || _isDisposed) return null;
+        return (
+          rgba: data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+          width: image.width,
+          height: image.height,
+        );
+      } finally {
+        image.dispose();
+      }
+    } on Exception {
+      return null;
+    } finally {
+      codec.dispose();
+    }
+  }
+
+  static ui.TargetImageSize _sampleSize(int width, int height) {
+    const limit = ImagePalette.sampleSize;
+    if (width <= limit && height <= limit) return ui.TargetImageSize();
+    return width >= height
+        ? ui.TargetImageSize(width: limit)
+        : ui.TargetImageSize(height: limit);
+  }
+
   _Entry _songEntry(Song song, String relPath) {
     final key = "${song.uid}:$relPath";
     final current = _songImages[key];
@@ -191,14 +254,17 @@ final class SceneImages {
     }
   }
 
-  Future<ui.Codec?> _openCodec(Future<Uint8List?> Function() read) async {
+  Future<ui.Codec?> _openCodec(
+    Future<Uint8List?> Function() read, {
+    ui.TargetImageSizeCallback getTargetSize = _targetSize,
+  }) async {
     try {
       final bytes = await read();
       if (bytes == null || bytes.isEmpty || _isDisposed) return null;
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
       return await ui.instantiateImageCodecWithSize(
         buffer,
-        getTargetSize: _targetSize,
+        getTargetSize: getTargetSize,
       );
     } on ToxenException {
       return null;
@@ -233,6 +299,10 @@ final class SceneImages {
     _absoluteImages.clear();
   }
 }
+
+/// A small copy of an image as straight RGBA bytes, `width * height`
+/// pixels, for [ImagePalette.fromRgba].
+typedef ImageSample = ({Uint8List rgba, int width, int height});
 
 /// The first frame of a file and how many frames it has.
 typedef _Decoded = ({ui.Image image, int frameCount});

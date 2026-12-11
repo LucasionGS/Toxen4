@@ -43,6 +43,7 @@ class _ToxenAppState extends State<ToxenApp> {
     configureSettingsResolver(
       player: startup.player,
       storyboard: _services.storyboard.overrides,
+      backgroundColor: () => _services.background.palette.value?.vibrant?.hex,
     );
     _lifecycle = AppLifecycleListener(onExitRequested: _onExitRequested);
   }

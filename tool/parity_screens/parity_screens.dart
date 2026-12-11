@@ -149,6 +149,8 @@ Future<int> _run(ParityBinding binding, _Options options) async {
       optionDefault: visualizerOptionDefault,
       // No themes are loaded in the fresh app data, so this is `#ffffff`
       defaultColor: () => Themes.defaultVisualizerColor,
+      backgroundColor: () =>
+          runner.active?.background.palette.value?.vibrant?.hex,
     ),
   );
   runApp(_ParityHost(runner: runner));

@@ -5,7 +5,8 @@ import "song.dart";
 /// song and globally (Toxen3 `SettingsResolver`, `ED-12`).
 ///
 /// Order: storyboard → the song's settings for the active playlist → song →
-/// global → default. A level "has a value" when the value isn't `null` after
+/// (the background image's colour, for the visualizer colour only) → global →
+/// default. A level "has a value" when the value isn't `null` after
 /// the key's [ResolverCoercion], so an explicit `false` or `0` on a song
 /// beats a global `true`. The key table is `docs/toxen3-data.md` §4, key for
 /// key; playlist overrides are looked up by playlist id (`B-08`).
@@ -127,6 +128,7 @@ abstract final class SettingsResolver {
         SettingsLevel.song,
         songKey == null ? null : levels.song?.valueAt(songKey),
       ),
+      (SettingsLevel.background, _backgroundColor(key)),
       (
         SettingsLevel.global,
         globalKey == null ? null : _environment.global?.call(globalKey),
@@ -144,6 +146,17 @@ abstract final class SettingsResolver {
       }
     }
     return (value: key.defaultValue, level: SettingsLevel.defaults);
+  }
+
+  /// The background image's colour for [key], or `null` when the key doesn't
+  /// follow the background, the `visualizerColorFromBackground` setting is
+  /// off or the image has no colour.
+  static String? _backgroundColor(ResolverKey<Object?> key) {
+    if (!key.usesBackgroundColor) return null;
+    if (_environment.global?.call("visualizerColorFromBackground") != true) {
+      return null;
+    }
+    return _environment.backgroundColor?.call();
   }
 
   /// The value [raw] counts as at [level], or `null` when the level inherits.
@@ -223,6 +236,10 @@ enum SettingsLevel {
   /// The song itself.
   song,
 
+  /// The colours of the background image, when the visualizer colour
+  /// follows it.
+  background,
+
   /// The global settings.
   global,
 
@@ -270,6 +287,7 @@ final class ResolverKey<T> {
     required this.defaultValue,
     this.coercion = ResolverCoercion.none,
     this.usesThemeColor = false,
+    this.usesBackgroundColor = false,
   });
 
   /// Name of the resolved value (the global key where song and global names
@@ -296,6 +314,11 @@ final class ResolverKey<T> {
   /// [SettingsResolverEnvironment.defaultColor] instead of [defaultValue].
   final bool usesThemeColor;
 
+  /// Whether the `visualizerColorFromBackground` setting makes this key take
+  /// [SettingsResolverEnvironment.backgroundColor], under the song level and
+  /// over the global one.
+  final bool usesBackgroundColor;
+
   /// [value] as a [T], or `null` when it isn't one. Whole numbers are
   /// accepted where [T] is `double`.
   T? cast(Object? value) {
@@ -317,6 +340,7 @@ abstract final class ResolverKeys {
     defaultValue: "#ffffff",
     coercion: ResolverCoercion.truthy,
     usesThemeColor: true,
+    usesBackgroundColor: true,
   );
 
   /// Rainbow colours.
@@ -623,6 +647,7 @@ final class SettingsResolverEnvironment {
     this.context,
     this.global,
     this.defaultColor,
+    this.backgroundColor,
     this.optionDefault,
   });
 
@@ -636,6 +661,10 @@ final class SettingsResolverEnvironment {
 
   /// The theme's visualizer colour, the default of [ResolverKeys.visualizerColor].
   final String Function()? defaultColor;
+
+  /// The colour (`#rrggbb`) of the background image on screen, or `null`
+  /// when it has none. Only read while `visualizerColorFromBackground` is on.
+  final String? Function()? backgroundColor;
 
   /// The declared default of a visualizer style option, from the visualizer
   /// registry.

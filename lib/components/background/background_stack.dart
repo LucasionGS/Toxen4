@@ -322,6 +322,7 @@ class _BackgroundImageState extends State<_BackgroundImage> {
       _image?.dispose();
       _image = image;
     });
+    widget.scene.backgroundShown(source);
   }
 
   @override

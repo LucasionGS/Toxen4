@@ -361,7 +361,9 @@ Future<StartupResult> bootstrap({ServerSocket? socket}) async {
 /// Points [SettingsResolver] at the app state it resolves against: the
 /// playing song, the active playlist, the running storyboard's [storyboard]
 /// overrides, the global settings, the visualizer option defaults and the
-/// active theme's visualizer colour (`THM-07`).
+/// active theme's visualizer colour (`THM-07`). [backgroundColor] gives the
+/// colour of the background image on screen, for a visualizer colour that
+/// follows it.
 ///
 /// Called once by `ToxenApp` after it created the services, because the
 /// storyboard runtime lives there; nothing resolves settings before the UI
@@ -369,6 +371,7 @@ Future<StartupResult> bootstrap({ServerSocket? socket}) async {
 void configureSettingsResolver({
   required MusicPlayerController player,
   required Map<String, Object?> storyboard,
+  String? Function()? backgroundColor,
 }) {
   SettingsResolver.configure(
     SettingsResolverEnvironment(
@@ -380,6 +383,7 @@ void configureSettingsResolver({
       global: Settings.valueOrDefault,
       optionDefault: visualizerOptionDefault,
       defaultColor: () => Themes.defaultVisualizerColor,
+      backgroundColor: backgroundColor,
     ),
   );
 }

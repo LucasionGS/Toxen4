@@ -5,8 +5,10 @@ import "../../../theme/kit/toxen_color_input.dart";
 import "../../../theme/kit/toxen_icon.dart";
 import "../../../theme/kit/toxen_select.dart";
 import "../../../theme/kit/toxen_slider.dart";
+import "../../../toxen/backgrounds.dart";
 import "../../../toxen/settings_resolver.dart";
 import "../../../visualizers/visualizer_registry.dart";
+import "../../settings_panel/background_swatches.dart";
 import "../../settings_panel/visualizer_style_options.dart";
 import "../edit_song_session.dart";
 import "../reset_row.dart";
@@ -28,6 +30,19 @@ class EditSongVisualizerTab extends StatelessWidget {
   static const _intensityMin = 50.0;
   static const _intensityMax = 200.0;
 
+  /// The song's background file: its own, or for a playlist the song's
+  /// background in that playlist when it has one.
+  String? _backgroundFile() {
+    final inPlaylist = session.isPlaylistMode
+        ? session.settingsIfAny?.valueAt("paths.background")
+        : null;
+    final own = session.song.valueAt("paths.background");
+    for (final path in [inPlaylist, own]) {
+      if (path is String && path.isNotEmpty) return path;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = session.settingsIfAny;
@@ -41,6 +56,16 @@ class EditSongVisualizerTab extends StatelessWidget {
     final inheritedColor = session.inheritedValue<String>(
       ResolverKeys.visualizerColor,
     );
+    final shownColor =
+        parseToxenHexColor(color ?? inheritedColor) ?? const Color(0xFFFFFFFF);
+    void setColor(Color value) => session.edit(
+      (s) => s.visualizerColor = toxenColorToHex(value),
+      debounced: true,
+    );
+    final backgroundFile = _backgroundFile();
+    final backgroundSource = backgroundFile == null
+        ? null
+        : SongBackgroundSource(session.song, backgroundFile);
     final pulse = switch (settings?.visualizerPulseBackground) {
       "pulse" => "pulse",
       "pulse-off" => "pulse-off",
@@ -56,23 +81,29 @@ class EditSongVisualizerTab extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 20,
       children: [
-        ResetRow(
-          canReset: color != null,
-          tooltip: "Use the default color",
-          onReset: () => session.edit((s) => s.visualizerColor = null),
-          child: ToxenColorInput(
-            label: "Visualizer Color",
-            description:
-                "The color of the visualizer for this song. Without one the "
-                "default color is used.",
-            value:
-                parseToxenHexColor(color ?? inheritedColor) ??
-                const Color(0xFFFFFFFF),
-            onChanged: (value) => session.edit(
-              (s) => s.visualizerColor = toxenColorToHex(value),
-              debounced: true,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ResetRow(
+              canReset: color != null,
+              tooltip: "Use the default color",
+              onReset: () => session.edit((s) => s.visualizerColor = null),
+              child: ToxenColorInput(
+                label: "Visualizer Color",
+                description:
+                    "The color of the visualizer for this song. Without one "
+                    "the default color is used.",
+                value: shownColor,
+                onChanged: setColor,
+              ),
             ),
-          ),
+            if (backgroundSource != null)
+              BackgroundSwatches.of(
+                backgroundSource,
+                selected: shownColor,
+                onPicked: setColor,
+              ),
+          ],
         ),
         ToxenCheckbox(
           value: settings?.visualizerForceRainbowMode ?? false,

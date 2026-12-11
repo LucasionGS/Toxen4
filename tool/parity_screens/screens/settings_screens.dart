@@ -18,6 +18,8 @@ final Map<String, ParitySetUp> settingsScreens = {
       _open(context, "visuals", visualsTab: "background"),
   "d-settings-visuals-visualizer": (context) =>
       _open(context, "visuals", visualsTab: "visualizer"),
+  "d-settings-visuals-visualizer-swatches": (context) =>
+      _open(context, "visuals", visualsTab: "visualizer"),
   "d-settings-visuals-effects": (context) =>
       _open(context, "visuals", visualsTab: "effects"),
   "d-settings-performance": (context) => _open(context, "performance"),

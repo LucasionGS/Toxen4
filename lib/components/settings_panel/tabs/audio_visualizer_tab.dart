@@ -7,6 +7,7 @@ import "../../../theme/kit/toxen_slider.dart";
 import "../../../toxen/settings.dart";
 import "../../../toxen/theme/themes.dart";
 import "../../../visualizers/visualizer_registry.dart";
+import "../background_swatches.dart";
 import "../setting_actions.dart";
 import "../settings_page.dart";
 import "../visualizer_style_options.dart";
@@ -24,6 +25,14 @@ class AudioVisualizerTab extends StatelessWidget {
 
   /// FFT size when the setting is unset (`2^(6 + 4)` = 1024 samples).
   static const _defaultFftSize = 6;
+
+  static void _setColor(Color value) {
+    previewSetting<String?>(
+      SettingKeys.visualizerColor,
+      toxenColorToHex(value),
+    );
+    Settings.scheduleSave();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -107,19 +116,30 @@ class AudioVisualizerTab extends StatelessWidget {
                   previewSetting<int?>(SettingKeys.fftSize, value.round()),
               onChangeEnd: (value) => commitSettings(),
             ),
-            ToxenColorInput(
-              label: "Visualizer Color",
-              description:
-                  "Default color for the visualizer if a song specific isn't "
-                  "set.",
-              value: color,
-              onChanged: (value) {
-                previewSetting<String?>(
-                  SettingKeys.visualizerColor,
-                  toxenColorToHex(value),
-                );
-                Settings.scheduleSave();
-              },
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ToxenColorInput(
+                  label: "Visualizer Color",
+                  description:
+                      "Default color for the visualizer if a song specific "
+                      "isn't set.",
+                  value: color,
+                  onChanged: _setColor,
+                ),
+                BackgroundSwatches.shown(selected: color, onPicked: _setColor),
+              ],
+            ),
+            ToxenCheckbox(
+              value: Settings.get(SettingKeys.visualizerColorFromBackground),
+              onChanged: (value) => applySetting(
+                SettingKeys.visualizerColorFromBackground,
+                value,
+              ),
+              label: "Use the background's colours",
+              help:
+                  "Take the visualizer color from the picture behind it, "
+                  "unless a song, playlist or storyboard sets one.",
             ),
             ToxenCheckbox(
               value: Settings.get(SettingKeys.visualizerRainbowMode),

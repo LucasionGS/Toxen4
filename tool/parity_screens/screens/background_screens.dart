@@ -19,6 +19,7 @@ import "../parity_screen.dart";
 /// where the shell puts it.
 final Map<String, ParitySetUp> backgroundScreens = {
   "x-background-dim": _showBackground,
+  "x-background-colors": _showBackground,
   "x-floating-title": _showBackground,
   "x-storyboard": (context) async {
     await _waitForStoryboard(context);
