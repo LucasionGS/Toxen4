@@ -44,7 +44,7 @@ final class IoWaveformDecoder implements WaveformDecoder {
   Future<WaveformMedia?> locate(Song song) async {
     final media = song.paths.media;
     if (media == null || media.isEmpty) return null;
-    final path = song.storage?.fileLocation(song, media);
+    final path = await song.storage?.readableFile(song, media);
     if (path == null) return null;
     final stat = await FileStat.stat(path);
     if (stat.type != FileSystemEntityType.file) return null;

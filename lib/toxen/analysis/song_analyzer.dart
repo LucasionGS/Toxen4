@@ -35,8 +35,12 @@ final class SongAnalyzer {
   /// [onProgress] gets the fraction done, from 0 to 1 (the decoding
   /// reports only when the song's length is known). Throws a
   /// [SongAnalysisException] with a sentence for the user when the song has
-  /// no local media file, can't be decoded or is too short, and
+  /// no media file, can't be fetched or decoded, or is too short, and
   /// [SongAnalysisCancelled] after [cancel].
+  ///
+  /// The file comes from the storage's `readableFile`, so a cloud song is
+  /// analysed from its download in the cache, fetched first when it isn't
+  /// there yet.
   Future<SongAnalysis> analyze(
     Song song, {
     void Function(double fraction)? onProgress,
@@ -48,13 +52,23 @@ final class SongAnalyzer {
       );
     }
     final media = song.paths.media;
-    final path = media == null || media.isEmpty
-        ? null
-        : song.storage?.fileLocation(song, media);
+    final String? path;
+    try {
+      path = media == null || media.isEmpty
+          ? null
+          : await song.storage?.readableFile(song, media);
+    } on ToxenException catch (error) {
+      throw SongAnalysisException(
+        "\"${song.displayName}\" couldn't be fetched for the analysis: "
+        "${error.message}",
+        cause: error,
+      );
+    }
+    if (cancel?.isCancelled ?? false) throw const SongAnalysisCancelled();
     if (path == null) {
       throw SongAnalysisException(
-        "\"${song.displayName}\" has no audio file on this device to analyse. "
-        "Download or import the song's media first.",
+        "\"${song.displayName}\" has no audio file to analyse. Pick the "
+        "song's media file in Edit Song first.",
       );
     }
 

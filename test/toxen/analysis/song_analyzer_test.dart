@@ -17,6 +17,31 @@ final class _Storage implements SongStorage {
       "/music/${song.uid}/${relPath ?? ""}";
 
   @override
+  Future<String?> readableFile(Song song, String relPath) async =>
+      fileLocation(song, relPath);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+/// A [SongStorage] like the cloud's: songs have no location of their own
+/// and are read from a download in `/cache`, which fails with [error].
+final class _CloudStorage implements SongStorage {
+  _CloudStorage({this.error});
+
+  final ToxenException? error;
+
+  @override
+  String? fileLocation(Song song, [String? relPath]) => null;
+
+  @override
+  Future<String?> readableFile(Song song, String relPath) async {
+    final failure = error;
+    if (failure != null) throw failure;
+    return "/cache/${song.uid}/$relPath";
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
@@ -61,6 +86,31 @@ void main() {
     expect(source.decodedPath, "/music/s1/audio.mp3");
     expect(analysis.bpm, closeTo(120, 1));
     expect(progress, [0.4, SongAnalyzer.decodeShare, 1]);
+  });
+
+  test("a cloud song is analysed from its download in the cache", () async {
+    final source = _Source();
+    final song = _song()..storage = _CloudStorage();
+    final analysis = await SongAnalyzer(source).analyze(song);
+    expect(source.decodedPath, "/cache/s1/audio.mp3");
+    expect(analysis.bpm, closeTo(120, 1));
+  });
+
+  test("a failed download becomes a SongAnalysisException", () {
+    final song = _song()
+      ..storage = _CloudStorage(
+        error: const SongStorageException("The server didn't answer."),
+      );
+    expect(
+      () => SongAnalyzer(_Source()).analyze(song),
+      throwsA(
+        isA<SongAnalysisException>().having(
+          (error) => error.message,
+          "message",
+          contains("The server didn't answer."),
+        ),
+      ),
+    );
   });
 
   test("a song without media throws a SongAnalysisException", () {
