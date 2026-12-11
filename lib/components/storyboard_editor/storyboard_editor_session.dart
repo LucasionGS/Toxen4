@@ -2,8 +2,12 @@ import "dart:async";
 
 import "package:flutter/foundation.dart";
 
+import "../../toxen/analysis/song_analysis.dart";
+import "../../toxen/analysis/song_analyzer.dart";
+import "../../toxen/platform/tool_process.dart";
 import "../../toxen/storyboard/storyboard.dart";
 import "../../toxen/toxen_exception.dart";
+import "../notifications/notify.dart";
 import "model/editor_commands.dart";
 import "model/editor_event.dart";
 import "model/editor_state.dart";
@@ -22,13 +26,15 @@ import "waveform/waveform_source.dart";
 /// (shell mode, editor lock, `active`). Tests build a session on a fake
 /// host.
 ///
-/// Notifies when [isLoaded], [isSaving], [loadError] or [peaks] change.
+/// Notifies when [isLoaded], [isSaving], [isDetectingTempo], [loadError] or
+/// [peaks] change.
 class StoryboardEditorSession extends ChangeNotifier {
   /// Creates a session for [host]'s song. Call [load] next.
   StoryboardEditorSession({
     required this.host,
     EditorState? state,
     this.waveform = const NoWaveformSource(),
+    this.analyzer,
   }) : state = state ?? EditorState(),
        _ownsState = state == null;
 
@@ -40,6 +46,10 @@ class StoryboardEditorSession extends ChangeNotifier {
 
   /// Where the waveform peaks come from.
   final WaveformSource waveform;
+
+  /// Analyses the song's audio for "Generate" and "Detect tempo". Null when
+  /// the editor has no way to (tests).
+  final SongAnalyzer? analyzer;
 
   /// Tap tempo for the BPM controls and the T key.
   late final tempo = TapTempo(host);
@@ -59,6 +69,7 @@ class StoryboardEditorSession extends ChangeNotifier {
   bool _isLoaded = false;
   bool _isSaving = false;
   bool _isDisposed = false;
+  ToolCancelToken? _detectCancel;
   WaveformPeaks? _peaks;
   String? _loadError;
 
@@ -85,6 +96,13 @@ class StoryboardEditorSession extends ChangeNotifier {
 
   /// Whether a save is in progress, which disables the Save buttons.
   bool get isSaving => _isSaving;
+
+  /// Whether this platform can analyse the song's audio, which "Generate"
+  /// and "Detect tempo" need.
+  bool get canAnalyze => analyzer?.isAvailable ?? false;
+
+  /// Whether "Detect tempo" is analysing the song.
+  bool get isDetectingTempo => _detectCancel != null;
 
   /// Why the song's storyboard file couldn't be read, or null when it was
   /// read or the song has none. While set, the editor starts from an empty
@@ -243,6 +261,40 @@ class StoryboardEditorSession extends ChangeNotifier {
 
   String get _numpadKey => "numpad:$_numpadHolds";
 
+  /// Analyses the song and sets the storyboard's BPM and beat offset from
+  /// it, as one undo step ("Detect tempo"). Shows a failure through `Notify`.
+  /// Does nothing while another detection runs or when nothing can analyse.
+  Future<void> detectTempo() async {
+    final analyzer = this.analyzer;
+    if (analyzer == null || _detectCancel != null) return;
+    final cancel = _detectCancel = ToolCancelToken();
+    notifyListeners();
+    try {
+      final analysis = await analyzer.analyze(host.song, cancel: cancel);
+      if (_isDisposed) return;
+      if (analysis.bpm <= 0) {
+        Notify.warn(
+          "No steady beat found in this song. Tap the tempo instead.",
+        );
+        return;
+      }
+      state.execute(
+        SetTempo(
+          bpm: analysis.bpm,
+          bpmOffset: analysis.gridOffset,
+          customLabel: "Detect tempo",
+        ),
+      );
+    } on SongAnalysisCancelled {
+      return;
+    } on SongAnalysisException catch (error) {
+      if (!_isDisposed) Notify.error(error.message);
+    } finally {
+      _detectCancel = null;
+      if (!_isDisposed) notifyListeners();
+    }
+  }
+
   /// Seeks to [time] and brings it into view.
   Future<void> seek(Duration time) async {
     final duration = host.duration;
@@ -259,6 +311,7 @@ class StoryboardEditorSession extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _detectCancel?.cancel();
     tempo.dispose();
     frame.dispose();
     if (_ownsState) state.dispose();

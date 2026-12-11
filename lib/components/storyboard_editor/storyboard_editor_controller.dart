@@ -3,6 +3,7 @@ import "dart:async";
 import "package:flutter/scheduler.dart";
 import "package:material_ui/material_ui.dart";
 
+import "../../toxen/analysis/song_analyzer.dart";
 import "../../toxen/interaction_mode.dart";
 import "../../toxen/song.dart";
 import "../shell/toxen_scope.dart";
@@ -19,7 +20,7 @@ import "waveform/waveform_source_factory.dart";
 /// makes one, plays the song, loads its storyboard and shows the editor, and
 /// [close] puts everything back.
 class StoryboardEditorController {
-  StoryboardEditorController._(this.services, this.song)
+  StoryboardEditorController._(this.services, this.song, SongAnalyzer? analyzer)
     : host = PlayerStoryboardEditorHost(services, song) {
     session = StoryboardEditorSession(
       host: host,
@@ -27,6 +28,7 @@ class StoryboardEditorController {
         mediaTools: services.platform.mediaTools,
         appData: services.platform.appData,
       ),
+      analyzer: analyzer ?? SongAnalyzer(services.platform.songPcm),
     );
   }
 
@@ -49,7 +51,14 @@ class StoryboardEditorController {
   /// Enters the editor mode for [song]: hides the sidepanel, plays the song
   /// and loads its storyboard without validation, so half-written files
   /// open. Does nothing when another editor is open (the shell shows why).
-  static Future<void> open(ToxenServices services, Song song) async {
+  ///
+  /// [analyzer] replaces the one over the platform's decoder, which the
+  /// parity screens use to analyse a synthesised song.
+  static Future<void> open(
+    ToxenServices services,
+    Song song, {
+    SongAnalyzer? analyzer,
+  }) async {
     if (active.value != null) return;
     if (!services.shell.setMode(InteractionMode.storyboardEditor)) return;
     services.player.editorLock = (
@@ -59,7 +68,7 @@ class StoryboardEditorController {
           "You are currently editing a song. Please save or cancel your "
           "changes.",
     );
-    final controller = StoryboardEditorController._(services, song);
+    final controller = StoryboardEditorController._(services, song, analyzer);
     active.value = controller;
     await services.player.playSong(song);
     await controller.session.load();

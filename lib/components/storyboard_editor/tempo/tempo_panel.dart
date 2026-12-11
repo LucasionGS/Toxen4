@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:flutter/services.dart";
 import "package:material_ui/material_ui.dart";
 
@@ -20,6 +22,7 @@ import "tap_box.dart";
 ///
 /// - a BPM field (`SetTempo`);
 /// - the beat offset field, with "Set to playhead";
+/// - "Detect tempo", which analyses the song (only where it can);
 /// - the `TapBox` (tap tempo, Apply BPM, Apply offset);
 /// - the grid division (`ToxenSegmented` of `GridDivision`) and a snap
 ///   toggle (`EditorState.division` and `isSnapping`).
@@ -93,8 +96,49 @@ class TempoPanel extends StatelessWidget {
                 Align(alignment: Alignment.centerLeft, child: offsetButton),
               ],
             ),
+            if (session.canAnalyze)
+              _DetectTempo(session: session, isTouch: isTouch),
             TapBox(session: session, isTouch: isTouch),
             _GridControls(session: session, isTouch: isTouch),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// The "Detect tempo" button: analyses the song and sets the BPM and the
+/// beat offset (`StoryboardEditorSession.detectTempo`), with a busy state.
+class _DetectTempo extends StatelessWidget {
+  const _DetectTempo({required this.session, required this.isTouch});
+
+  final StoryboardEditorSession session;
+  final bool isTouch;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) {
+        final isBusy = session.isDetectingTempo;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
+          children: [
+            ToxenButton(
+              key: const ValueKey("detect-tempo"),
+              label: isBusy ? "Detecting tempo..." : "Detect tempo",
+              icon: "wand",
+              variant: ToxenButtonVariant.light,
+              compact: !isTouch,
+              expand: true,
+              onPressed: isBusy ? null : () => unawaited(session.detectTempo()),
+            ),
+            if (isBusy)
+              LinearProgressIndicator(
+                color: context.toxenColors.accentColor,
+                backgroundColor: context.toxenColors.accentColorDim,
+              ),
           ],
         );
       },

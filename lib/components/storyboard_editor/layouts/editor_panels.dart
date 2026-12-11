@@ -4,6 +4,7 @@ import "package:material_ui/material_ui.dart";
 
 import "../../../theme/toxen_colors.dart";
 import "../../../theme/toxen_metrics.dart";
+import "../generate/generate_empty_state.dart";
 import "../inspector/component_picker.dart";
 import "../model/editor_event.dart";
 import "../storyboard_editor_session.dart";
@@ -24,11 +25,14 @@ Widget buildEditorTimeline(
   TimelineInput input,
   ValueChanged<EventId>? onOpenInspector,
 ) {
-  return TimelineView(
+  return GenerateEmptyState(
     session: session,
-    input: input,
-    pickComponent: (context) => showComponentPicker(context),
-    onOpenInspector: onOpenInspector,
+    child: TimelineView(
+      session: session,
+      input: input,
+      pickComponent: (context) => showComponentPicker(context),
+      onOpenInspector: onOpenInspector,
+    ),
   );
 }
 

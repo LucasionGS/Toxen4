@@ -471,16 +471,25 @@ final class SetOnce extends EditorCommand {
 /// undone.
 final class SetTempo extends EditorCommand {
   /// Creates the command. Leave a field null to keep it.
-  const SetTempo({this.bpm, this.bpmOffset});
+  const SetTempo({this.bpm, this.bpmOffset, this.customLabel});
 
   final double? bpm;
   final Duration? bpmOffset;
 
-  @override
-  String get label => bpm != null ? "Change BPM" : "Change beat offset";
+  /// The undo label, instead of "Change BPM" or "Change beat offset" ("Detect
+  /// tempo"). A command with a label of its own never merges.
+  final String? customLabel;
 
   @override
-  Object? get coalesceKey => bpm != null ? "tempo:bpm" : "tempo:offset";
+  String get label =>
+      customLabel ?? (bpm != null ? "Change BPM" : "Change beat offset");
+
+  @override
+  Object? get coalesceKey => customLabel != null
+      ? null
+      : bpm != null
+      ? "tempo:bpm"
+      : "tempo:offset";
 
   @override
   EditResult apply(

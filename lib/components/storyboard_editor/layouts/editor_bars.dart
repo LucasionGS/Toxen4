@@ -13,6 +13,7 @@ import "../../../theme/toxen_colors.dart";
 import "../../../theme/toxen_layout_scope.dart";
 import "../../music_controls/time_format.dart";
 import "../../notifications/notify.dart";
+import "../generate/generate_dialog.dart";
 import "../model/editor_viewport.dart";
 import "../storyboard_editor_session.dart";
 import "../tempo/grid_buttons.dart";
@@ -135,13 +136,17 @@ class _BarSurface extends StatelessWidget {
 
 /// The desktop top bar: ✕ Close · song title · ● unsaved · ↶ ↷ (with
 /// `EditorHistory.undoLabel` tooltips) · Save, then on the right
-/// `TempoButton` · `SnapButton` · ? (`showShortcutSheet`).
+/// "Generate" (`showGenerateStoryboard`) · `TempoButton` · `SnapButton` · ?
+/// (`showShortcutSheet`).
 class EditorTopBar extends StatelessWidget {
   /// Creates the bar.
   const EditorTopBar({super.key, required this.session, required this.onClose});
 
   final StoryboardEditorSession session;
   final VoidCallback onClose;
+
+  /// The window width from which the Generate button shows its label.
+  static const _generateLabelWidth = 1000.0;
 
   @override
   Widget build(BuildContext context) {
@@ -170,6 +175,19 @@ class EditorTopBar extends StatelessWidget {
                     : () => unawaited(session.save()),
               ),
               const Spacer(),
+              ToxenButton(
+                key: const ValueKey("generate-button"),
+                label: MediaQuery.sizeOf(context).width >= _generateLabelWidth
+                    ? "Generate"
+                    : null,
+                icon: "wand",
+                variant: ToxenButtonVariant.light,
+                compact: true,
+                tooltip: "Generate a storyboard from the music",
+                onPressed: session.isLoaded
+                    ? () => unawaited(showGenerateStoryboard(context, session))
+                    : null,
+              ),
               TempoButton(session: session),
               SnapButton(session: session),
               ToxenIconButton(
@@ -186,10 +204,11 @@ class EditorTopBar extends StatelessWidget {
   }
 }
 
-enum _MenuAction { tempo, convert, help }
+enum _MenuAction { generate, tempo, convert, help }
 
 /// The phone app bar: ← (close) · "Storyboard" over the song title, then ↶
-/// ↷ 💾 and ⋮. The ⋮ menu has "BPM & grid" (`showTempoSheet`), "Convert to
+/// ↷ 💾 and ⋮. The ⋮ menu has "Generate storyboard"
+/// (`showGenerateStoryboard`), "BPM & grid" (`showTempoSheet`), "Convert to
 /// .ogg" (when `host.canConvertToOgg`) and "Help" (`showShortcutSheet` with
 /// touch gestures).
 class MobileEditorAppBar extends StatelessWidget {
@@ -212,6 +231,11 @@ class MobileEditorAppBar extends StatelessWidget {
       title: "Storyboard",
       actions: [
         const ToxenActionSheetAction(
+          label: "Generate storyboard",
+          value: _MenuAction.generate,
+          icon: "wand",
+        ),
+        const ToxenActionSheetAction(
           label: "BPM & grid",
           value: _MenuAction.tempo,
           icon: "metronome",
@@ -231,6 +255,8 @@ class MobileEditorAppBar extends StatelessWidget {
     );
     if (action == null || !context.mounted) return;
     switch (action) {
+      case _MenuAction.generate:
+        await showGenerateStoryboard(context, session);
       case _MenuAction.tempo:
         await showTempoSheet(context, session);
       case _MenuAction.convert:
