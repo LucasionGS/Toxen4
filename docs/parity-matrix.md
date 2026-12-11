@@ -2,7 +2,7 @@
 
 One row per Toxen3 feature ID from [toxen3-features.md](toxen3-features.md), in the same order and sections. Every row is mapped to a module, class, widget or Rust crate from [PLAN.md](PLAN.md) §2 (names the PLAN doesn't give are proposed in its layout and naming). All rows follow the decisions in PLAN.md (§8.2). What is still open references §8.3; proposals not yet approved are marked `approved (§5.4)`.
 
-Platform columns: `Lin` Linux, `And` Android, `Win` Windows, `mac` macOS, `iOS`, `Web`. Cell values: `✓` supported, `—` not on this platform (same as Toxen3 or impossible), `~` partial (see Notes), `?` depends on an open question. Phase is the PLAN §7 phase that delivers the row (`—` when nothing is built).
+Platform columns: `Lin` Linux, `And` Android, `Win` Windows, `mac` macOS, `iOS`, `Web`. Cell values: `✓` supported, `—` not on this platform (same as Toxen3 or impossible), `~` partial (see Notes), `?` depends on an open question. Phase is the PLAN §7 phase that delivers the row (`—` when nothing is built). `N` marks rows built after the plan's phases as Toxen4's own features ([toxen4-features.md](toxen4-features.md)).
 
 Status of a row follows from its cells: **planned** (implemented), **dropped** (`— (dropped)`: dead or obsolete in Toxen3; `— (dropped for now)`: extensions, §2.7), **depends on a question** (any `?`, only the video question is left), **not in Toxen3** (no Toxen3 feature: `TODO-*` and rows Toxen3 documents but never built).
 
@@ -709,16 +709,16 @@ Phase 7 audit: [phase7-parity.md](phase7-parity.md) counts the Phase 7 rows by s
 | ID | Feature | Toxen4 implementation | Lin | And | Win | mac | iOS | Web | Phase | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | TODO-01 | Listen together | — | — | — | — | — | — | — | — | Not in Toxen3; out of scope |
-| TODO-02 | DJ booth | — | — | — | — | — | — | — | — | Not in Toxen3; out of scope |
+| TODO-02 | DJ booth | `toxen/storyboard/live/` (`LivePad`, `LivePadLayout`, `LiveStoryboard`, `mergeLiveTake`) + `components/live_pads/` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | N | Done: Live pads, N-07 in [toxen4-features.md](toxen4-features.md). Live events run through `StoryboardRuntime` as a second layer; `test/toxen/storyboard/live/` |
 | TODO-03 | Theme downloads from Toxen.net | — | — | — | — | — | — | — | — | Not in Toxen3; out of scope |
-| TODO-04 | Visualizer colour from the background | — | — | — | — | — | — | — | — | Not in Toxen3; out of scope |
+| TODO-04 | Visualizer colour from the background | `toxen/theme/ImagePalette` + `SettingsLevel.background` in `toxen/SettingsResolver` + `theme/kit/ToxenSwatchRow` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | N | Done: N-05. `visualizerColorFromBackground` setting and swatches under the Visualizer Color inputs; `image_palette_test.dart`, `settings_resolver_test.dart` |
 | TODO-05 | Create a playlist from the current queue | `toxen/Playlist.fromQueue` + queue panel action | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | P-05 (approved) |
-| TODO-06 | Better shuffle | — | — | — | — | — | — | — | — | Not in Toxen3; out of scope (no proposal) |
+| TODO-06 | Better shuffle | `toxen/ShuffleOrder` + `toxen/MusicPlayerController.playRandom` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | N | Done: N-04. `smartShuffle` setting, on by default; off keeps PB-06's pure random; `shuffle_order_test.dart` |
 | TODO-07 | Plugins | — | — | — | — | — | — | — | — | Not in Toxen3; out of scope (extensions dropped, §2.7) |
-| TODO-08 | Preset audio/volume profiles | — | — | — | — | — | — | — | — | Not in Toxen3; out of scope |
+| TODO-08 | Preset audio/volume profiles | `toxen/audio/SoundPreset` + `sound_presets.dart` + `components/effects_panel/SoundPresetsGroup` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | N | Done: N-06. Six built-in presets and the user's own in `audioPresets`; `sound_preset_test.dart` |
 | TODO-09 | Sort by date added / date added to playlist | `toxen/SongLibrary.sort` (artist, title, album, date added) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | 4 | P-04 (approved). Date added to playlist isn't stored in Toxen3, so only library date added |
-| TODO-10 | Drag-and-drop ordering in playlists | — | — | — | — | — | — | — | — | Not in Toxen3; out of scope |
-| TODO-11 | Choose a playlist when importing | — | — | — | — | — | — | — | — | Not in Toxen3; out of scope |
+| TODO-10 | Drag-and-drop ordering in playlists | `toxen/Playlists.moveSong` + `components/playlist_panel/PlaylistOrderList` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | N | Done: N-08, behind an Edit order button. The hand-ordered flag lives in `<library>/.toxen/playlist-order.json`, because Toxen3 drops unknown `playlists.json` keys; `playlists_test.dart` |
+| TODO-11 | Choose a playlist when importing | `components/import_panel/import_playlist.dart` + `importPlaylist` setting | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | N | Done: N-09. Applies to Add files, drops and single downloads; `playlists_test.dart` |
 | TODO-12 | Provider authentication | — | — | — | — | — | — | — | — | Not in Toxen3; out of scope |
 | TODO-13 | Extension API growth | — | — | — | — | — | — | — | — | Not in Toxen3; out of scope (extensions dropped, §2.7) |
 
@@ -759,8 +759,8 @@ Phase 7 audit: [phase7-parity.md](phase7-parity.md) counts the Phase 7 rows by s
 | PWA and web behaviour | 9 | 7 | 2 | 0 | 0 |
 | Import and export | 15 | 12 | 2 | 0 | 1 |
 | Deep links | 5 | 4 | 1 | 0 | 0 |
-| Planned but not built | 13 | 2 | 0 | 0 | 11 |
-| **Total** | **544** | **487** | **42** | **0** | **15** |
+| Planned but not built | 13 | 8 | 0 | 0 | 5 |
+| **Total** | **544** | **493** | **42** | **0** | **9** |
 
 ## Rows needing a decision
 
