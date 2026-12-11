@@ -25,6 +25,7 @@ import "../song_panel/song_tile.dart";
 import "../song_panel/song_view_mode.dart";
 import "playlist_actions.dart";
 import "playlist_mosaic.dart";
+import "playlist_order_list.dart";
 import "playlist_playback.dart";
 
 /// One playlist's page in the phone's Playlist section: a header with the
@@ -67,6 +68,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
     _isInitialized = true;
     _sources = Listenable.merge([
       Playlists.listenable,
+      PlaylistOrderMode.editing,
       SongLibrary.listenable,
       Settings.listenableFor(const [
         SettingKeys.songView,
@@ -78,6 +80,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
 
   @override
   void dispose() {
+    PlaylistOrderMode.editing.value = null;
     _hovered.dispose();
     super.dispose();
   }
@@ -125,6 +128,8 @@ class _PlaylistPageState extends State<PlaylistPage> {
         : padding.copyWith(top: 20) + const EdgeInsets.symmetric(horizontal: 8);
     final labelScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final currentUid = _player.current?.uid;
+    final playlist = widget.playlist;
+    final isEditingOrder = PlaylistOrderMode.isEditing(playlist);
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -140,9 +145,27 @@ class _PlaylistPageState extends State<PlaylistPage> {
             onMore: () => showPlaylistActions(context, widget.playlist),
           ),
         ),
+        if (playlist != null)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: padding.copyWith(top: 16, bottom: 0),
+              child: PlaylistOrderBar(
+                isEditing: isEditingOrder,
+                onToggle: () => PlaylistOrderMode.toggle(playlist),
+                hasSongs: songs.isNotEmpty,
+              ),
+            ),
+          ),
         SliverPadding(
           padding: insets,
-          sliver: songs.isEmpty
+          sliver: isEditingOrder
+              ? SliverPlaylistOrderList(
+                  playlist: playlist!,
+                  songs: songs,
+                  currentUid: currentUid,
+                  animate: !lowPerformance,
+                )
+              : songs.isEmpty
               ? const SliverToBoxAdapter(
                   child: ToxenEmptyState(
                     icon: "playlist",

@@ -7,6 +7,7 @@ import "package:path/path.dart" as p;
 import "package:toxen/toxen/platform/folder_access.dart";
 import "package:toxen/toxen/platform/io_folder_access.dart";
 import "package:toxen/toxen/platform/memory_folder_access.dart";
+import "package:toxen/toxen/playlist.dart";
 import "package:toxen/toxen/playlists.dart";
 import "package:toxen/toxen/song_library.dart";
 import "package:toxen/toxen/storage/local_song_storage.dart";
@@ -204,6 +205,197 @@ void main() {
         ),
         isNull,
       );
+    });
+  });
+  group("hand ordering", () {
+    void writeSong(String uid, String artist) {
+      File(p.join(library, uid, "info.json"))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(
+          jsonEncode({
+            "uid": uid,
+            "artist": artist,
+            "paths": {"dirname": uid, "media": "a.mp3"},
+          }),
+        );
+      File(p.join(library, uid, "a.mp3")).writeAsStringSync("x");
+    }
+
+    File orderFile() => File(p.join(library, Playlists.orderFileName));
+
+    Future<void> loadMix({bool readOnly = false}) async {
+      for (final uid in ["song-a", "song-b", "song-c", "song-d", "song-e"]) {
+        writeSong(uid, uid.substring(5).toUpperCase());
+      }
+      File(p.join(library, Playlists.fileName)).writeAsStringSync(
+        jsonEncode([
+          {
+            "id": "mix",
+            "name": "Mix",
+            "songList": ["song-d", "song-b", "gone", "song-a", "song-c"],
+            "lastModified": 1000,
+          },
+        ]),
+      );
+      await SongLibrary.load(LocalSongStorage(library, isReadOnly: readOnly));
+    }
+
+    Playlist mix() => Playlists.byId("mix")!;
+
+    test("a song moves forward and the unloaded uid stays put", () async {
+      await loadMix();
+      await Playlists.moveSong(mix(), 0, 2);
+      expect(mix().songList, ["song-b", "song-a", "gone", "song-d", "song-c"]);
+      expect(saved().single["songList"], mix().songList);
+    });
+
+    test("a song moves backward", () async {
+      await loadMix();
+      await Playlists.moveSong(mix(), 3, 0);
+      expect(mix().songList, ["song-c", "song-d", "gone", "song-b", "song-a"]);
+    });
+
+    test("a song moves to the first and the last place", () async {
+      await loadMix();
+      await Playlists.moveSong(mix(), 2, 0);
+      expect(mix().songList, ["song-a", "song-d", "gone", "song-b", "song-c"]);
+      await Playlists.moveSong(mix(), 0, 3);
+      expect(mix().songList, ["song-d", "song-b", "gone", "song-c", "song-a"]);
+    });
+
+    test("the play order follows the new order", () async {
+      await loadMix();
+      await Playlists.moveSong(mix(), 3, 0);
+      final order = Playlists.songsOf(mix(), SongLibrary.getSong);
+      expect(
+        [for (final song in order) song.uid],
+        ["song-c", "song-d", "song-b", "song-a"],
+      );
+    });
+
+    test("an index outside the loaded songs is refused", () async {
+      await loadMix();
+      expect(() => Playlists.moveSong(mix(), 4, 0), throwsRangeError);
+      expect(() => Playlists.moveSong(mix(), 0, 4), throwsRangeError);
+      expect(() => Playlists.moveSong(mix(), -1, 0), throwsRangeError);
+      expect(mix().songList, ["song-d", "song-b", "gone", "song-a", "song-c"]);
+      expect(mix().isHandOrdered, isFalse);
+      expect(orderFile().existsSync(), isFalse);
+    });
+
+    test("moving a song onto itself changes nothing", () async {
+      await loadMix();
+      final before = mix().lastModified;
+      await Playlists.moveSong(mix(), 1, 1);
+      expect(mix().lastModified, before);
+      expect(mix().isHandOrdered, isFalse);
+      expect(orderFile().existsSync(), isFalse);
+    });
+
+    test("a move touches the playlist, saves it and notifies", () async {
+      await loadMix();
+      var notified = 0;
+      void listener() => notified++;
+      Playlists.listenable.addListener(listener);
+      addTearDown(() => Playlists.listenable.removeListener(listener));
+      await Playlists.moveSong(mix(), 0, 1);
+      expect(notified, 1);
+      expect(mix().lastModified.millisecondsSinceEpoch, greaterThan(1000));
+      expect(saved().single["lastModified"], greaterThan(1000));
+    });
+
+    test("a read-only library refuses a move", () async {
+      await loadMix(readOnly: true);
+      expect(
+        () => Playlists.moveSong(mix(), 0, 1),
+        throwsA(isA<ToxenException>()),
+      );
+      expect(mix().songList.first, "song-d");
+    });
+
+    test("adding to a playlist nobody ordered re-sorts it by artist", () async {
+      await loadMix();
+      await Playlists.addSong(mix(), SongLibrary.getSong("song-e")!);
+      expect(mix().songList, [
+        "song-a",
+        "song-b",
+        "song-c",
+        "song-d",
+        "song-e",
+        "gone",
+      ]);
+    });
+
+    test("adding to a hand-ordered playlist appends", () async {
+      await loadMix();
+      await Playlists.moveSong(mix(), 0, 3);
+      final ordered = [...mix().songList];
+      await Playlists.addSongs(mix(), [
+        SongLibrary.getSong("song-e")!,
+        SongLibrary.getSong("song-a")!,
+      ]);
+      expect(mix().songList, [...ordered, "song-e"]);
+      expect(saved().single["songList"], mix().songList);
+    });
+
+    test("the flag is kept in its own file, not in playlists.json", () async {
+      await loadMix();
+      await Playlists.moveSong(mix(), 0, 1);
+      expect(jsonDecode(orderFile().readAsStringSync()), {
+        "handOrdered": ["mix"],
+      });
+      expect(saved().single.containsKey("handOrdered"), isFalse);
+    });
+
+    test("the flag survives a reload and a Toxen3 style rewrite", () async {
+      await loadMix();
+      await Playlists.moveSong(mix(), 0, 1);
+      // Toxen3 writes only the keys it knows
+      File(p.join(library, Playlists.fileName)).writeAsStringSync(
+        jsonEncode([
+          {
+            "id": "mix",
+            "name": "Mix",
+            "songList": mix().songList,
+            "lastModified": 5000,
+          },
+        ]),
+      );
+      await SongLibrary.load(LocalSongStorage(library));
+      expect(mix().isHandOrdered, isTrue);
+    });
+
+    test("an unreadable order file means nothing is hand-ordered", () async {
+      await loadMix();
+      Directory(p.dirname(orderFile().path)).createSync(recursive: true);
+      orderFile().writeAsStringSync("{not json");
+      await SongLibrary.load(LocalSongStorage(library));
+      expect(mix().isHandOrdered, isFalse);
+      orderFile().writeAsStringSync(jsonEncode({"handOrdered": "mix"}));
+      await SongLibrary.load(LocalSongStorage(library));
+      expect(mix().isHandOrdered, isFalse);
+    });
+
+    test("deleting a playlist drops its id from the order file", () async {
+      await loadMix();
+      await Playlists.moveSong(mix(), 0, 1);
+      await Playlists.delete(mix());
+      expect(jsonDecode(orderFile().readAsStringSync()), {
+        "handOrdered": <String>[],
+      });
+    });
+  });
+
+  group("import target", () {
+    test("a stored id resolves to its playlist", () async {
+      await load();
+      expect(Playlists.resolve("b"), same(Playlists.byId("b")));
+    });
+
+    test("no id, or an id whose playlist is gone, resolves to none", () async {
+      await load();
+      expect(Playlists.resolve(null), isNull);
+      expect(Playlists.resolve("deleted"), isNull);
     });
   });
 }

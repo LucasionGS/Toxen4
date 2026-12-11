@@ -18,6 +18,7 @@ import "../shell/toxen_scope.dart";
 import "../sidepanel/sidepanel_section.dart";
 import "device_storage_section.dart";
 import "import_files.dart";
+import "import_playlist.dart";
 import "media_downloader_modal.dart";
 import "toxen3_import_modal.dart";
 
@@ -136,6 +137,8 @@ class _ImportSectionState extends State<ImportSection> {
           ),
           const SizedBox(height: 16),
         ],
+        const ImportPlaylistSelect(),
+        const SizedBox(height: 12),
         Wrap(
           spacing: 8,
           runSpacing: 8,

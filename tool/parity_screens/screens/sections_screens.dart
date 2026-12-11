@@ -15,6 +15,10 @@ final Map<String, ParitySetUp> sectionsScreens = {
     context.services.shell.openSection("importSong");
     await context.settle();
   },
+  "x-import-playlist": (context) async {
+    context.services.shell.openSection("importSong");
+    await context.settle();
+  },
   "d-about": (context) async {
     context.services.shell.openSection("stats");
     await context.settle();

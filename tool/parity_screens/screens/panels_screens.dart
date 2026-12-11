@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:toxen/components/notifications/notify.dart";
 import "package:toxen/components/playlist_panel/playlist_options_dialog.dart";
+import "package:toxen/components/playlist_panel/playlist_order_list.dart";
 import "package:toxen/toxen/playlists.dart";
 
 import "../parity_screen.dart";
@@ -34,6 +35,14 @@ final Map<String, ParitySetUp> panelsScreens = {
     Playlists.setActive(playlist);
     context.services.shell.openSection("playlist");
     unawaited(showPlaylistOptions(context.context, playlist));
+  },
+  // "Evening Drive" in the Music section, with the order being edited
+  "x-playlist-order": (context) async {
+    Notify.dismissAll();
+    final playlist = Playlists.byId(_eveningDrive)!;
+    Playlists.setActive(playlist);
+    PlaylistOrderMode.editing.value = playlist;
+    context.services.shell.openSection("songPanel");
   },
   // Three toasts: info, warning, error (newest at the bottom)
   "x-toast": (context) async {

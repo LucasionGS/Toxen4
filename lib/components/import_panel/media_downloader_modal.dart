@@ -20,6 +20,7 @@ import "../../toxen/toxen_exception.dart";
 import "../notifications/notify.dart";
 import "../settings_panel/setting_actions.dart";
 import "../shell/toxen_scope.dart";
+import "import_playlist.dart";
 
 /// Opens the Media Downloader (`YTD-02`, `YTD-03`): the terms the first time,
 /// then the link field with its results. Toxen3's `ImportOnlineMedia`.
@@ -356,7 +357,7 @@ class _VideoCardState extends State<_VideoCard> {
       _progress = 0;
     });
     try {
-      await widget.importer.importVideo(
+      final song = await widget.importer.importVideo(
         widget.video,
         subtitleLanguage: _subtitle == _noSubtitles ? null : _subtitle,
         onProgress: (fraction) {
@@ -365,8 +366,12 @@ class _VideoCardState extends State<_VideoCard> {
         cancel: cancel,
       );
       if (mounted) setState(() => _status = _Status.done);
+      final target = importTargetPlaylist();
+      final isAdded = target != null && await addImportedSongs(target, [song]);
       Notify.log(
-        "Imported ${widget.video.title}",
+        isAdded
+            ? addedToPlaylistMessage(1, target)
+            : "Imported ${widget.video.title}",
         expiresIn: const Duration(seconds: 3),
       );
     } on MediaToolsCancelled {
@@ -499,7 +504,10 @@ class _PlaylistView extends StatefulWidget {
 }
 
 class _PlaylistViewState extends State<_PlaylistView> {
-  final _target = TextEditingController();
+  // Starts with the playlist chosen in the Import section
+  final _target = TextEditingController(
+    text: importTargetPlaylist()?.name ?? "",
+  );
   bool _isImporting = false;
   ToolCancelToken? _cancel;
 

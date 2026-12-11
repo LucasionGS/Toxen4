@@ -2,9 +2,11 @@ import "dart:async";
 
 import "../../toxen/import/drop_importer.dart";
 import "../../toxen/platform/picked_file.dart";
+import "../../toxen/playlist.dart";
 import "../notifications/notify.dart";
 import "../shell/shell_controller.dart";
 import "../shell/toxen_scope.dart";
+import "import_playlist.dart";
 
 /// How many failed files, or lost theme rules, a toast names before it says
 /// "and n more".
@@ -17,7 +19,8 @@ const _itemsShown = 3;
 /// Media files and song packages become songs, images, subtitle files and
 /// storyboards go to the playing song, theme files install a theme, and
 /// anything else is skipped with one notice. The loading screen shows the
-/// progress while it runs.
+/// progress while it runs. New songs are added to the playlist chosen in the
+/// Import section, if any (`TODO-11`).
 Future<void> importPickedFiles(
   ToxenServices services,
   List<PickedFile> files,
@@ -39,6 +42,7 @@ Future<void> importPickedFiles(
     canImportThemeArchives: services.platform.isDesktop,
   );
   final shell = services.shell;
+  final target = importTargetPlaylist();
   try {
     final report = await importer.run(
       plan,
@@ -50,14 +54,17 @@ Future<void> importPickedFiles(
         ),
       ),
     );
-    _tell(plan, report);
+    final isAdded =
+        target != null && await addImportedSongs(target, report.songs);
+    _tell(plan, report, isAdded ? target : null);
   } finally {
     shell.hideLoading();
   }
 }
 
-/// Shows what [report] holds as toasts.
-void _tell(DropPlan plan, DropReport report) {
+/// Shows what [report] holds as toasts. [addedTo] is the playlist the new
+/// songs were added to, if any.
+void _tell(DropPlan plan, DropReport report, Playlist? addedTo) {
   if (report.isReadOnly) {
     Notify.warn(
       "The library is read-only until the Toxen3 import is applied or "
@@ -67,7 +74,11 @@ void _tell(DropPlan plan, DropReport report) {
   final imported = report.songs.length;
   if (imported > 0) {
     Notify.log(
-      imported == 1 ? "Imported 1 song." : "Imported $imported songs.",
+      addedTo != null
+          ? addedToPlaylistMessage(imported, addedTo)
+          : imported == 1
+          ? "Imported 1 song."
+          : "Imported $imported songs.",
     );
   }
   for (final asset in report.appliedAssets) {

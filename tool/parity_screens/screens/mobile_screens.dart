@@ -3,6 +3,7 @@ import "dart:async";
 import "package:toxen/components/mobile/mobile_queue_sheet.dart";
 import "package:toxen/components/mobile/mobile_ui_controller.dart";
 import "package:toxen/components/playlist_panel/phone_playlist_pages.dart";
+import "package:toxen/components/playlist_panel/playlist_order_list.dart";
 import "package:toxen/toxen/playlists.dart";
 import "package:toxen/toxen/song_library.dart";
 
@@ -48,6 +49,12 @@ final Map<String, ParitySetUp> mobileScreens = {
   },
   "m-playlist-page": (context) async {
     PhonePlaylistPages.open(Playlists.byId("pPlaylistEvening"));
+    context.services.shell.openSection("playlist");
+  },
+  "m-playlist-order": (context) async {
+    final playlist = Playlists.byId("pPlaylistEvening")!;
+    PhonePlaylistPages.open(playlist);
+    PlaylistOrderMode.editing.value = playlist;
     context.services.shell.openSection("playlist");
   },
   // Phase M5: system insets, a phone on its side and a tablet. The insets

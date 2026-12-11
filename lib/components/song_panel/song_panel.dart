@@ -17,6 +17,8 @@ import "../../toxen/toxen_exception.dart";
 import "../images/folder_file_image.dart";
 import "../mobile/mobile_haptics.dart";
 import "../notifications/notify.dart";
+import "../playlist_panel/playlist_order_list.dart";
+import "../playlist_panel/playlist_playback.dart";
 import "../shell/shell_controller.dart";
 import "../shell/toxen_scope.dart";
 import "../sidepanel/sidepanel_section.dart";
@@ -113,6 +115,7 @@ class _SongPanelState extends State<SongPanel> {
       ]),
       Account.listenable,
       SongSearchState.applied,
+      PlaylistOrderMode.editing,
       _player.queue,
       _player,
     ]);
@@ -134,6 +137,7 @@ class _SongPanelState extends State<SongPanel> {
     _scroll.removeListener(_rememberOffset);
     _entranceTimer?.cancel();
     _sources.removeListener(_onSourcesChanged);
+    PlaylistOrderMode.editing.value = null;
     _services.shell.requests.removeListener(_onRequest);
     _scroll.removeListener(_updateShowPlaying);
     SongSearchState.draft = _searchController.text;
@@ -165,6 +169,10 @@ class _SongPanelState extends State<SongPanel> {
       if (mounted) _updateShowPlaying();
     });
   }
+
+  // Only the active playlist's order is edited, so changing the playlist
+  // ends it
+  bool get _isEditingOrder => PlaylistOrderMode.isEditing(Playlists.active);
 
   void _toggleView() => Settings.set(
     SettingKeys.songView,
@@ -241,7 +249,7 @@ class _SongPanelState extends State<SongPanel> {
   /// or nothing plays) or the list isn't laid out.
   ({double start, double extent})? _playingSpan() {
     final uid = _player.current?.uid;
-    if (uid == null) return null;
+    if (uid == null || _isEditingOrder) return null;
     final index = _songs.indexWhere((song) => song.uid == uid);
     final sliver = _listKey.currentContext?.findRenderObject();
     if (index < 0 || sliver is! RenderSliver) return null;
@@ -378,6 +386,10 @@ class _SongPanelState extends State<SongPanel> {
     final curved = Settings.get(SettingKeys.songWheelEffect) && !lowPerformance;
     final intensity = Settings.get(SettingKeys.songWheelIntensity);
     final playlist = Playlists.active;
+    final isEditingOrder = _isEditingOrder;
+    final orderSongs = playlist == null
+        ? const <Song>[]
+        : songsOfPlaylist(playlist);
     final isMobile = ToxenLayoutScope.isMobileOf(context);
     final isGrid = SongViewMode.isGridOf(context);
     final padding = SidepanelSection.paddingOf(context);
@@ -442,19 +454,31 @@ class _SongPanelState extends State<SongPanel> {
                       isGrid: isGrid,
                       onToggleView: _toggleView,
                     ),
-                    SongQueuePanel(
-                      songs: _queued,
-                      itemBuilder: (context, index) =>
-                          _row(_queued, _queueHovered, index, lowPerformance),
-                      scroll: _scroll,
-                      curved: curved,
-                      intensity: intensity,
-                      onClear: _player.queue.clear,
-                      onCreatePlaylist: () =>
-                          showQueuePlaylistDialog(context, _queued),
-                    ),
+                    if (playlist != null)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: padding.copyWith(top: 12, bottom: 0),
+                          child: PlaylistOrderBar(
+                            isEditing: isEditingOrder,
+                            onToggle: () => PlaylistOrderMode.toggle(playlist),
+                            hasSongs: orderSongs.isNotEmpty,
+                          ),
+                        ),
+                      ),
+                    if (!isEditingOrder)
+                      SongQueuePanel(
+                        songs: _queued,
+                        itemBuilder: (context, index) =>
+                            _row(_queued, _queueHovered, index, lowPerformance),
+                        scroll: _scroll,
+                        curved: curved,
+                        intensity: intensity,
+                        onClear: _player.queue.clear,
+                        onCreatePlaylist: () =>
+                            showQueuePlaylistDialog(context, _queued),
+                      ),
                     // The phone's header carries the filter as chips
-                    if (!isMobile)
+                    if (!isMobile && !isEditingOrder)
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: padding.copyWith(top: 0, bottom: 0),
@@ -464,7 +488,14 @@ class _SongPanelState extends State<SongPanel> {
                     SliverPadding(
                       key: _listKey,
                       padding: insets,
-                      sliver: _songs.isEmpty
+                      sliver: isEditingOrder
+                          ? SliverPlaylistOrderList(
+                              playlist: playlist!,
+                              songs: orderSongs,
+                              currentUid: _player.current?.uid,
+                              animate: !lowPerformance,
+                            )
+                          : _songs.isEmpty
                           ? SliverToBoxAdapter(child: _emptyState())
                           : isGrid
                           ? SliverGrid(

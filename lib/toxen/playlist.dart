@@ -93,6 +93,14 @@ class Playlist {
   /// When the playlist last changed. Stored in Unix milliseconds.
   DateTime lastModified;
 
+  /// Whether the user put [songList] in order by hand, so adding songs must
+  /// not re-sort it by artist.
+  ///
+  /// Not part of `playlists.json`: Toxen3 writes only the keys it knows, so
+  /// the flag would be lost on its next save. `Playlists` keeps it in
+  /// `Playlists.orderFileName` instead.
+  bool isHandOrdered = false;
+
   /// Whether loading filled in missing data, so `playlists.json` should be
   /// saved.
   bool needsSave = false;

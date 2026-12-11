@@ -24,6 +24,16 @@ abstract final class Playlists {
   /// File name of the playlists, in the library folder.
   static const fileName = "playlists.json";
 
+  /// Library file with what only Toxen4 knows about the playlists: the ids of
+  /// the hand-ordered ones (`{"handOrdered": [id, ...]}`).
+  ///
+  /// Toxen3 rewrites `playlists.json` from the keys it knows, which drops
+  /// anything added there, and sync carries a fixed set of fields. A separate
+  /// file in `.toxen/` survives both; Toxen3 never opens it. Without it a
+  /// playlist reads as not hand-ordered, so the next add re-sorts it by artist
+  /// as Toxen3 does.
+  static const orderFileName = ".toxen/playlist-order.json";
+
   /// Notifies when a playlist is added, removed, renamed or changed, and
   /// when [active] changes.
   static Listenable get listenable => _signal;
@@ -65,6 +75,11 @@ abstract final class Playlists {
     return null;
   }
 
+  /// The playlist a stored id points at, such as the `importPlaylist`
+  /// setting: `null` for a `null` id and for one whose playlist no longer
+  /// exists.
+  static Playlist? resolve(String? id) => id == null ? null : byId(id);
+
   /// Loads `playlists.json` from [storage], replacing [all].
   ///
   /// Uids of songs that aren't loaded are always kept and written back, as
@@ -99,6 +114,7 @@ abstract final class Playlists {
     }
     _loadFailure = null;
 
+    await _loadOrder(storage, playlists);
     _sortByName(playlists);
     _all = playlists;
     final activeId = _active?.id;
@@ -108,6 +124,45 @@ abstract final class Playlists {
     if (persist && playlists.any((playlist) => playlist.needsSave)) {
       await save();
     }
+  }
+
+  // A missing or unreadable order file means no playlist is hand-ordered; it
+  // is only rewritten when the user orders a playlist.
+  static Future<void> _loadOrder(
+    SongStorage storage,
+    List<Playlist> playlists,
+  ) async {
+    try {
+      final text = await storage.readLibraryText(orderFileName);
+      if (text == null || text.trim().isEmpty) return;
+      final decoded = jsonDecode(text);
+      final ids = decoded is Map<String, Object?>
+          ? decoded["handOrdered"]
+          : null;
+      if (ids is! List<Object?>) return;
+      final handOrdered = ids.whereType<String>().toSet();
+      for (final playlist in playlists) {
+        playlist.isHandOrdered = handOrdered.contains(playlist.id);
+      }
+    } on FormatException catch (error) {
+      debugPrint("Unable to read $orderFileName. ${error.message}");
+    } on ToxenException catch (error) {
+      debugPrint("Unable to read $orderFileName. ${error.message}");
+    }
+  }
+
+  // Writes the ids of the hand-ordered playlists that still exist
+  static Future<void> _saveOrder() async {
+    final storage = _storage;
+    if (storage == null) return;
+    final ids = [
+      for (final playlist in _all)
+        if (playlist.isHandOrdered) playlist.id,
+    ];
+    await storage.writeLibraryText(
+      orderFileName,
+      const JsonEncoder.withIndent("  ").convert({"handOrdered": ids}),
+    );
   }
 
   static Never _failLoad(String reason) {
@@ -215,6 +270,7 @@ abstract final class Playlists {
     if (identical(_active, playlist)) _active = null;
     _signal.notify();
     await save();
+    if (playlist.isHandOrdered) await _saveOrder();
   }
 
   /// Folder of the playlist backgrounds, relative to the library folder.
@@ -334,12 +390,16 @@ abstract final class Playlists {
   }
 
   /// Adds [song] to [playlist] if it isn't in it, re-sorts the playlist by
-  /// artist as Toxen3 does (`Playlist.tsx:276-282`), and saves.
+  /// artist as Toxen3 does (`Playlist.tsx:276-282`) unless the user ordered
+  /// it by hand, and saves.
   static Future<void> addSong(Playlist playlist, Song song) =>
       addSongs(playlist, [song]);
 
   /// Adds the [songs] that aren't in [playlist] yet, re-sorts it by artist
   /// and saves once. Does nothing when every song is already in it.
+  ///
+  /// A playlist that [Playlist.isHandOrdered] keeps its order: the new songs
+  /// go to the end, in the order given.
   static Future<void> addSongs(Playlist playlist, Iterable<Song> songs) async {
     final added = [
       for (final song in songs)
@@ -350,6 +410,11 @@ abstract final class Playlists {
     final seen = <String>{};
     for (final song in added) {
       if (seen.add(song.uid)) playlist.songList.add(song.uid);
+    }
+    if (playlist.isHandOrdered) {
+      _touch(playlist);
+      await save();
+      return;
     }
     final loaded = <Song>[];
     final unloaded = <String>[];
@@ -370,6 +435,36 @@ abstract final class Playlists {
       ..clear()
       ..addAll([for (final known in loaded) known.uid, ...unloaded]);
     _touch(playlist);
+    await save();
+  }
+
+  /// Moves the loaded song at [from] to [to] in [playlist], saves and marks
+  /// the playlist as hand-ordered (`TODO-10`).
+  ///
+  /// Both indices count the loaded songs, as [songsOf] lists them, and [to] is
+  /// the index the song has afterwards. Uids that aren't loaded keep their
+  /// position in `songList`; the loaded songs are re-laid around them. Does
+  /// nothing when [from] equals [to]. Throws a [RangeError] for an index
+  /// outside the loaded songs and a [SongStorageException] when the library
+  /// is read-only or a file can't be written.
+  static Future<void> moveSong(Playlist playlist, int from, int to) async {
+    final slots = [
+      for (var i = 0; i < playlist.songList.length; i++)
+        if (SongLibrary.getSong(playlist.songList[i]) != null) i,
+    ];
+    RangeError.checkValidIndex(from, slots, "from");
+    RangeError.checkValidIndex(to, slots, "to");
+    if (from == to) return;
+    _checkWritable();
+    final loaded = [for (final slot in slots) playlist.songList[slot]];
+    loaded.insert(to, loaded.removeAt(from));
+    for (var i = 0; i < slots.length; i++) {
+      playlist.songList[slots[i]] = loaded[i];
+    }
+    final isFirstMove = !playlist.isHandOrdered;
+    playlist.isHandOrdered = true;
+    _touch(playlist);
+    if (isFirstMove) await _saveOrder();
     await save();
   }
 
