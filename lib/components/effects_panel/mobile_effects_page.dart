@@ -11,6 +11,7 @@ import "../../theme/toxen_text_styles.dart";
 import "../../toxen/settings.dart";
 import "../settings_panel/setting_actions.dart";
 import "../sidepanel/sidepanel_section.dart";
+import "sound_presets_group.dart";
 
 /// The phone Effects page: the same settings as the desktop `EffectsPanel`,
 /// in a card per group (audio effects, crossfade) with large sliders, the
@@ -74,6 +75,9 @@ class MobileEffectsPage extends StatelessWidget {
               SettingKeys.audio3dLevel,
             ]),
       children: [
+        const SizedBox(height: _gap),
+        const SoundPresetsGroup(),
+        const SizedBox(height: _gap),
         ToxenCheckbox(
           label: "Enable Audio Effects",
           value: Settings.get(SettingKeys.audioEffectsEnabled),

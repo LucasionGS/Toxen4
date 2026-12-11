@@ -253,6 +253,8 @@ void main() {
       // The other group keeps its value
       expect(Settings.get(SettingKeys.crossfadeDuration), 8);
 
+      await tester.ensureVisible(find.text("Reset").last);
+      await tester.pump();
       await tester.tap(find.text("Reset").last);
       await settle(tester);
       expect(Settings.get(SettingKeys.crossfadeDuration), 3);

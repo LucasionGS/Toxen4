@@ -12,10 +12,12 @@ import "../../toxen/settings.dart";
 import "../settings_panel/setting_actions.dart";
 import "../sidepanel/sidepanel_section.dart";
 import "mobile_effects_page.dart";
+import "sound_presets_group.dart";
 
 /// Audio effects and crossfade settings (Toxen3 `EffectsPanel.tsx`, design
-/// §4.25; `SET-65`-`SET-71`, `AFX-07`, `AFX-08`): enable switch, reverb,
-/// echo, bass boost and 3D sliders, crossfade switch and length.
+/// §4.25; `SET-65`-`SET-71`, `AFX-07`, `AFX-08`): sound presets, enable
+/// switch, reverb, echo, bass boost and 3D sliders, crossfade switch and
+/// length.
 ///
 /// Reads and writes [Settings] only; `MusicPlayerController` applies the
 /// changes to the engine. Sliders apply while they move and save when let
@@ -82,6 +84,14 @@ class EffectsPanel extends StatelessWidget {
               ),
               const SizedBox(height: _gap),
             ],
+            const SoundPresetsGroup(),
+            const SizedBox(height: _gap),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: colors.borderPrimary)),
+              ),
+              child: const SizedBox(height: _gap),
+            ),
             ToxenCheckbox(
               label: "Enable Audio Effects",
               value: Settings.get(SettingKeys.audioEffectsEnabled),

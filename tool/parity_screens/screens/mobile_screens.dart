@@ -42,6 +42,8 @@ final Map<String, ParitySetUp> mobileScreens = {
   "m-settings-general": (context) async =>
       MobileUiController.of(context.services.shell).openSettingsPage("general"),
   "m-effects": (context) async => context.services.shell.openSection("effects"),
+  "m-effects-presets": (context) async =>
+      context.services.shell.openSection("effects"),
   "m-playlists": (context) async {
     // Shows the active mark
     Playlists.setActive(Playlists.byId("pPlaylistEvening"));

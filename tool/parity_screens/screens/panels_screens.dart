@@ -28,6 +28,11 @@ final Map<String, ParitySetUp> panelsScreens = {
     Notify.dismissAll();
     context.services.shell.openSection("effects");
   },
+  // "Concert Hall" is the active preset, "Late Night" a saved one
+  "d-effects-presets": (context) async {
+    Notify.dismissAll();
+    context.services.shell.openSection("effects");
+  },
   // Right click on the "Evening Drive" card
   "x-playlist-options": (context) async {
     Notify.dismissAll();
