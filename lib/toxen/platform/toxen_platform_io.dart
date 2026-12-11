@@ -31,6 +31,7 @@ import "dropped_files.dart";
 import "folder_access.dart";
 import "hue_transport.dart";
 import "io_folder_access.dart";
+import "io_song_pcm_source.dart";
 import "io_update_platform.dart";
 import "media_session.dart";
 import "media_tools.dart";
@@ -44,6 +45,7 @@ import "rust_pcm_decoder.dart";
 import "save_file_dialog.dart";
 import "secret_store.dart";
 import "secure_secret_store.dart";
+import "song_pcm_source.dart";
 import "taskbar.dart";
 import "toxen_platform.dart";
 import "tray.dart";
@@ -438,6 +440,12 @@ final class ToxenPlatformIo implements ToxenPlatform {
   @override
   MediaTools get mediaTools =>
       _mediaTools ?? (throw StateError("ToxenPlatform.init hasn't run yet."));
+
+  @override
+  late final SongPcmSource songPcm = IoSongPcmSource(
+    mediaTools: mediaTools,
+    pcmDecoder: const RustPcmDecoder(),
+  );
 
   @override
   late final MediaSession mediaSession = AudioServiceMediaSession();

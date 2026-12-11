@@ -1,8 +1,7 @@
-import "dart:async";
 import "dart:io";
 import "dart:isolate";
-import "dart:typed_data";
 
+import "../../../toxen/platform/ffmpeg_pcm_pipe.dart";
 import "../../../toxen/platform/media_tools.dart";
 import "../../../toxen/platform/pcm_decoder.dart";
 import "../../../toxen/song.dart";
@@ -90,62 +89,15 @@ final class IoWaveformDecoder implements WaveformDecoder {
       msPerPeak: msPerPeak,
       maxPeaks: maxPeaks,
     );
-    final Process process;
-    try {
-      process = await Process.start(ffmpeg, [
-        "-nostdin",
-        "-v",
-        "error",
-        "-i",
-        media.path,
-        "-vn",
-        "-ac",
-        "1",
-        "-ar",
-        "$_ffmpegRate",
-        "-t",
-        "${maxPeaks * msPerPeak / 1000}",
-        "-f",
-        "s16le",
-        "-acodec",
-        "pcm_s16le",
-        "pipe:1",
-      ]);
-    } on ProcessException catch (error) {
-      throw MediaToolsException("ffmpeg couldn't start: ${error.message}");
-    }
-    var timedOut = false;
-    final timer = Timer(timeout, () {
-      timedOut = true;
-      process.kill();
-    });
-    final errors = StringBuffer();
-    final errorDone = process.stderr.listen((chunk) {
-      if (errors.length < 2000) errors.write(String.fromCharCodes(chunk));
-    }).asFuture<void>();
-    try {
-      await for (final chunk in process.stdout) {
-        reducer.addPcm16(
-          chunk is Uint8List ? chunk : Uint8List.fromList(chunk),
-        );
-      }
-      await errorDone;
-      final exitCode = await process.exitCode;
-      if (timedOut) {
-        throw MediaToolsException(
-          "ffmpeg took longer than ${timeout.inSeconds} s to read the audio.",
-        );
-      }
-      if (exitCode != 0) {
-        throw MediaToolsException(
-          "ffmpeg couldn't read the audio: ${errors.toString().trim()}",
-        );
-      }
-      return reducer.finish();
-    } finally {
-      timer.cancel();
-      process.kill();
-    }
+    await pipeFfmpegMonoPcm16(
+      ffmpeg: ffmpeg,
+      inputPath: media.path,
+      sampleRate: _ffmpegRate,
+      onChunk: reducer.addPcm16,
+      timeout: timeout,
+      maxLength: Duration(microseconds: (maxPeaks * msPerPeak * 1000).round()),
+    );
+    return reducer.finish();
   }
 
   Future<WaveformPeaks?> _viaWav(

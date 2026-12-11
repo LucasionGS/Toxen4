@@ -16,9 +16,11 @@ import "media_tools.dart";
 import "no_discord_presence.dart";
 import "no_hue_transport.dart";
 import "no_media_tools.dart";
+import "no_song_pcm_source.dart";
 import "no_update_platform.dart";
 import "save_file_dialog.dart";
 import "secret_store.dart";
+import "song_pcm_source.dart";
 import "taskbar.dart";
 import "toxen_platform.dart";
 import "tray.dart";
@@ -192,6 +194,9 @@ final class ToxenPlatformWeb implements ToxenPlatform {
 
   @override
   MediaTools get mediaTools => const NoMediaTools();
+
+  @override
+  SongPcmSource get songPcm => const NoSongPcmSource();
 
   @override
   DiscordPresence get discordPresence => const NoDiscordPresence();

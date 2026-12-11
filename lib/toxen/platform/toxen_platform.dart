@@ -10,6 +10,7 @@ import "media_session.dart";
 import "media_tools.dart";
 import "picked_file.dart";
 import "secret_store.dart";
+import "song_pcm_source.dart";
 import "taskbar.dart";
 import "toxen_platform_io.dart"
     if (dart.library.js_interop) "toxen_platform_web.dart";
@@ -188,6 +189,10 @@ abstract interface class ToxenPlatform {
 
   /// ffmpeg and the other external tools, or [NoMediaTools].
   MediaTools get mediaTools;
+
+  /// Decodes songs for the audio analysis (auto storyboards), or
+  /// `NoSongPcmSource` on the web. Check [SongPcmSource.isAvailable].
+  SongPcmSource get songPcm;
 
   /// The OS media session (notification, lock screen, MPRIS, SMTC, media
   /// keys), or [NoMediaSession]. Only `bootstrap.dart` starts it, so the
