@@ -9,6 +9,7 @@ import "../../storyboard_editor/storyboard_editor_controller.dart";
 import "../background_file_selector.dart";
 import "../background_file_source.dart";
 import "../edit_song_session.dart";
+import "../lyrics_finder_button.dart";
 import "../song_file_select.dart";
 import "../song_text_field.dart";
 import "../whisper_button.dart";
@@ -111,6 +112,10 @@ class EditSongFilesMediaTab extends StatelessWidget {
               );
             },
             onCommit: session.commit,
+          ),
+          LyricsFinderButton(
+            key: ValueKey("lyrics-finder-${song.uid}"),
+            session: session,
           ),
           if (services.platform.isDesktop &&
               Settings.get(SettingKeys.showAdvancedSettings))

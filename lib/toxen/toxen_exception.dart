@@ -48,6 +48,13 @@ class ImportException extends ToxenException {
   const ImportException(super.message, {super.cause});
 }
 
+/// An online lyrics lookup failed: offline, a timeout, an error answer from
+/// the lyrics service or an answer Toxen can't read.
+class LyricsLookupException extends ToxenException {
+  /// Creates a lyrics lookup exception.
+  const LyricsLookupException(super.message, {super.cause});
+}
+
 /// A feature was called on a platform that doesn't have it.
 class UnsupportedPlatformException extends ToxenException {
   /// Creates an exception for a feature the platform lacks.
