@@ -26,6 +26,21 @@ Toxen4 is a rewrite of Toxen3 in Flutter and Rust. This is an early alpha: it re
 - **Import from Toxen3** - Toxen finds a Toxen3 data folder, shows what it would bring over and imports your settings, playlists and themes. Your Toxen3 files are never changed.
 - **About and Changes** - `About` shows your statistics, and `Changes` shows these notes, falling back to the copy bundled with the app when you are offline.
 - **Phone layout** - A touch layout with a mini-player and a full-screen player for narrow windows.
+- **Auto storyboard** - `Generate` in the storyboard editor listens to the song and writes a storyboard for it: pulses on the beat, color changes between the song's parts and lasers on the drops.
+  - Pick Calm, Balanced or Intense and the effects you want, then press `Try another` until you like it. It is one undo step, and nothing is saved until you save.
+  - `Detect tempo` sets the editor's BPM and beat offset from the song.
+  - Needs ffmpeg on desktop. Not available in the browser yet.
+- **Live pads** - Play the visuals yourself: `Ctrl+L` or the grid button next to Repeat shows 12 pads that fire storyboard effects while the song plays, from the keys `Q W E R`, `A S D F` and `Z X C V`, the mouse or your fingers.
+  - `Record` keeps what you play, and `Save to storyboard` adds it to the song's storyboard.
+  - `Edit pads` changes a pad's name, key, effect and color.
+- **Find lyrics online** - `Edit song > Files & Media > Find lyrics online` looks the song up on LRCLIB and adds the synced lyrics to the song as subtitles.
+- **Colors from the background** - `Settings > Visuals > Audio Visualizer > Use the background's colors` gives the visualizer a color from each song's background picture. Songs with their own color keep it.
+  - The Visualizer Color fields also show the background's colors to pick from.
+- **Smart Shuffle** - Shuffle plays every song once before any song repeats, and the phone's queue shows what comes next. Turn it off in `Settings > Controls` to get the old random pick back.
+- **Sleep timer** - The moon button stops the music after 15 to 90 minutes or at the end of the song, fading out first.
+- **Sound presets** - The Effects panel has presets such as Bass, Concert Hall and Headphones 3D, and `Save current...` keeps your own. Right-click or long-press a saved preset to rename or delete it.
+- **Playlist order** - `Edit order` in a playlist lets you drag its songs into the order you want.
+- **Import into a playlist** - `Import > Add imported songs to` puts the songs you add, drop or download straight into a playlist.
 
 ## Known Limits
 
