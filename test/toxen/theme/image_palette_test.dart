@@ -32,8 +32,24 @@ void main() {
       final palette = solid((255, 0, 0));
       expect(palette.swatches, [const PaletteColor(255, 0, 0)]);
       expect(palette.dominant, const PaletteColor(255, 0, 0));
-      expect(palette.vibrant, const PaletteColor(255, 0, 0));
-      expect(palette.vibrant!.hex, "#ff0000");
+    });
+
+    test("the vibrant colour of a bright picture is paled to stand out", () {
+      final vibrant = solid((255, 0, 0)).vibrant!;
+      expect(vibrant.red, 255);
+      expect(vibrant.green, vibrant.blue);
+      expect(vibrant.green, inInclusiveRange(100, 180));
+    });
+
+    test("a colour that already stands out keeps its saturation", () {
+      final bytes = image(
+        20,
+        10,
+        (x, _) => x < 4 ? (255, 40, 40) : (10, 10, 14),
+      );
+      final vibrant = ImagePalette.fromRgba(bytes, 20, 10).vibrant!;
+      expect(vibrant.red, greaterThan(240));
+      expect(vibrant.green, lessThan(110));
     });
 
     test("saturated blue beats the grey beside it", () {

@@ -95,6 +95,14 @@ final class ImagePalette {
   /// Least brightness of [vibrant]: it is drawn over a dimmed background.
   static const vibrantBrightness = 0.95;
 
+  /// Least contrast ratio (WCAG) of [vibrant] against the image's mean
+  /// colour. A colour taken from a bright picture is paled towards white
+  /// until it stands out from that picture.
+  static const minVibrantContrast = 2.2;
+
+  /// Least saturation the paling leaves, so [vibrant] keeps its hue.
+  static const vibrantSaturationFloor = 0.3;
+
   /// Up to [maxSwatches] distinct colours, the ones covering most of the
   /// image first. Empty for an image without pixels.
   final List<PaletteColor> swatches;
@@ -206,12 +214,45 @@ final class ImagePalette {
     }
     if (best == null) return null;
     final hsv = _Hsv.of(best.red, best.green, best.blue);
-    return _Hsv(
-      hsv.hue,
-      math.max(hsv.saturation, vibrantSaturation),
-      math.max(hsv.value, vibrantBrightness),
-    ).toColor();
+    final value = math.max(hsv.value, vibrantBrightness);
+    final backdrop = _meanLuminance(clusters, total);
+    var saturation = math.max(hsv.saturation, vibrantSaturation);
+    var color = _Hsv(hsv.hue, saturation, value).toColor();
+    while (saturation > vibrantSaturationFloor &&
+        _contrast(_luminance(color.red, color.green, color.blue), backdrop) <
+            minVibrantContrast) {
+      saturation = math.max(vibrantSaturationFloor, saturation - 0.05);
+      color = _Hsv(hsv.hue, saturation, value).toColor();
+    }
+    return color;
   }
+
+  /// Relative luminance (WCAG) of the whole image: what [vibrant] is drawn
+  /// over.
+  static double _meanLuminance(List<_Cluster> clusters, int total) {
+    var sum = 0.0;
+    for (final cluster in clusters) {
+      sum +=
+          _luminance(cluster.red, cluster.green, cluster.blue) * cluster.count;
+    }
+    return total == 0 ? 0 : sum / total;
+  }
+
+  static double _luminance(num red, num green, num blue) {
+    double linear(num channel) {
+      final value = channel / 255;
+      return value <= 0.03928
+          ? value / 12.92
+          : math.pow((value + 0.055) / 1.055, 2.4).toDouble();
+    }
+
+    return 0.2126 * linear(red) +
+        0.7152 * linear(green) +
+        0.0722 * linear(blue);
+  }
+
+  static double _contrast(double a, double b) =>
+      (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05);
 }
 
 /// Pixels of one colour group and the sum of their channels.
