@@ -136,7 +136,7 @@ class AudioVisualizerTab extends StatelessWidget {
                 SettingKeys.visualizerColorFromBackground,
                 value,
               ),
-              label: "Use the background's colours",
+              label: "Use the background's colors",
               help:
                   "Take the visualizer color from the picture behind it, "
                   "unless a song, playlist or storyboard sets one.",
