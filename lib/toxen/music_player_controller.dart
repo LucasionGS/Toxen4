@@ -814,6 +814,7 @@ class MusicPlayerController extends ChangeNotifier
       engine.effects.apply(_effectsConfig());
     } else if (key == SettingKeys.volume.name) {
       engine.volume = _outputVolume(_settingsVolume);
+      notifyListeners();
     } else if (key == SettingKeys.shuffle.name ||
         key == SettingKeys.repeat.name) {
       notifyListeners();
