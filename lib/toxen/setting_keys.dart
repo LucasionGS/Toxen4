@@ -710,6 +710,57 @@ abstract final class SettingKeys {
 
   //#endregion
 
+  //#region Toxen4 features
+
+  /// Whether shuffle plays every playable song once before any song repeats
+  /// (Toxen3 `TODO-06`). Off = Toxen3's pure random pick.
+  static const smartShuffle = SettingKey<bool>(
+    "smartShuffle",
+    SettingType.boolean,
+    true,
+  );
+
+  /// Whether the visualizer colour follows the current background image
+  /// where no song, playlist or storyboard sets a colour (Toxen3 `TODO-04`).
+  static const visualizerColorFromBackground = SettingKey<bool>(
+    "visualizerColorFromBackground",
+    SettingType.boolean,
+    false,
+  );
+
+  /// Sound presets the user saved, keyed by name (Toxen3 `TODO-08`). The
+  /// shape of a preset is `SoundPreset.toJson`.
+  static const audioPresets = SettingKey<Map<String, Object?>>(
+    "audioPresets",
+    SettingType.object,
+    {},
+  );
+
+  /// Name of the sound preset in use. `null` = levels set by hand.
+  static const audioPreset = SettingKey<String?>(
+    "audioPreset",
+    SettingType.string,
+    null,
+  );
+
+  /// The user's Live pads, as written by `LivePadLayout.toJson` (Toxen3
+  /// `TODO-02`). Empty = the built-in pads.
+  static const livePads = SettingKey<Map<String, Object?>>(
+    "livePads",
+    SettingType.object,
+    {},
+  );
+
+  /// Id of the playlist imported songs are added to (Toxen3 `TODO-11`).
+  /// `null` = none.
+  static const importPlaylist = SettingKey<String?>(
+    "importPlaylist",
+    SettingType.string,
+    null,
+  );
+
+  //#endregion
+
   //#region Deprecated (read only to migrate)
 
   /// Toxen3 v1 remote library switch, migrated to [libraryFilter].
@@ -825,5 +876,11 @@ abstract final class SettingKeys {
     isRemote,
     remoteSyncOnStartup,
     remoteSyncOnSongEdit,
+    smartShuffle,
+    visualizerColorFromBackground,
+    audioPresets,
+    audioPreset,
+    livePads,
+    importPlaylist,
   ];
 }
