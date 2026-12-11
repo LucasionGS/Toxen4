@@ -82,11 +82,21 @@ class LiveStoryboard extends ChangeNotifier implements StoryboardLayer {
 
   //#region Pads
 
+  // How many keys and pointers hold each held pad
+  final Map<String, int> _holders = {};
+
   /// Fires [pad]: a hit runs for its length, a hold until [padUp]. Pressing a
-  /// held pad again does nothing; a hit pressed again runs once more on top.
+  /// held pad again, as with its key and a finger at once, only counts the
+  /// second holder; a hit pressed again runs once more on top.
   void padDown(LivePad pad) {
     final isHold = pad.mode == LivePadMode.hold;
-    if (isHold && _heldEvent(pad.id) != null) return;
+    if (isHold) {
+      if (_heldEvent(pad.id) != null) {
+        _holders[pad.id] = (_holders[pad.id] ?? 1) + 1;
+        return;
+      }
+      _holders[pad.id] = 1;
+    }
     _followSong();
     final now = _clock();
     final active = _LiveEvent(
@@ -107,10 +117,16 @@ class LiveStoryboard extends ChangeNotifier implements StoryboardLayer {
   }
 
   /// Releases [pad]. Ends a held pad's effect, and its recorded event at
-  /// the song's position. A hit runs on to its length.
+  /// the song's position, once nothing holds it any more. A hit runs on to
+  /// its length.
   void padUp(LivePad pad) {
     final active = _heldEvent(pad.id);
+    final holders = (_holders.remove(pad.id) ?? 1) - 1;
     if (active == null) return;
+    if (holders > 0) {
+      _holders[pad.id] = holders;
+      return;
+    }
     _followSong();
     _closeRecording(active, _position());
     _active.remove(active);
@@ -119,6 +135,7 @@ class LiveStoryboard extends ChangeNotifier implements StoryboardLayer {
 
   /// Releases every held pad, as when Live mode closes.
   void releaseAll() {
+    _holders.clear();
     final held = [
       for (final active in _active)
         if (active.isHeld) active.pad,

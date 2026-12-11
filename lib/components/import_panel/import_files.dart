@@ -3,6 +3,7 @@ import "dart:async";
 import "../../toxen/import/drop_importer.dart";
 import "../../toxen/platform/picked_file.dart";
 import "../../toxen/playlist.dart";
+import "../../toxen/playlists.dart";
 import "../notifications/notify.dart";
 import "../shell/shell_controller.dart";
 import "../shell/toxen_scope.dart";
@@ -42,7 +43,7 @@ Future<void> importPickedFiles(
     canImportThemeArchives: services.platform.isDesktop,
   );
   final shell = services.shell;
-  final target = importTargetPlaylist();
+  final targetId = importTargetPlaylist()?.id;
   try {
     final report = await importer.run(
       plan,
@@ -54,6 +55,8 @@ Future<void> importPickedFiles(
         ),
       ),
     );
+    // Resolved again: the playlist can be deleted while a long import runs
+    final target = Playlists.resolve(targetId);
     final isAdded =
         target != null && await addImportedSongs(target, report.songs);
     _tell(plan, report, isAdded ? target : null);

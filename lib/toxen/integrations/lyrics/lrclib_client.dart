@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:flutter/foundation.dart";
 import "package:http/http.dart" as http;
 
 import "../../toxen_exception.dart";
@@ -157,7 +158,7 @@ class LrclibClient {
     final http.Response response;
     try {
       response = await _client
-          .get(uri, headers: {"User-Agent": userAgent})
+          .get(uri, headers: {if (!kIsWeb) "User-Agent": userAgent})
           .timeout(timeout);
     } on TimeoutException catch (error) {
       throw LyricsLookupException(
@@ -165,7 +166,8 @@ class LrclibClient {
         "try again.",
         cause: error,
       );
-    } on http.ClientException catch (error) {
+    } on Exception catch (error) {
+      // TLS and proxy failures arrive as other types than ClientException
       throw LyricsLookupException(
         "Couldn't reach LRCLIB. Check your internet connection and try "
         "again.",

@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:flutter/gestures.dart";
 import "package:material_ui/material_ui.dart";
 
@@ -167,23 +169,36 @@ class _PadPointers extends StatefulWidget {
 class _PadPointersState extends State<_PadPointers> {
   final Set<int> _pointers = {};
 
+  // The release of the pad that was pressed, kept from the press so a
+  // layout change under the finger can't release another pad
+  VoidCallback? _release;
+
   void _down(PointerDownEvent event) {
     if (event.kind == PointerDeviceKind.mouse &&
         event.buttons != kPrimaryMouseButton) {
       return;
     }
     if (_pointers.add(event.pointer) && _pointers.length == 1) {
+      _release = widget.onUp;
       widget.onDown?.call();
     }
   }
 
   void _up(int pointer) {
-    if (_pointers.remove(pointer) && _pointers.isEmpty) widget.onUp?.call();
+    if (_pointers.remove(pointer) && _pointers.isEmpty) _letGo();
+  }
+
+  void _letGo() {
+    final release = _release;
+    _release = null;
+    release?.call();
   }
 
   @override
   void dispose() {
-    if (_pointers.isNotEmpty) widget.onUp?.call();
+    // After the frame: releasing notifies listeners, which isn't allowed
+    // while the tree is being torn down
+    if (_pointers.isNotEmpty) scheduleMicrotask(_letGo);
     super.dispose();
   }
 

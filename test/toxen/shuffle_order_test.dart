@@ -110,6 +110,48 @@ void main() {
     expect(rest.toSet(), {...upcoming}..remove(upcoming[1]));
   });
 
+  test("a search that narrows the list keeps what has played", () {
+    final order = ShuffleOrder(Random(4));
+    final all = [for (var i = 0; i < 20; i++) "song$i"];
+    final played = <String>{};
+    for (var i = 0; i < 12; i++) {
+      played.add(order.next(all)!);
+    }
+    final search = all.sublist(0, 4);
+    order.upcoming(search);
+    final fromSearch = order.next(search);
+    if (fromSearch != null) played.add(fromSearch);
+    final rest = <String>[];
+    while (played.length + rest.length < all.length) {
+      rest.add(order.next(all)!);
+    }
+    expect(rest.toSet().intersection(played), isEmpty);
+    expect({...played, ...rest}, all.toSet());
+  });
+
+  test("a narrowed list that is used up starts its own next cycle", () {
+    final order = ShuffleOrder(Random(5));
+    final all = ["a", "b", "c", "d", "e", "f"];
+    final search = ["a", "b"];
+    final first = [order.next(search), order.next(search)];
+    expect(first.toSet(), {"a", "b"});
+    final again = order.next(search);
+    expect(again, isNot(first.last));
+    expect(search, contains(again));
+    expect(order.upcoming(all).toSet().containsAll({"c", "d", "e", "f"}), true);
+  });
+
+  test("a large library stays quick", () {
+    final order = ShuffleOrder(Random(6));
+    final all = [for (var i = 0; i < 20000; i++) "song$i"];
+    final watch = Stopwatch()..start();
+    for (var i = 0; i < 50; i++) {
+      order.upcoming(all);
+      order.next(all);
+    }
+    expect(watch.elapsedMilliseconds, lessThan(2000));
+  });
+
   test("reset starts a fresh cycle", () {
     final uids = _uids(4);
     final order = ShuffleOrder(Random(9));

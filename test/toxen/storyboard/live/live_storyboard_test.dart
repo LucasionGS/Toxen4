@@ -64,6 +64,20 @@ void main() {
       live.padDown(_blackout);
       expect(live.eventsAt(live.time), hasLength(1), reason: "no repeat");
       live.padUp(_blackout);
+      expect(live.isActive, isTrue, reason: "the second holder is still down");
+      live.padUp(_blackout);
+      expect(live.isActive, isFalse);
+    });
+
+    test("releasing everything ends a pad held twice", () {
+      final song = _FakeSong();
+      final live = song.live();
+      live.padDown(_blackout);
+      live.padDown(_blackout);
+      live.releaseAll();
+      expect(live.isActive, isFalse);
+      live.padDown(_blackout);
+      live.padUp(_blackout);
       expect(live.isActive, isFalse);
     });
 

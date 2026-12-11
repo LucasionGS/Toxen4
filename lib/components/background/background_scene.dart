@@ -259,6 +259,10 @@ class BackgroundScene extends ChangeNotifier {
         _palettes.remove(_palettes.keys.first);
       }
       return palette;
+    } catch (_) {
+      // A picture that can't be sampled has no colours; the shown
+      // background itself reports its own load failure
+      return null;
     } finally {
       unawaited(_sampling.remove(source.key));
     }
