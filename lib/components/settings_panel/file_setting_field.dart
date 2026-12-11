@@ -1,4 +1,7 @@
+import "dart:async";
+
 import "package:material_ui/material_ui.dart";
+import "package:path/path.dart" as p;
 
 import "../../theme/kit/toxen_button.dart";
 import "../../theme/kit/toxen_button_group.dart";
@@ -74,9 +77,7 @@ class FileSettingField extends StatelessWidget {
                 ToxenButton(
                   icon: "refresh",
                   label: resetLabel,
-                  onPressed: path.isEmpty
-                      ? null
-                      : () => applySetting<String?>(settingKey, null),
+                  onPressed: path.isEmpty ? null : () => _reset(platform),
                 ),
               ],
             ),
@@ -88,6 +89,21 @@ class FileSettingField extends StatelessWidget {
 
   Future<void> _choose(ToxenPlatform platform) async {
     try {
+      if (platform.isMobile) {
+        final files = await platform.pickFileData(
+          kind: PickFileKind.images,
+          title: label,
+        );
+        if (files.isEmpty) return;
+        final kept = await keepPickedImage(
+          platform,
+          files.first,
+          prefix: settingKey.name,
+        );
+        unawaited(forgetKeptImage(platform, Settings.get(settingKey)));
+        applySetting<String?>(settingKey, kept);
+        return;
+      }
       final paths = await platform.pickFiles(
         kind: PickFileKind.images,
         title: label,
@@ -97,5 +113,42 @@ class FileSettingField extends StatelessWidget {
     } on ToxenException catch (error) {
       Notify.error(error.message);
     }
+  }
+
+  void _reset(ToxenPlatform platform) {
+    unawaited(forgetKeptImage(platform, Settings.get(settingKey)));
+    applySetting<String?>(settingKey, null);
+  }
+}
+
+/// Folder in the app data that keeps the images picked on a phone.
+const keptImageFolder = "images";
+
+/// Copies [file] into the app data under [keptImageFolder] and returns its
+/// absolute path. A phone's picker hands over a copy in the app cache, which
+/// the system may clear at any time, so a setting must not point there.
+Future<String> keepPickedImage(
+  ToxenPlatform platform,
+  PickedFile file, {
+  required String prefix,
+}) async {
+  final bytes = await file.readBytes();
+  final extension = p.extension(file.name).toLowerCase();
+  final name = "$prefix-${DateTime.now().millisecondsSinceEpoch}$extension";
+  final relPath = p.join(keptImageFolder, name);
+  await platform.appData.writeBytes(relPath, bytes);
+  return p.join(platform.appData.path, relPath);
+}
+
+/// Deletes [path] when it is a copy [keepPickedImage] made, so replaced
+/// images don't pile up. Anything else is left alone.
+Future<void> forgetKeptImage(ToxenPlatform platform, String? path) async {
+  if (path == null || path.isEmpty) return;
+  final root = platform.appData.path;
+  if (!p.isWithin(p.join(root, keptImageFolder), path)) return;
+  try {
+    await platform.appData.delete(p.relative(path, from: root));
+  } catch (error) {
+    debugPrint("[Settings] Can't delete $path: $error");
   }
 }

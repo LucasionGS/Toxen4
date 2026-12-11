@@ -16,6 +16,7 @@ import "../notifications/notify.dart";
 import "../shell/shell_controller.dart";
 import "../shell/toxen_scope.dart";
 import "../sidepanel/sidepanel_content.dart";
+import "../sidepanel/sidepanel_image.dart";
 import "../sidepanel/sidepanel_sections.dart";
 import "../storyboard_editor/storyboard_editor.dart";
 import "../subtitle_editor/subtitle_editor.dart";
@@ -643,30 +644,42 @@ class _PanelOverlay extends StatelessWidget {
               ? Border(right: BorderSide(color: colors.accentColorDim))
               : null,
         ),
-        padding: EdgeInsets.only(bottom: bottomPadding),
-        child: AnimatedSwitcher(
-          duration: duration,
-          switchInCurve: Curves.easeOut,
-          switchOutCurve: Curves.easeIn,
-          layoutBuilder: (current, previous) =>
-              Stack(fit: StackFit.expand, children: [...previous, ?current]),
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            alwaysIncludeSemantics: true,
-            child: AnimatedBuilder(
-              animation: animation,
-              builder: (context, child) => Transform.translate(
-                offset: Offset(0, _slide * (1 - animation.value)),
-                child: child,
+        // The sidepanel image fills the whole overlay, under the padded
+        // section as on the desktop panel
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const SidepanelImage(),
+            Padding(
+              padding: EdgeInsets.only(bottom: bottomPadding),
+              child: AnimatedSwitcher(
+                duration: duration,
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.expand,
+                  children: [...previous, ?current],
+                ),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  alwaysIncludeSemantics: true,
+                  child: AnimatedBuilder(
+                    animation: animation,
+                    builder: (context, child) => Transform.translate(
+                      offset: Offset(0, _slide * (1 - animation.value)),
+                      child: child,
+                    ),
+                    child: child,
+                  ),
+                ),
+                child: SidepanelContent(
+                  key: ValueKey((section.id, shell.sectionGeneration)),
+                  section: section,
+                  animate: false,
+                ),
               ),
-              child: child,
             ),
-          ),
-          child: SidepanelContent(
-            key: ValueKey((section.id, shell.sectionGeneration)),
-            section: section,
-            animate: false,
-          ),
+          ],
         ),
       ),
     );

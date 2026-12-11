@@ -16,6 +16,7 @@ import "package:toxen/components/shell/toxen_root.dart";
 import "package:toxen/components/shell/toxen_scope.dart";
 import "package:toxen/components/shell/toxen_shell.dart";
 import "package:toxen/components/sidepanel/sidepanel_content.dart";
+import "package:toxen/components/sidepanel/sidepanel_image.dart";
 import "package:toxen/components/storyboard_editor/storyboard_editor.dart";
 import "package:toxen/toxen/import/toxen3_importer.dart";
 import "package:toxen/toxen/interaction_mode.dart";
@@ -220,6 +221,20 @@ void main() {
         expect(find.byType(NowPlayingTransport), findsOneWidget);
       },
     );
+
+    testWidgets("an open section shows the sidepanel image behind it", (
+      tester,
+    ) async {
+      await pumpShell(tester, const Size(390, 844));
+      services.shell.openSection("settings");
+      await settle(tester);
+      final section = find.byType(SidepanelContent);
+      expect(section, findsOneWidget);
+      // The image layer shares the overlay with the section, under it
+      final image = find.byType(SidepanelImage);
+      expect(image, findsOneWidget);
+      expect(tester.getRect(image).contains(tester.getCenter(section)), isTrue);
+    });
 
     testWidgets("the hero player can't stay open on two panes", (tester) async {
       await pumpShell(tester, const Size(1280, 800));
