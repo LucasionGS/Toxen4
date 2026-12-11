@@ -1,6 +1,7 @@
 import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
 
+import "../../toxen/interaction_mode.dart";
 import "../shell/toxen_scope.dart";
 import "shortcut_activators.dart";
 import "toxen_shortcuts.dart";
@@ -97,11 +98,24 @@ class _ShortcutsHostState extends State<ShortcutsHost> {
         child: Focus(
           focusNode: _focusNode,
           autofocus: true,
+          onKeyEvent: (node, event) => _onLiveKey(services, event),
           child: widget.child,
         ),
       ),
     );
   }
+}
+
+/// Gives Live mode the key first (it sits below the `Shortcuts`), so a pad's
+/// key fires the pad instead of a shortcut. Typing in a text field and the
+/// editors never fire pads.
+KeyEventResult _onLiveKey(ToxenServices services, KeyEvent event) {
+  final canFire =
+      services.shell.mode == InteractionMode.player &&
+      !_isTextFieldFocused(null);
+  return services.livePads.handleKeyEvent(event, canFire: canFire)
+      ? KeyEventResult.handled
+      : KeyEventResult.ignored;
 }
 
 /// Carries the registry entry a key combination stands for.

@@ -236,6 +236,17 @@ final List<ToxenShortcut> toxenShortcuts = [
     activators: [const SingleActivator(LogicalKeyboardKey.mediaTrackPrevious)],
     run: (services) => unawaited(services.player.playPrev()),
   ),
+
+  // Live pads
+  ToxenShortcut(
+    id: "LIVE-01",
+    label: "Toggle Live pads",
+    activators: [const SingleActivator(LogicalKeyboardKey.keyL, control: true)],
+    isAvailable: (services) =>
+        services.shell.mode == InteractionMode.player &&
+        !services.platform.window.isMiniplayer,
+    run: (services) => services.livePads.toggle(),
+  ),
 ];
 
 /// The registry entry with [id], or `null`.

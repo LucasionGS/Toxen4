@@ -75,6 +75,7 @@ class BackgroundScene extends ChangeNotifier {
     ]);
     _changes.addListener(_markDirty);
     storyboard.addListener(_onStoryboardChanged);
+    storyboard.live.addListener(_wake);
     progressBarRect.addListener(_markDirty);
     _palette.addListener(_markDirty);
   }
@@ -373,13 +374,14 @@ class BackgroundScene extends ChangeNotifier {
 
   /// Counts this frame towards [isSettled], or starts over when something
   /// in it moves. Particles stop with the song, so playback covers them; a
-  /// storyboard overlay always counts as moving.
+  /// storyboard overlay and a lit Live pad always count as moving.
   void _countStill(Song? song, bool isActive) {
     final isPlaying = song != null && !_isPaused;
     final hasStyle = isActive && _settings.styleId != "none";
     final isMoving =
         isPlaying ||
         _frameOverlays.isNotEmpty ||
+        storyboard.live.isActive ||
         (isActive && _spectrumMoved()) ||
         (hasStyle && _layer.usesTime);
     _stillFrames = isMoving ? 0 : _stillFrames + 1;
@@ -776,6 +778,12 @@ class BackgroundScene extends ChangeNotifier {
 
   void _markDirty() {
     _isDirty = true;
+    _wake();
+  }
+
+  /// Ticks again from the next frame, without resolving settings anew: a
+  /// Live pad's values reach the settings through the overrides revision.
+  void _wake() {
     _stillFrames = 0;
     _wakes.notify();
   }
@@ -794,6 +802,7 @@ class BackgroundScene extends ChangeNotifier {
     _isStopped = true;
     _changes.removeListener(_markDirty);
     storyboard.removeListener(_onStoryboardChanged);
+    storyboard.live.removeListener(_wake);
     progressBarRect.removeListener(_markDirty);
     _palette.removeListener(_markDirty);
     _wakes.dispose();

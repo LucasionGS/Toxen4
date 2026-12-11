@@ -6,6 +6,7 @@ import "screens/account_sync_screens.dart";
 import "screens/background_screens.dart";
 import "screens/conflicts_friends_screens.dart";
 import "screens/edit_song_screens.dart";
+import "screens/live_pads_screens.dart";
 import "screens/mobile_screens.dart";
 import "screens/panels_screens.dart";
 import "screens/sections_screens.dart";
@@ -52,6 +53,7 @@ abstract final class ScreenCatalog {
     storyboardEditorScreens,
     conflictsFriendsScreens,
     accountSyncScreens,
+    livePadsScreens,
   ];
 
   /// Reads the JSON at [path] and returns the screens in its order, limited

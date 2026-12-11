@@ -11,6 +11,7 @@ import "../../toxen/interaction_mode.dart";
 import "../../toxen/settings.dart";
 import "../app_bar/toxen_app_bar.dart";
 import "../background/background_stack.dart";
+import "../live_pads/live_pads_overlay.dart";
 import "../loading_screen/loading_screen.dart";
 import "../notifications/notify.dart";
 import "../shell/shell_controller.dart";
@@ -66,6 +67,9 @@ class _MobileShellState extends State<MobileShell> {
   // Narrowest section pane a vertical fold may leave; closer to the rail the
   // fold is ignored
   static const _foldPaneMinWidth = 240.0;
+
+  // Space around the Live pads grid
+  static const _livePadsInset = 8.0;
 
   // Keeps the open section's state when a rotation moves the panel to
   // another form factor, which builds it under a different parent
@@ -347,6 +351,16 @@ class _MobileShellState extends State<MobileShell> {
             ),
           ),
         ),
+        if (!isPanelShown && shell.mode == InteractionMode.player)
+          Positioned(
+            left: safe.left + _livePadsInset,
+            right: safe.right + _livePadsInset,
+            bottom: barsHeight + _livePadsInset,
+            child: _FadeOut(
+              isHidden: isHeroOpen,
+              child: const LivePadsOverlay(isCompact: true),
+            ),
+          ),
         Positioned.fill(child: MobileMoreSheet(bottomPadding: safe.bottom)),
         Positioned.fill(
           child: HeroPlayer(isOpen: isHeroOpen, onClose: ui.closeHero),
@@ -439,6 +453,16 @@ class _MobileShellState extends State<MobileShell> {
             ),
           ),
         ),
+        if (!isPanelShown && shell.mode == InteractionMode.player)
+          Positioned(
+            left: railWidth + _livePadsInset,
+            right: safe.right + _livePadsInset,
+            bottom: miniHeight + _livePadsInset,
+            child: _FadeOut(
+              isHidden: isHeroOpen,
+              child: const LivePadsOverlay(isCompact: true),
+            ),
+          ),
         Positioned.fill(child: MobileMoreSheet(bottomPadding: safe.bottom)),
         Positioned.fill(
           child: HeroPlayer(isOpen: isHeroOpen, onClose: ui.closeHero),
@@ -524,6 +548,13 @@ class _MobileShellState extends State<MobileShell> {
             padding: EdgeInsets.only(left: safe.left, bottom: safe.bottom),
           ),
         ),
+        if (isPlayerMode)
+          Positioned(
+            left: playingLeft + _livePadsInset,
+            right: safe.right + _livePadsInset,
+            top: safe.top + _livePadsInset,
+            child: const LivePadsOverlay(isCompact: true),
+          ),
         Positioned.fill(child: MobileMoreSheet(bottomPadding: safe.bottom)),
         const Positioned.fill(child: LoadingScreen()),
       ],

@@ -12,6 +12,7 @@ import "../../toxen/sleep_timer.dart";
 import "../../toxen/storyboard/storyboard_runtime.dart";
 import "../../toxen/subtitles/subtitles_controller.dart";
 import "../background/background_scene.dart";
+import "../live_pads/live_pads_controller.dart";
 import "shell_controller.dart";
 
 /// The instance services the UI needs, created once by `toxen_app.dart`
@@ -72,6 +73,13 @@ final class ToxenServices {
   final ServerServices server;
   final SubtitlesController subtitles;
   final StoryboardRuntime storyboard;
+
+  /// Live mode: the pad grid, its keys and saving a take.
+  late final LivePadsController livePads = LivePadsController(
+    player: player,
+    storyboard: storyboard,
+  );
+
   final ShellController shell;
 
   /// The background layers' state: images, visualizer, storyboard overlay,
@@ -89,6 +97,7 @@ final class ToxenServices {
   void dispose() {
     background.dispose();
     subtitles.dispose();
+    livePads.dispose();
     storyboard.dispose();
     shell.dispose();
     sleepTimer.dispose();

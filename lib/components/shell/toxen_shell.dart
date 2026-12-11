@@ -13,6 +13,7 @@ import "../../toxen/interaction_mode.dart";
 import "../../toxen/settings.dart";
 import "../app_bar/toxen_app_bar.dart";
 import "../background/background_stack.dart";
+import "../live_pads/live_pads_overlay.dart";
 import "../loading_screen/loading_screen.dart";
 import "../mobile/mobile_shell.dart";
 import "../music_controls/music_controls.dart";
@@ -217,10 +218,17 @@ class _DesktopControlsState extends State<_DesktopControls> {
     // rebuilding them
     final controls = _controls ??= _HeightReporter(
       onHeight: _onHeight,
-      child: MusicControls(
-        player: services.player,
-        fill: services.background.progressFill,
-        barRect: services.background.progressBarRect,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const LivePadsOverlay(),
+          MusicControls(
+            player: services.player,
+            fill: services.background.progressFill,
+            barRect: services.background.progressBarRect,
+          ),
+        ],
       ),
     );
     return ListenableBuilder(

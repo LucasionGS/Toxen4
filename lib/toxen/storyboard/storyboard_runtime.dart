@@ -4,6 +4,7 @@ import "package:flutter/foundation.dart";
 
 import "../music_player_controller.dart";
 import "../song.dart";
+import "live/live_storyboard.dart";
 import "storyboard.dart";
 import "storyboard_component.dart";
 import "storyboard_evaluator.dart";
@@ -18,14 +19,25 @@ import "storyboard_overlay.dart";
 /// `SettingsResolverContext.storyboard`, wired in `bootstrap.dart`) and
 /// add draw commands to [overlays]. A seek resets the active events.
 ///
+/// The Live pads' events ([live]) run on top of the loaded storyboard in
+/// the same frame, through the same evaluator.
+///
 /// Extension point: a component is a `StoryboardComponent` (declared in
 /// `storyboard_component.dart`) listed in `storyboard_components.dart`.
 class StoryboardRuntime extends ChangeNotifier {
   /// Creates the runtime for [player]. Call [init] once.
-  StoryboardRuntime(this.player);
+  StoryboardRuntime(this.player)
+    : live = LiveStoryboard(
+        position: () => player.engine.position,
+        isPlaying: () => player.isPlaying,
+      );
 
   /// The player whose songs this follows.
   final MusicPlayerController player;
+
+  /// The Live pads' layer, played over the storyboard. Notifies on its own
+  /// when a pad lights or goes dark; [onFrame] and [clearFrame] tick it.
+  final LiveStoryboard live;
 
   final StoryboardEvaluator _evaluator = StoryboardEvaluator();
   final StreamController<String> _errors = StreamController.broadcast();
@@ -86,17 +98,20 @@ class StoryboardRuntime extends ChangeNotifier {
     Duration songTime, {
     double aspect = StoryboardEventContext.defaultAspect,
   }) {
+    live.tick();
     _evaluator.evaluate(
       songTime,
       aspect: aspect,
       songDuration: player.duration,
       isPaused: !player.isPlaying,
+      layer: live,
     );
   }
 
   /// Empties [overrides] and [overlays] for a frame that doesn't call
-  /// [onFrame].
+  /// [onFrame]. Live pads still expire.
   void clearFrame() {
+    live.tick();
     _evaluator.clearFrame();
   }
 
@@ -143,6 +158,7 @@ class StoryboardRuntime extends ChangeNotifier {
     unawaited(_startedSubscription?.cancel());
     unawaited(_endedSubscription?.cancel());
     unawaited(_errors.close());
+    live.dispose();
     super.dispose();
   }
 }

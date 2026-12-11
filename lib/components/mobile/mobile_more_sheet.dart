@@ -8,6 +8,7 @@ import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_motion_scope.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/platform/toxen_platform.dart";
+import "../live_pads/live_pads_more_item.dart";
 import "../shell/toxen_scope.dart";
 import "../sidepanel/sidepanel_section.dart";
 import "../sidepanel/sidepanel_sections.dart";
@@ -259,6 +260,7 @@ class _MobileMoreSheetState extends State<MobileMoreSheet>
                         item: item,
                         onTap: () => ui.selectSection(item.section.id),
                       ),
+                    LivePadsMoreItem(onDone: ui.closeSheet),
                   ],
                 ),
               ),

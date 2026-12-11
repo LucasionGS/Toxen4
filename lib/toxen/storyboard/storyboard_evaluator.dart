@@ -75,20 +75,51 @@ class StoryboardEvaluator {
   /// goes back or jumps forward is a seek and [reset]s first. [songDuration]
   /// and [isPaused] are passed on to components, and so is [aspect], the
   /// background's width over its height.
+  ///
+  /// The events of [layer] run after the storyboard's, on the layer's own
+  /// clock, so they draw on top and win where both set the same value. A
+  /// seek doesn't touch them.
   void evaluate(
     Duration songTime, {
     Duration songDuration = Duration.zero,
     bool isPaused = false,
     double aspect = StoryboardEventContext.defaultAspect,
+    StoryboardLayer? layer,
   }) {
     _overlays.clear();
     _overrides.clear();
     final storyboard = _storyboard;
-    if (storyboard == null) {
-      _finishFrame();
-      return;
+    if (storyboard != null) {
+      _evaluateStoryboard(
+        storyboard,
+        songTime,
+        songDuration: songDuration,
+        isPaused: isPaused,
+        aspect: aspect,
+      );
     }
+    if (layer != null) {
+      _evaluateLayer(
+        layer,
+        bpm: storyboard?.bpm ?? defaultBpm,
+        songDuration: songDuration,
+        aspect: aspect,
+      );
+    }
+    _finishFrame();
+  }
 
+  /// The tempo of [StoryboardLayer] events when no storyboard is loaded, as
+  /// a new storyboard has.
+  static const defaultBpm = 120.0;
+
+  void _evaluateStoryboard(
+    Storyboard storyboard,
+    Duration songTime, {
+    required Duration songDuration,
+    required bool isPaused,
+    required double aspect,
+  }) {
     final last = _lastTime;
     if (last != null &&
         (songTime < last - backwardTolerance ||
@@ -128,7 +159,34 @@ class StoryboardEvaluator {
       );
       if (overlay != null) _overlays.add(overlay);
     }
-    _finishFrame();
+  }
+
+  void _evaluateLayer(
+    StoryboardLayer layer, {
+    required double bpm,
+    required Duration songDuration,
+    required double aspect,
+  }) {
+    final time = layer.time;
+    for (final (:event, :state) in layer.eventsAt(time)) {
+      final component = storyboardComponentsById[event.component];
+      if (component == null) continue;
+      final overlay = component.run(
+        StoryboardEventContext(
+          songTime: time,
+          songDuration: songDuration,
+          isPaused: false,
+          eventStart: event.start,
+          eventEnd: event.end,
+          bpm: bpm,
+          data: event.data,
+          overrides: _overrides,
+          eventState: state,
+          aspect: aspect,
+        ),
+      );
+      if (overlay != null) _overlays.add(overlay);
+    }
   }
 
   void _finishFrame() {
@@ -148,6 +206,26 @@ class StoryboardEvaluator {
     return true;
   }
 }
+
+/// Events played on top of a storyboard on a clock of their own, such as the
+/// Live pads (`LiveStoryboard`).
+///
+/// The evaluator reads [time] once a frame and runs [eventsAt] that time
+/// after the storyboard's events.
+abstract interface class StoryboardLayer {
+  /// The layer's clock, which the starts and ends of its events are on.
+  Duration get time;
+
+  /// The events running at [time], in the order they draw, each with the
+  /// state it keeps between frames.
+  Iterable<StoryboardLayerEvent> eventsAt(Duration time);
+}
+
+/// One running event of a [StoryboardLayer] and its state between frames.
+typedef StoryboardLayerEvent = ({
+  StoryboardEvent event,
+  StoryboardEventState state,
+});
 
 class _ActiveEvent {
   _ActiveEvent(this.event);

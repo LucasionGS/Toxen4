@@ -170,6 +170,7 @@ class MusicControls extends StatelessWidget {
         .getInheritedWidgetOfExactType<ToxenScope>()
         ?.services;
     final window = services?.platform.window;
+    final livePads = services?.livePads;
     final size = isMini ? _ControlButton.miniSize : _ControlButton.fullSize;
     final margin = isMini
         ? _ControlButton.miniMargin
@@ -227,6 +228,18 @@ class MusicControls extends StatelessWidget {
             timer: services.sleepTimer,
             size: size,
             margin: margin,
+          ),
+        if (!isMini && livePads != null)
+          ListenableBuilder(
+            listenable: livePads,
+            builder: (context, _) => _ControlButton(
+              icon: "layout-grid",
+              label: "Live pads",
+              size: size,
+              margin: margin,
+              isOn: livePads.isOn,
+              onPressed: livePads.toggle,
+            ),
           ),
         if (isMini)
           GestureDetector(
