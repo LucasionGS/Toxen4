@@ -197,12 +197,25 @@ void main() {
       expect(find.text("THEN"), findsOneWidget);
     });
 
-    testWidgets("says shuffle instead of guessing", (tester) async {
+    testWidgets("says shuffle instead of guessing without smart shuffle", (
+      tester,
+    ) async {
       searchFor(["a", "now", "b"]);
       Settings.set(SettingKeys.shuffle, true);
+      Settings.set(SettingKeys.smartShuffle, false);
       await openQueue(tester);
       expect(find.textContaining("Shuffle is on"), findsOneWidget);
       expect(find.text("Song b"), findsNothing);
+    });
+
+    testWidgets("lists the shuffled order with smart shuffle", (tester) async {
+      searchFor(["a", "now", "b"]);
+      Settings.set(SettingKeys.shuffle, true);
+      Settings.set(SettingKeys.smartShuffle, true);
+      await openQueue(tester);
+      expect(find.textContaining("shuffled order"), findsOneWidget);
+      expect(find.text("Song a"), findsOneWidget);
+      expect(find.text("Song b"), findsOneWidget);
     });
   });
 

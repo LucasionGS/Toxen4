@@ -5,15 +5,18 @@ import "package:material_ui/material_ui.dart";
 
 import "../../theme/kit/toxen_icon.dart";
 import "../../theme/kit/toxen_interactive.dart";
+import "../../theme/kit/toxen_menu.dart";
 import "../../theme/kit/toxen_tooltip.dart";
 import "../../theme/toxen_colors.dart";
 import "../../theme/toxen_metrics.dart";
 import "../../theme/toxen_text_styles.dart";
 import "../../toxen/music_player_controller.dart";
 import "../../toxen/settings.dart";
+import "../../toxen/sleep_timer.dart";
 import "../background/background_scene.dart";
 import "../shell/toxen_scope.dart";
 import "progress_bar.dart";
+import "sleep_timer_choices.dart";
 import "time_format.dart";
 import "volume_slider.dart";
 
@@ -163,11 +166,10 @@ class MusicControls extends StatelessWidget {
   }
 
   Widget _buildButtons(BuildContext context, {required bool isMini}) {
-    final window = context
+    final services = context
         .getInheritedWidgetOfExactType<ToxenScope>()
-        ?.services
-        .platform
-        .window;
+        ?.services;
+    final window = services?.platform.window;
     final size = isMini ? _ControlButton.miniSize : _ControlButton.fullSize;
     final margin = isMini
         ? _ControlButton.miniMargin
@@ -220,6 +222,12 @@ class MusicControls extends StatelessWidget {
           isOn: player.repeat,
           onPressed: () => player.repeat = !player.repeat,
         ),
+        if (services != null)
+          _SleepTimerControl(
+            timer: services.sleepTimer,
+            size: size,
+            margin: margin,
+          ),
         if (isMini)
           GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -315,10 +323,14 @@ class _ControlButton extends StatelessWidget {
     required this.margin,
     this.onPressed,
     this.isOn,
+    this.tooltip,
   });
 
   final String icon;
   final String label;
+
+  /// The tooltip when it isn't [label] with the toggle's state.
+  final String? tooltip;
   final double size;
   final double margin;
   final VoidCallback? onPressed;
@@ -402,8 +414,76 @@ class _ControlButton extends StatelessWidget {
     );
     if (!isToggle) return ToxenTooltip(message: label, child: button);
     return ToxenTooltip(
-      message: "$label (${isOn ? "on" : "off"})",
+      message: tooltip ?? "$label (${isOn ? "on" : "off"})",
       child: button,
+    );
+  }
+}
+
+/// The sleep timer button of the row: a moon that opens the menu of
+/// choices, accent-coloured while a timer runs, with the time left of a
+/// countdown beside it.
+class _SleepTimerControl extends StatelessWidget {
+  const _SleepTimerControl({
+    required this.timer,
+    required this.size,
+    required this.margin,
+  });
+
+  final SleepTimer timer;
+  final double size;
+  final double margin;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: timer,
+      builder: (context, _) => ToxenMenu(
+        entries: sleepTimerMenuEntries(timer),
+        alignmentOffset: const Offset(0, -8),
+        builder: (context, controller) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ValueListenableBuilder<Duration?>(
+              valueListenable: timer.remaining,
+              builder: (context, remaining, _) => _ControlButton(
+                icon: "moon",
+                label: "Sleep timer",
+                tooltip: describeSleepTimer(timer),
+                size: size,
+                margin: margin,
+                isOn: timer.isActive,
+                onPressed: () =>
+                    controller.isOpen ? controller.close() : controller.open(),
+              ),
+            ),
+            if (timer.mode == SleepTimerMode.countdown)
+              _RemainingLabel(remaining: timer.remaining),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The time left of a sleep timer countdown, ticking every second.
+class _RemainingLabel extends StatelessWidget {
+  const _RemainingLabel({required this.remaining});
+
+  final ValueListenable<Duration?> remaining;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Duration?>(
+      valueListenable: remaining,
+      builder: (context, left, _) => Text(
+        formatTimestamp(left ?? Duration.zero),
+        style: context.toxenText.body.copyWith(
+          fontSize: 12,
+          color: context.toxenColors.accentColor,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
     );
   }
 }

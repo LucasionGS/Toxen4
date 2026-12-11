@@ -13,6 +13,7 @@ import "../../toxen/music_player_controller.dart";
 import "../../toxen/playlists.dart";
 import "../../toxen/settings.dart";
 import "../../toxen/song.dart";
+import "../music_controls/sleep_timer_choices.dart";
 import "../shell/shell_controller.dart";
 import "../shell/toxen_scope.dart";
 import "../song_panel/song_action_sheet.dart";
@@ -652,6 +653,8 @@ class _Top extends StatelessWidget {
                 onTap: () => showMobileQueueSheet(context),
               ),
             ],
+            const SizedBox(width: 8),
+            const _SleepTimerButton(),
             _SongMenuButton(onClose: onClose),
           ],
         ),
@@ -661,12 +664,34 @@ class _Top extends StatelessWidget {
   }
 }
 
-/// A 48 px round glyph button of the top bar.
+/// The sleep timer button of the top bar: opens the sheet of choices and
+/// turns accent-coloured while a timer runs.
+class _SleepTimerButton extends StatelessWidget {
+  const _SleepTimerButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final timer = ToxenScope.of(context).sleepTimer;
+    return ListenableBuilder(
+      listenable: timer,
+      builder: (context, _) => _RoundButton(
+        icon: "moon",
+        label: "Sleep timer",
+        isOn: timer.isActive,
+        onTap: () => showSleepTimerSheet(context, timer),
+      ),
+    );
+  }
+}
+
+/// A 48 px round glyph button of the top bar; [isOn] draws the glyph in the
+/// accent colour.
 class _RoundButton extends StatelessWidget {
   const _RoundButton({
     required this.icon,
     required this.label,
     required this.onTap,
+    this.isOn = false,
   });
 
   static const _size = 48.0;
@@ -674,6 +699,7 @@ class _RoundButton extends StatelessWidget {
   final String icon;
   final String label;
   final VoidCallback onTap;
+  final bool isOn;
 
   @override
   Widget build(BuildContext context) {
@@ -694,7 +720,11 @@ class _RoundButton extends StatelessWidget {
             border: Border.all(color: colors.borderSecondary),
           ),
           child: Center(
-            child: ToxenIcon(icon, size: 22, color: colors.textSecondary),
+            child: ToxenIcon(
+              icon,
+              size: 22,
+              color: isOn ? colors.accentColor : colors.textSecondary,
+            ),
           ),
         ),
       ),

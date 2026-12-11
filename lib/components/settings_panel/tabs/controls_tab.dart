@@ -26,6 +26,14 @@ class ControlsTab extends StatelessWidget {
             label: "Pause With Click",
             help: "Pauses/Plays the song when you click on the background.",
           ),
+          ToxenCheckbox(
+            value: Settings.get(SettingKeys.smartShuffle),
+            onChanged: (value) => applySetting(SettingKeys.smartShuffle, value),
+            label: "Smart Shuffle",
+            help:
+                "Shuffle plays every song once before any song repeats. "
+                "Off picks a random song every time.",
+          ),
         ],
       ),
     );

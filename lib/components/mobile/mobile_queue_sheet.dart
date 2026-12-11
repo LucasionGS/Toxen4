@@ -111,6 +111,7 @@ class MobileQueueSheet extends StatelessWidget {
             Settings.listenableFor([
               SettingKeys.lowPerformanceMode,
               SettingKeys.shuffle,
+              SettingKeys.smartShuffle,
               SettingKeys.repeat,
             ]),
           ]),
@@ -286,7 +287,9 @@ class _Footer extends StatelessWidget {
     final note = player.repeat
         ? "Repeat is on, so this song plays again when it ends."
         : player.shuffle
-        ? "Shuffle is on, so a random song plays after the queue."
+        ? player.smartShuffle
+              ? "Shuffle is on, so these play in a shuffled order."
+              : "Shuffle is on, so a random song plays after the queue."
         : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

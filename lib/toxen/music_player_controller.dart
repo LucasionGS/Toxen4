@@ -12,6 +12,7 @@ import "platform/media_tools.dart";
 import "play_queue.dart";
 import "playlists.dart";
 import "settings.dart";
+import "shuffle_order.dart";
 import "song.dart";
 import "song_library.dart";
 import "statistics.dart";
@@ -80,16 +81,23 @@ class MusicPlayerController extends ChangeNotifier
   /// Typed events.
   final events = MusicPlayerEvents._();
 
+  /// While `true`, a song that plays to its end stops there instead of
+  /// repeating or advancing, and no crossfade starts. Cleared by the first
+  /// song that is held, which emits [MusicPlayerEvents.held].
+  bool holdAtSongEnd = false;
+
   /// Playback position of the current song, refreshed every
   /// [positionInterval].
   @override
   final ValueNotifier<Duration> position = ValueNotifier(Duration.zero);
 
   final _random = math.Random();
+  late final _shuffleOrder = ShuffleOrder(_random);
 
   Song? _current;
   AudioTrack? _track;
   bool _isDucked = false;
+  double _fadeLevel = 1;
   TranscodedMedia? _transcode; // null = the current track is the media file
   double? _transcodeProgress;
 
@@ -164,20 +172,29 @@ class MusicPlayerController extends ChangeNotifier
   }
 
   /// The songs that play by themselves after the queue, at most [limit]
-  /// ([predictAutoPlay]), for the "Then" list of the queue sheet. Empty with
-  /// shuffle on, as Next then picks at random.
+  /// ([predictAutoPlay]), for the "Then" list of the queue sheet. With
+  /// shuffle on they come from the smart shuffle order; empty when smart
+  /// shuffle is off, as Next then picks at random.
   List<Song> autoPlayAfterQueue({int limit = 20}) {
-    if (shuffle) return const [];
+    if (shuffle && !smartShuffle) return const [];
     final playlist = Playlists.active;
+    final source = resolvePlayableSongs(
+      queue: const [],
+      librarySongs: SongLibrary.songs,
+      searchResults: searchResults,
+      playlistSongs: playlist == null
+          ? null
+          : Playlists.songsOf(playlist, SongLibrary.getSong),
+    );
+    if (shuffle) {
+      final upcoming = _shuffleOrder.upcoming([
+        for (final song in source) song.uid,
+      ], limit: limit);
+      final byUid = {for (final song in source) song.uid: song};
+      return [for (final uid in upcoming) byUid[uid]!];
+    }
     return predictAutoPlay(
-      source: resolvePlayableSongs(
-        queue: const [],
-        librarySongs: SongLibrary.songs,
-        searchResults: searchResults,
-        playlistSongs: playlist == null
-            ? null
-            : Playlists.songsOf(playlist, SongLibrary.getSong),
-      ),
+      source: source,
       queue: queue.queue,
       current: current,
       limit: limit,
@@ -231,6 +248,7 @@ class MusicPlayerController extends ChangeNotifier
 
     if (addToHistory) queue.addToHistory(song);
     queue.consume(song);
+    _shuffleOrder.markPlayed(song.uid);
     await _start(song, newTrack, transcode);
   }
 
@@ -575,12 +593,24 @@ class MusicPlayerController extends ChangeNotifier
   }
 
   /// Plays a random playable song, never the current one when there are
-  /// others (`PB-06`, `PB-21`).
+  /// others (`PB-06`, `PB-21`). With [smartShuffle] on, every playable song
+  /// plays once before any repeats ([ShuffleOrder]); queued songs are still
+  /// picked at random among themselves.
   Future<void> playRandom() async {
     final songs = playableSongs;
     if (songs.isEmpty) {
       _error("No songs available.");
       return;
+    }
+    final isQueuePlaying = queue.queue.any((song) => !song.isMissingMedia);
+    if (smartShuffle && !isQueuePlaying) {
+      final uid = _shuffleOrder.next([for (final song in songs) song.uid]);
+      final next = songs.where((song) => song.uid == uid).firstOrNull;
+      if (next == null) {
+        _error("No songs available.");
+        return;
+      }
+      return playSong(next);
     }
     final currentUid = _current?.uid;
     final candidates = songs.length > 1
@@ -602,6 +632,13 @@ class MusicPlayerController extends ChangeNotifier
     }
     events._ended.add(song);
     position.value = Duration.zero;
+    if (holdAtSongEnd) {
+      holdAtSongEnd = false;
+      _pendingMediaChanges.remove(song.uid);
+      events._held.add(song);
+      notifyListeners();
+      return;
+    }
     final mediaChanged = _pendingMediaChanges.remove(song.uid);
     if (repeat || playableSongs.length == 1) {
       if (mediaChanged) return _reload(SongLibrary.getSong(song.uid) ?? song);
@@ -640,7 +677,7 @@ class MusicPlayerController extends ChangeNotifier
   /// one, so they overlap (`PB-14`). Never for repeat or a single playable
   /// song: those restart when the song ends.
   void _checkCrossfadeTrigger() {
-    if (_crossfadeTriggered || !_isCrossfadeEnabled) return;
+    if (_crossfadeTriggered || !_isCrossfadeEnabled || holdAtSongEnd) return;
     final track = _track;
     if (track == null || !engine.isPlaying) return;
     if (!identical(engine.current, track)) return;
@@ -706,6 +743,11 @@ class MusicPlayerController extends ChangeNotifier
     notifyListeners();
   }
 
+  /// Whether the songs play in a smart shuffle order: every song once before
+  /// any repeats. Stored in the `smartShuffle` setting; only used with
+  /// [shuffle] on.
+  bool get smartShuffle => Settings.get(SettingKeys.smartShuffle);
+
   /// Output volume from 0 to 1. Stored as `volume` 0-100.
   double get volume => _settingsVolume;
 
@@ -730,9 +772,19 @@ class MusicPlayerController extends ChangeNotifier
     engine.volume = _outputVolume(_settingsVolume);
   }
 
-  /// The engine volume for the user's [volume], lowered while ducked.
+  /// How much of [volume] plays, from 0 to 1: below 1 while a fade-out runs
+  /// (the sleep timer). Not stored; [volume] stays the user's.
+  double get fadeLevel => _fadeLevel;
+
+  set fadeLevel(double value) {
+    _fadeLevel = value.clamp(0.0, 1.0);
+    engine.volume = _outputVolume(_settingsVolume);
+  }
+
+  /// The engine volume for the user's [volume], lowered while ducked and
+  /// while fading out.
   double _outputVolume(double volume) =>
-      _isDucked ? volume * duckedVolume : volume;
+      (_isDucked ? volume * duckedVolume : volume) * _fadeLevel;
 
   /// Playback speed, 1 = normal (`PB-20`). Not stored.
   @override
@@ -821,6 +873,13 @@ final class MusicPlayerEvents {
 
   /// A song played to its end (`PB-08`), before repeat or Next.
   Stream<Song> get ended => _ended.stream;
+
+  // Song held at its end
+  final _held = StreamController<Song>.broadcast();
+
+  /// A song ended while [MusicPlayerController.holdAtSongEnd] was set, and
+  /// playback stopped there.
+  Stream<Song> get held => _held.stream;
 
   // Playback error
   final _error = StreamController<String>.broadcast();

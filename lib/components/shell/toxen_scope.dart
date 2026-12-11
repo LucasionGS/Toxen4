@@ -8,6 +8,7 @@ import "../../toxen/platform/deep_link_handler.dart";
 import "../../toxen/platform/toxen_platform.dart";
 import "../../toxen/server/server_services.dart";
 import "../../toxen/server/server_socket.dart";
+import "../../toxen/sleep_timer.dart";
 import "../../toxen/storyboard/storyboard_runtime.dart";
 import "../../toxen/subtitles/subtitles_controller.dart";
 import "../background/background_scene.dart";
@@ -27,6 +28,7 @@ final class ToxenServices {
     required this.shell,
     required this.background,
     required this.deepLinks,
+    required this.sleepTimer,
   });
 
   /// Creates the services that don't come from startup and calls their
@@ -57,6 +59,7 @@ final class ToxenServices {
         platform: platform,
       ),
       deepLinks: deepLinks ?? DeepLinkHandler(const NoAppInstance()),
+      sleepTimer: SleepTimer(player),
     );
   }
 
@@ -79,12 +82,16 @@ final class ToxenServices {
   /// fills in its callbacks.
   final DeepLinkHandler deepLinks;
 
+  /// Stops playback after a set time or at the end of the song.
+  final SleepTimer sleepTimer;
+
   /// Frees the controllers created by [ToxenServices.create].
   void dispose() {
     background.dispose();
     subtitles.dispose();
     storyboard.dispose();
     shell.dispose();
+    sleepTimer.dispose();
   }
 }
 

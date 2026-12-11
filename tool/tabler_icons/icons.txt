@@ -87,6 +87,7 @@ metronome
 microphone
 minimize
 minus
+moon
 movie
 music
 palette

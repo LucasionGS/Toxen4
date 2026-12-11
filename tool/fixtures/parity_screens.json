@@ -82,5 +82,6 @@
   { "id": "n-login-modal", "title": "Login modal (signed out)", "design": "ACC-02, ACC-05", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
   { "id": "n-account-tab", "title": "Settings > Account, signed in", "design": "ACC-06, ACC-07", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
   { "id": "n-sync-tab", "title": "Settings > Sync, signed in", "design": "SYNC-17, ACC-07", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
-  { "id": "n-music-sync-badges", "title": "Music with sync badges", "design": "SYNC-02", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } }
+  { "id": "n-music-sync-badges", "title": "Music with sync badges", "design": "SYNC-02", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "x-sleep-timer", "title": "Sleep timer menu over a running timer", "design": "Toxen4 only", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } }
 ]

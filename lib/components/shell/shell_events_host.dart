@@ -100,6 +100,9 @@ class _ShellEventsHostState extends State<ShellEventsHost> {
       services.subtitles.events.error.listen(Notify.error),
       services.storyboard.errors.listen(Notify.error),
       services.player.events.started.listen(_sendNowPlaying),
+      services.sleepTimer.events.stopped.listen(
+        (_) => Notify.log("Sleep timer stopped playback."),
+      ),
     ]);
     _buffering?.dispose();
     _buffering = _bufferingOverlay(services.shell);
