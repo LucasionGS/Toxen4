@@ -141,6 +141,11 @@ class StoryboardGeneration extends ChangeNotifier {
     } on SongAnalysisException catch (e) {
       _error = e.message;
       if (!_isDisposed) _status = GenerationStatus.failed;
+    } on Object catch (error) {
+      // Anything else would leave the dialog on its progress bar for good.
+      debugPrint("[Generate] The analysis failed: $error");
+      _error = "The analysis stopped with an unexpected error: $error";
+      if (!_isDisposed) _status = GenerationStatus.failed;
     } finally {
       _cancel = null;
     }

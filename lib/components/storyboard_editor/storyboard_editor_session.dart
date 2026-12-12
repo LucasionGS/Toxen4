@@ -289,6 +289,14 @@ class StoryboardEditorSession extends ChangeNotifier {
       return;
     } on SongAnalysisException catch (error) {
       if (!_isDisposed) Notify.error(error.message);
+    } on Object catch (error) {
+      debugPrint("[Detect tempo] The analysis failed: $error");
+      if (!_isDisposed) {
+        Notify.error(
+          "The tempo couldn't be detected, the analysis stopped with an "
+          "unexpected error: $error",
+        );
+      }
     } finally {
       _detectCancel = null;
       if (!_isDisposed) notifyListeners();

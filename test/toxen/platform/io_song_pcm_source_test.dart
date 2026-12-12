@@ -7,8 +7,12 @@ import "package:toxen/toxen/platform/media_tools.dart";
 import "package:toxen/toxen/platform/pcm_decoder.dart";
 import "package:toxen/toxen/toxen_exception.dart";
 
-/// [MediaTools] without ffmpeg, as on mobile.
+/// [MediaTools] without ffmpeg, as on mobile. Like the real one it holds a
+/// future, which can't be sent to an isolate: the decode must not take the
+/// source along when it reads the WAV on one.
 final class _NoFfmpeg implements MediaTools {
+  final Future<void> sweeping = Future<void>.value();
+
   @override
   Future<String?> findFfmpeg() async => null;
 

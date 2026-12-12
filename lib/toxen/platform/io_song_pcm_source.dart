@@ -147,9 +147,7 @@ final class IoSongPcmSource implements SongPcmSource {
             },
           );
       if (cancel?.isCancelled ?? false) throw const MediaToolsCancelled();
-      final result = await Isolate.run(
-        () => _readWavMono(wav, sampleRate, maxLength),
-      );
+      final result = await _readWavMonoOffIsolate(wav, sampleRate, maxLength);
       return SongPcm(result.samples, result.sampleRate);
     } on FormatException catch (error) {
       throw MediaToolsException(
@@ -160,6 +158,15 @@ final class IoSongPcmSource implements SongPcmSource {
       await folder.delete(recursive: true).catchError((Object _) => folder);
     }
   }
+
+  /// Runs [_readWavMono] on a new isolate. Static, so the closure sent to
+  /// the isolate captures nothing but its arguments: one made in [_viaWav]
+  /// would take this source and its [mediaTools] along, which can't be sent.
+  static Future<({Float32List samples, int sampleRate})> _readWavMonoOffIsolate(
+    String path,
+    int sampleRate,
+    Duration maxLength,
+  ) => Isolate.run(() => _readWavMono(path, sampleRate, maxLength));
 
   /// Reads the 16-bit PCM WAV at [path] as mono at about [sampleRate] Hz,
   /// at most [maxLength] of it. Runs in an isolate.
