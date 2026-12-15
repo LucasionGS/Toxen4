@@ -41,6 +41,9 @@ Toxen4 is a rewrite of Toxen3 in Flutter and Rust. This is an early alpha: it re
 - **Sound presets** - The Effects panel has presets such as Bass, Concert Hall and Headphones 3D, and `Save current...` keeps your own. Right-click or long-press a saved preset to rename or delete it.
 - **Playlist order** - `Edit order` in a playlist lets you drag its songs into the order you want.
 - **Import into a playlist** - `Import > Add imported songs to` puts the songs you add, drop or download straight into a playlist.
+- **Admin tools** - Accounts with the admin role get an `Admin` section for looking after the Toxen server: statistics, users (roles, storage quota, premium, password resets), extension reviews and a log of every admin action.
+  - It asks for your password again before it opens, and locks itself after 15 minutes without use.
+  - It needs the new Toxen server. Until that runs, the section says the server doesn't have the admin tools yet.
 
 ## Known Limits
 
