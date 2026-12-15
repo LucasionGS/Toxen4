@@ -198,6 +198,12 @@ String adminUnlockMessage(ServerException error) {
       return "Too many attempts. Try again in $minutes "
           "${minutes == 1 ? "minute" : "minutes"}.";
     default:
+      // A server without the v3 admin API answers its plain 404, with no
+      // `{code}`: the TypeScript stream server before the Dart one.
+      if (error.status == 404 && error.adminCode == null) {
+        return "This server doesn't have the admin tools yet. They need the "
+            "new Toxen server.";
+      }
       if (error.status == 0 || error.status == 502 || error.status == 503) {
         return "Could not reach the Toxen server. Check your connection and "
             "the server address in Settings.";

@@ -70,6 +70,20 @@ void main() {
         "Too many attempts. Try again in 1 minute.",
       );
       expect(
+        adminUnlockMessage(
+          const ServerException(
+            "Cannot POST /api/v3/admin/session",
+            status: 404,
+          ),
+        ),
+        "This server doesn't have the admin tools yet. They need the new "
+        "Toxen server.",
+      );
+      expect(
+        adminUnlockMessage(error("not_found", status: 404)),
+        "Server text.",
+      );
+      expect(
         adminUnlockMessage(const ServerException("Gone.")),
         startsWith("Could not reach the Toxen server."),
       );
