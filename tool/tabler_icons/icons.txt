@@ -17,6 +17,7 @@ arrows-move
 arrows-shuffle
 arrows-sort
 badge-cc
+ban
 border-style-2
 brackets-contain-end
 brackets-contain-start

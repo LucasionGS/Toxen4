@@ -13,7 +13,7 @@ Future<String?> showAdminRejectDialog(
   BuildContext context,
   AdminStoreExtension extension,
 ) {
-  final reason = TextEditingController();
+  var reason = "";
   return showToxenModal<String>(
     context,
     title: "Reject ${extension.name}?",
@@ -31,13 +31,7 @@ Future<String?> showAdminRejectDialog(
           ),
         ),
         const SizedBox(height: 12),
-        ToxenTextInput(
-          controller: reason,
-          label: "Reason (optional)",
-          minLines: 2,
-          maxLines: 4,
-          autofocus: true,
-        ),
+        _ReasonField(onChanged: (text) => reason = text),
       ],
     ),
     footerBuilder: (context) => Row(
@@ -52,9 +46,41 @@ Future<String?> showAdminRejectDialog(
         ToxenButton(
           label: "Reject",
           variant: ToxenButtonVariant.danger,
-          onPressed: () => Navigator.of(context).pop(reason.text.trim()),
+          onPressed: () => Navigator.of(context).pop(reason.trim()),
         ),
       ],
     ),
-  ).whenComplete(reason.dispose);
+  );
+}
+
+// Owns its controller, so it is disposed with the dialog's exit animation
+class _ReasonField extends StatefulWidget {
+  const _ReasonField({required this.onChanged});
+
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_ReasonField> createState() => _ReasonFieldState();
+}
+
+class _ReasonFieldState extends State<_ReasonField> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ToxenTextInput(
+      controller: _controller,
+      label: "Reason (optional)",
+      minLines: 2,
+      maxLines: 4,
+      autofocus: true,
+      onChanged: widget.onChanged,
+    );
+  }
 }
