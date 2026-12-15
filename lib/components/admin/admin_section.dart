@@ -25,6 +25,10 @@ import "admin_users_page.dart";
 ///
 /// Reads the routes from `ToxenScope.of(context).server.admin`.
 class AdminSection extends StatefulWidget {
+  /// The page a section made from the scope starts on. The parity screens set
+  /// it to capture each page; the app leaves it at the dashboard.
+  static AdminPage startPage = AdminPage.dashboard;
+
   /// Creates the section. [controller] replaces the one it would make from
   /// the scope (tests and the parity screens); the caller disposes it then.
   const AdminSection({super.key, this.controller});
@@ -45,7 +49,10 @@ class _AdminSectionState extends State<AdminSection> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (widget.controller != null || _own != null) return;
-    _own = AdminController(api: ToxenScope.of(context).server.admin);
+    _own = AdminController(
+      api: ToxenScope.of(context).server.admin,
+      initialPage: AdminSection.startPage,
+    );
   }
 
   @override

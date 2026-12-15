@@ -107,6 +107,12 @@ lib/
                             "Add imported songs to" select and its helpers)
     live_pads/              LivePadsController (Live mode, keys, recording, saving a take), LivePadsOverlay (pad grid
                             and transport above the controls), LivePadsEditor (Edit pads dialog)
+    admin/                  AdminSection (sidepanel section for accounts with the admin role: AdminUnlockForm password
+                            step-up while locked; Dashboard, Users + AdminUserDialog, Extensions, Audit pages when unlocked),
+                            AdminController (locked/unlocked, open page, locks at the session's expiry or when the server
+                            ends it), AdminAccessListenable (`visibleWhen`, cosmetic: the server checks the role and the
+                            session). The session token lives in `AdminApi` memory only. Contract: the stream server's
+                            `docs/admin-v3.md`
     about/  changes/  whats_new/   About section, Changes panel, What's New modal
     mobile/                 MobileShell, MobileNavBar, MoreSheet, MiniPlayer (cover, swipe to skip), HeroPlayer (Now playing: cover/visualizer/lyrics modes in now_playing_*.dart, nowPlayingMode setting), MobileQueueSheet, MobileUiController (also the open settings page), fold_posture.dart (FoldPosture from `MediaQuery.displayFeaturesOf`: a separating hinge/half-opened fold gives tabletop = Now playing split above/below it, book = two panes on either side; FoldLocalizer in MobileShell moves the features into the body's coordinates)
                             (hero/sheet state, B-16 back order via MobileBackScope; predictive back is on, PopScope tells Android when back stays in the app)
@@ -205,6 +211,7 @@ Toxen3's data folder (`.toxenData3`) is only ever opened read-only.
 | Library-level file | `SongStorage.readLibraryText` / `writeLibraryText` from its manager |
 | App data file | a static manager with `load(FolderAccess appData)` |
 | Panel or screen | `components/<toxen3_component>/`, one public widget per file |
+| Admin action | a route on `AdminApi` (`toxen/server/admin_api.dart`, types in `admin_types.dart`), the UI in `components/admin/`, the contract in the server's `docs/admin-v3.md` |
 | Sidepanel section | a `SidepanelSection` in `components/sidepanel/sidepanel_sections.dart`; the widget in its component folder |
 | Settings tab | a `SettingsTab` in `components/settings_panel/settings_tabs.dart` (`visualsTabs` for Visuals); the widget in `settings_panel/tabs/` |
 | Keyboard shortcut | a `ToxenShortcut` in `components/shortcuts/toxen_shortcuts.dart` |
@@ -240,7 +247,7 @@ Toxen3's data folder (`.toxenData3`) is only ever opened read-only.
 
 ## UI checks and screenshots
 
-No widget tests (`docs/code-style.md` §5.4). UI is checked by running it:
+No widget tests by default (`docs/code-style.md` §5.4); the admin section has some (`test/components/admin/`), which run inside `tester.runAsync` because `ServerClient`'s `Stream.timeout` never finishes under the fake clock. UI is checked by running it:
 
 - **Parity screenshots** (PLAN §4.3). `tool/fixtures/parity_screens.json` lists every screen id (design §1.3 letters, `x-` for components). `tool/toxen3_reference/capture_screens.ts` serves `../Toxen3/buildweb` read-only, seeds the same fixture library into its device storage and writes `docs/parity-screens/phase4/<id>-toxen3.png`. `tool/parity_screens/parity_screens.dart` (built with `flutter build linux -t …`, run under Xvfb with the scratch home) renders `ToxenRoot` at the JSON size with a silent `AudioEngine`, the fixed spectrum and a frozen clock, runs the id's `ParitySetUp` and writes `<id>-toxen4.png`. `tool/parity_screens/side_by_side.sh` joins each pair into `<id>.png` and regenerates `docs/parity-screens/phase4/README.md`. `--screens a-player,d-music` limits a run.
 - **Visualizer frames.** `tool/fixtures/visualizer_cases.json` lists style × variant cases (options, dynLight, pulse, logo, centre image, particles with a `Mulberry32` seed and warm-up frames). `render_styles.ts --cases` and `tool/visualizer_frames/` render each case at 1920x1080 into `docs/parity-screens/phase4/visualizers/`.

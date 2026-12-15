@@ -91,5 +91,17 @@
   { "id": "n-account-tab", "title": "Settings > Account, signed in", "design": "ACC-06, ACC-07", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
   { "id": "n-sync-tab", "title": "Settings > Sync, signed in", "design": "SYNC-17, ACC-07", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
   { "id": "n-music-sync-badges", "title": "Music with sync badges", "design": "SYNC-02", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
-  { "id": "x-sleep-timer", "title": "Sleep timer menu over a running timer", "design": "Toxen4 only", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } }
+  { "id": "x-sleep-timer", "title": "Sleep timer menu over a running timer", "design": "Toxen4 only", "size": [1280, 768], "owner": "P5", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "x-admin-locked", "title": "Admin section, locked", "design": "Toxen4 only", "size": [1280, 768], "owner": "P6c", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "x-admin-dashboard", "title": "Admin dashboard", "design": "Toxen4 only", "size": [1280, 768], "owner": "P6c", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "x-admin-users", "title": "Admin users list", "design": "Toxen4 only", "size": [1280, 768], "owner": "P6c", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "x-admin-user-dialog", "title": "Admin user dialog", "design": "Toxen4 only", "size": [1280, 768], "owner": "P6c", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "x-admin-extensions", "title": "Admin extensions moderation", "design": "Toxen4 only", "size": [1280, 768], "owner": "P6c", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "x-admin-audit", "title": "Admin audit log", "design": "Toxen4 only", "size": [1280, 768], "owner": "P6c", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "m-admin-locked", "title": "Mobile admin section, locked", "design": "Toxen4 only", "size": [412, 915], "mobile": true, "owner": "P6c", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "m-admin-dashboard", "title": "Mobile admin dashboard", "design": "Toxen4 only", "size": [412, 915], "mobile": true, "owner": "P6c", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "m-admin-users", "title": "Mobile admin users list", "design": "Toxen4 only", "size": [412, 915], "mobile": true, "owner": "P6c", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "m-admin-user-dialog", "title": "Mobile admin user dialog", "design": "Toxen4 only", "size": [412, 915], "mobile": true, "owner": "P6c", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "m-admin-extensions", "title": "Mobile admin extensions moderation", "design": "Toxen4 only", "size": [412, 915], "mobile": true, "owner": "P6c", "play": { "uid": "pAuroraDrift0001", "position": 81 } },
+  { "id": "m-admin-audit", "title": "Mobile admin audit log", "design": "Toxen4 only", "size": [412, 915], "mobile": true, "owner": "P6c", "play": { "uid": "pAuroraDrift0001", "position": 81 } }
 ]

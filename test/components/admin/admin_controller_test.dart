@@ -1,6 +1,5 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:toxen/components/admin/admin_controller.dart";
-import "package:toxen/toxen/server/admin_types.dart";
 import "package:toxen/toxen/toxen_exception.dart";
 
 import "admin_test_support.dart";

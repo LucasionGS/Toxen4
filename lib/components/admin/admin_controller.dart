@@ -39,8 +39,12 @@ enum AdminPage {
 /// section is mounted and [dispose] it with the section.
 class AdminController extends ChangeNotifier {
   /// Creates the controller. [clock] is for tests.
-  AdminController({required this.api, DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now {
+  AdminController({
+    required this.api,
+    this.initialPage = AdminPage.dashboard,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now {
+    _page = initialPage;
     _isUnlocked = api.isUnlocked;
     api.session.addListener(_onSession);
     _watchExpiry();
@@ -49,12 +53,15 @@ class AdminController extends ChangeNotifier {
   /// The admin routes.
   final AdminApi api;
 
+  /// The page shown first, and again after each unlock.
+  final AdminPage initialPage;
+
   final DateTime Function() _clock;
   var _isUnlocked = false;
   var _isUnlocking = false;
   var _isLocking = false;
   var _isDisposed = false;
-  var _page = AdminPage.dashboard;
+  late AdminPage _page;
   String? _unlockError;
   String? _notice;
   String? _timeoutNotice;
@@ -132,7 +139,7 @@ class AdminController extends ChangeNotifier {
     if (unlocked == _isUnlocked) return;
     _isUnlocked = unlocked;
     if (unlocked) {
-      _page = AdminPage.dashboard;
+      _page = initialPage;
       _unlockError = null;
     } else if (!_isLocking) {
       _notice =

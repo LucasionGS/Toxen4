@@ -85,56 +85,60 @@ class _AdminDashboardState extends State<AdminDashboard> {
 class _Cards extends StatelessWidget {
   const _Cards({required this.stats});
 
+  /// Space between two cards.
+  static const gap = 10.0;
+
   final AdminStats stats;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
     final diskUsed = stats.diskTotalBytes - stats.diskFreeBytes;
+    final cards = [
+      _StatCard(icon: "users", label: "Users", value: "${stats.totalUsers}"),
+      _StatCard(
+        icon: "crown",
+        label: "Premium",
+        value: "${stats.premiumUsers}",
+      ),
+      _StatCard(
+        icon: "clock",
+        label: "Online now",
+        value: "${stats.onlineUsers}",
+      ),
+      _StatCard(icon: "music", label: "Tracks", value: "${stats.totalTracks}"),
+      _StatCard(
+        icon: "database",
+        label: "Stored",
+        value: formatBytes(stats.totalStorageBytes),
+      ),
+      _StatCard(
+        icon: "puzzle",
+        label: "Pending extensions",
+        value: "${stats.pendingExtensions}",
+        highlight: stats.pendingExtensions > 0,
+      ),
+      _StatCard(
+        icon: "check",
+        label: "Approved extensions",
+        value: "${stats.approvedExtensions}",
+      ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            _StatCard(
-              icon: "users",
-              label: "Users",
-              value: "${stats.totalUsers}",
-            ),
-            _StatCard(
-              icon: "crown",
-              label: "Premium",
-              value: "${stats.premiumUsers}",
-            ),
-            _StatCard(
-              icon: "clock",
-              label: "Online now",
-              value: "${stats.onlineUsers}",
-            ),
-            _StatCard(
-              icon: "music",
-              label: "Tracks",
-              value: "${stats.totalTracks}",
-            ),
-            _StatCard(
-              icon: "database",
-              label: "Stored",
-              value: formatBytes(stats.totalStorageBytes),
-            ),
-            _StatCard(
-              icon: "puzzle",
-              label: "Pending extensions",
-              value: "${stats.pendingExtensions}",
-              highlight: stats.pendingExtensions > 0,
-            ),
-            _StatCard(
-              icon: "check",
-              label: "Approved extensions",
-              value: "${stats.approvedExtensions}",
-            ),
-          ],
+        // Two columns of equal cards, however wide the panel is
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = (constraints.maxWidth - gap) / 2;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final card in cards) SizedBox(width: width, child: card),
+              ],
+            );
+          },
         ),
         if (stats.diskTotalBytes > 0) ...[
           const AdminHeading("Disk"),
@@ -158,8 +162,6 @@ class _StatCard extends StatelessWidget {
     this.highlight = false,
   });
 
-  static const _width = 150.0;
-
   final String icon;
   final String label;
   final String value;
@@ -170,37 +172,34 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.toxenColors;
-    return SizedBox(
-      width: _width,
-      child: AdminCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                ToxenIcon(icon, size: 16, color: colors.textSecondary),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: colors.textSecondary, fontSize: 13),
-                  ),
+    return AdminCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ToxenIcon(icon, size: 16, color: colors.textSecondary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: colors.textSecondary, fontSize: 13),
                 ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              value,
-              style: TextStyle(
-                color: highlight ? colors.accentColor : colors.textPrimary,
-                fontSize: 24,
-                fontWeight: FontWeight.w700,
               ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: TextStyle(
+              color: highlight ? colors.accentColor : colors.textPrimary,
+              fontSize: 24,
+              fontWeight: FontWeight.w700,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

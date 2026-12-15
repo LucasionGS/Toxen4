@@ -13,9 +13,11 @@ import "package:toxen/toxen/server/server_client.dart";
 import "package:toxen/toxen/server/server_services.dart";
 import "package:toxen/toxen/sync/merge_types.dart";
 
+import "../../../test/fakes/fake_admin_server.dart";
 import "../../../test/fakes/fake_server_socket.dart";
 import "../../../test/fakes/fake_sync_server.dart";
 import "../parity_screen.dart";
+import "../routed_transport.dart";
 
 /// The in-memory server and socket of the screen being captured, so the
 /// account, sync and friends screens never reach a real server. The runner
@@ -23,7 +25,10 @@ import "../parity_screen.dart";
 final class ParityCloud {
   ParityCloud._() {
     socket = FakeServerSocket(fake);
-    services = CloudSync.createServices(transport: fake, socket: socket);
+    services = CloudSync.createServices(
+      transport: RoutedTransport(other: fake, admin: admin),
+      socket: socket,
+    );
   }
 
   /// The cloud of the screen being captured.
@@ -39,6 +44,10 @@ final class ParityCloud {
 
   /// The fake server.
   final fake = FakeSyncServer();
+
+  /// The fake admin routes (`/api/v3/admin`), signed in as whoever logs in
+  /// on [fake].
+  final admin = FakeAdminServer();
 
   /// The fake socket, connected to [fake].
   late final FakeServerSocket socket;

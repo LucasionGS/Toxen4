@@ -3,6 +3,7 @@ import "dart:io";
 
 import "parity_screen.dart";
 import "screens/account_sync_screens.dart";
+import "screens/admin_screens.dart";
 import "screens/background_screens.dart";
 import "screens/conflicts_friends_screens.dart";
 import "screens/edit_song_screens.dart";
@@ -54,6 +55,7 @@ abstract final class ScreenCatalog {
     conflictsFriendsScreens,
     accountSyncScreens,
     livePadsScreens,
+    adminScreens,
   ];
 
   /// Reads the JSON at [path] and returns the screens in its order, limited
