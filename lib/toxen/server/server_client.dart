@@ -7,7 +7,7 @@ import "../toxen_exception.dart";
 import "server_config.dart";
 import "server_transport.dart";
 
-/// The one way Toxen talks HTTP to its server (v1 and v2).
+/// The one way Toxen talks HTTP to its server (v1, v2 and v3).
 ///
 /// Builds URLs from the current server, adds `Authorization: Bearer`,
 /// [ServerConfig.deviceHeader] and [ServerConfig.clientHeader], encodes JSON
@@ -73,6 +73,11 @@ final class ServerClient {
     return v1("/v2$path", query: query);
   }
 
+  /// `<server>/v3<path>` for a Toxen4-only route such as `/admin/stats`.
+  Uri v3(String path, {Map<String, String>? query}) {
+    return v1("/v3$path", query: query);
+  }
+
   /// The request headers: bearer token, device id and client id when known.
   Map<String, String> headers() {
     final token = this.token;
@@ -87,7 +92,8 @@ final class ServerClient {
   }
 
   /// Sends a request with the standard headers. [json] is encoded as the
-  /// body when given; otherwise [body] is sent as is.
+  /// body when given; otherwise [body] is sent as is. [extraHeaders] are
+  /// added to the standard ones (the admin session).
   ///
   /// Returns any status; only a missing response throws a
   /// `ServerException` (status `0`): no connection, [abort] completed, or
@@ -98,6 +104,7 @@ final class ServerClient {
     Uri uri, {
     Object? json,
     ServerRequestBody? body,
+    Map<String, String>? extraHeaders,
     Future<void>? abort,
   }) async {
     final requestBody = json != null
@@ -145,7 +152,7 @@ final class ServerClient {
       ServerRequest(
         method,
         uri,
-        headers: {"Accept": "application/json", ...headers()},
+        headers: {"Accept": "application/json", ...headers(), ...?extraHeaders},
         body: watched,
         abort: stopped.future,
       ),
@@ -199,6 +206,7 @@ final class ServerClient {
     Object? json,
     ServerRequestBody? body,
     Set<int> expected = const {},
+    Map<String, String>? extraHeaders,
     Future<void>? abort,
   }) async {
     final response = await send(
@@ -206,6 +214,7 @@ final class ServerClient {
       uri,
       json: json,
       body: body,
+      extraHeaders: extraHeaders,
       abort: abort,
     );
     final text = method == "HEAD" ? "" : await _readText(response);

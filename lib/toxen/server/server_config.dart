@@ -19,6 +19,10 @@ abstract final class ServerConfig {
   /// (`SyncV2.deviceHeader` is the same name).
   static const deviceHeader = "X-Toxen-Device";
 
+  /// Header carrying the admin session token on every `/v3/admin` call but
+  /// the one that opens the session.
+  static const adminSessionHeader = "X-Toxen-Admin-Session";
+
   /// Whether the web build sends [clientHeader]. Off until the server's CORS
   /// answer allows it (a refused preflight fails every call): build with
   /// `--dart-define=TOXEN_CLIENT_HEADER=true` once it does. Native builds

@@ -6,6 +6,7 @@ import "components/about/app_version.dart";
 import "toxen/platform/sub_folder_access.dart";
 import "toxen/platform/toxen_platform.dart";
 import "toxen/server/account.dart";
+import "toxen/server/admin_api.dart";
 import "toxen/server/friends_api.dart";
 import "toxen/server/http_server_transport.dart";
 import "toxen/server/server_client.dart";
@@ -93,6 +94,7 @@ final class CloudSync {
       client: client,
       sync: HttpSyncApi(client),
       friends: FriendsApi(client),
+      admin: AdminApi(client, accountChanges: Account.events.changed),
       socket: socket ?? SocketIoServerSocket(),
     );
   }

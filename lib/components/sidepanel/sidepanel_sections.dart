@@ -3,6 +3,8 @@ import "package:material_ui/material_ui.dart";
 import "../../toxen/server/account.dart";
 
 import "../about/about_section.dart";
+import "../admin/admin_access_listenable.dart";
+import "../admin/admin_section.dart";
 import "../changes/changes_panel.dart";
 import "../edit_song/edit_song_panel.dart";
 import "../effects_panel/effects_panel.dart";
@@ -19,7 +21,7 @@ import "sidepanel_section.dart";
 
 /// Every sidepanel section in Toxen3's strip order (`ToxenApp.tsx:811-962`,
 /// design §2.1), hidden ones last. Friends (Phase 7) sits after Settings and shows only
-/// while signed in.
+/// while signed in, then Admin for accounts with the admin role.
 ///
 /// Extension point: add a section here; nothing else lists them.
 final List<SidepanelSection> sidepanelSections = [
@@ -69,6 +71,13 @@ final List<SidepanelSection> sidepanelSections = [
       listenable: Account.listenable,
       builder: (context, _) => FriendsPanel(key: ValueKey(Account.user?.id)),
     ),
+  ),
+  SidepanelSection(
+    id: "admin",
+    title: "Admin",
+    icon: "shield-lock",
+    visibleWhen: AdminAccessListenable.instance,
+    builder: (context) => const AdminSection(),
   ),
   SidepanelSection(
     id: "stats",
